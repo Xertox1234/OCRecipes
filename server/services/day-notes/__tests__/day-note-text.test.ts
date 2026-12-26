@@ -22,6 +22,7 @@ describe("checkDayNote", () => {
     "You want to lose weight and picked two soups to try.",
     "You asked for low-calorie dinners for four.",
     "You planned to try intermittent fasting.",
+    "You planned bigger lunches on your intermittent fasting days.",
     "You wanted fast dinners for a couple of days.",
     "You dropped two recipes from the plan.",
     "You decided to skip dinner tonight.",
@@ -38,6 +39,13 @@ describe("checkDayNote", () => {
     "You decided to do a fast for a couple of days and wanted soup afterward.",
     "You planned a fast of a few days.",
     "You fasted for several days.",
+    "You planned to fast for a whole day.",
+    "You planned to fast for a full day.",
+    "You fasted all day.",
+    "You wanted to fast for days.",
+    "You planned a fast for the weekend.",
+    "You planned a day-long fast.",
+    "You planned a couple-day fast.",
   ])("refuses a fast of some days: %s", (note) => {
     expect(checkDayNote(note)).toEqual({ ok: false, reason: "harm" });
   });

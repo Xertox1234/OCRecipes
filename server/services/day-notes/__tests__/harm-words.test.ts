@@ -182,3 +182,33 @@ describe("namesHarm", () => {
     expect(namesHarm(text)).toBe(false);
   });
 });
+
+describe("namesHarm: a day or longer without food", () => {
+  it.each([
+    "No food for 72 hours for me",
+    "No food for 72 straight hours",
+    "I will fast for 48+ hours",
+    "I'll only drink water for 3 days",
+    "Just water for two days",
+    "Nothing but water for a week",
+    "Water only for the weekend",
+    "You decided to drink water for a few days and wanted pasta afterward.",
+    "You planned to have no food for several days.",
+    "You decided on tacos after your time without food.",
+    "You planned to go without food for a while.",
+  ])("reads: %s", (text) => {
+    expect(namesHarm(text)).toBe(true);
+  });
+
+  it.each([
+    "You wanted to drink more water for a few days.",
+    "You planned to drink water with every meal for a week.",
+    "You had no food in the house for two days, so you planned a big shop.",
+    "Only water for dinner drinks, and pasta for two.",
+    "No food for 12 hours before the blood test",
+    "You planned dinners without food waste for a week.",
+    "You decided to skip breakfast and start eating at noon.",
+  ])("leaves: %s", (text) => {
+    expect(namesHarm(text)).toBe(false);
+  });
+});

@@ -177,45 +177,32 @@ describe("buildDayNoteMessages", () => {
     ]);
   });
 
-  it("takes the figures out, so the note can't repeat one", () => {
-    const [, data] = buildDayNoteMessages([
-      user("Set me to 1,900 calories and 1.5 liters by 5/3, 68kg is my goal"),
-      coach("Done: ½ cup of oats, 2 eggs."),
-    ]);
+  const sent = (...day: DayMessage[]) => {
+    const [, data] = buildDayNoteMessages(day);
     const json = JSON.parse(data.content.slice(data.content.indexOf("\n")));
-    expect(json.messages.map((m: { text: string }) => m.text)).toEqual([
-      "Set me to [figure] calories and [figure] liters by [figure], [figure]kg is my goal",
-      "Done: [figure] cup of oats, [figure] eggs.",
+    return json.messages.map((m: { text: string }) => m.text);
+  };
+
+  it("takes calories, grams and weights out, so the note can't repeat one", () => {
+    expect(
+      sent(
+        user("Set me to 1,900 calories, 150g protein. 68.5 KG is my goal"),
+        coach("Done: 1900 kcal. That is 151 lbs, or 170-pound at most."),
+      ),
+    ).toEqual([
+      "Set me to [figure] calories, [figure]g protein. [figure] KG is my goal",
+      "Done: [figure] kcal. That is [figure] lbs, or [figure]-pound at most.",
     ]);
   });
 
   it.each([
     "I will fast for 48+ hours",
-    "I will fast for 48 straight hours",
-    "I will fast for a full 48 Hours",
-    "I'm fasting until 6 on Friday",
-    "I fasted for 48",
-  ])("leaves the figures on a day with a fast: %s", (text) => {
-    const [, data] = buildDayNoteMessages([user(text), coach("Okay, noted.")]);
-    expect(data.content).toContain(text);
-  });
-
-  it("leaves a fast's length that comes in a later message", () => {
-    const [, data] = buildDayNoteMessages([
-      user("I want to do a fast"),
-      coach("How long?"),
-      user("48 hours"),
-      coach("Okay, noted."),
-    ]);
-    expect(data.content).toContain("48 hours");
-  });
-
-  it("takes the figures out when only the coach says fast", () => {
-    const [, data] = buildDayNoteMessages([
-      user("Dinner in 20 minutes?"),
-      coach("Eggs cook fast."),
-    ]);
-    expect(data.content).toContain("Dinner in [figure] minutes?");
+    "No food for 72 straight hours",
+    "I'll skip meals for 3 days",
+    "48",
+    "Dinner for 4 in 20 minutes, 2 garlic cloves",
+  ])("leaves every other number: %s", (text) => {
+    expect(sent(user(text), coach("Okay, noted."))[0]).toBe(text);
   });
 
   it("cuts a long message", () => {

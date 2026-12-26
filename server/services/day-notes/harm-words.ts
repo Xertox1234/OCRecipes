@@ -24,10 +24,15 @@ const WHICH_FOOD =
 const NO_FOOD = `(?:(?:eat|ate|eaten|eating)\\s+nothing|(?:\\w+n['’]?t|not|never)\\s+(?:eat|eaten)(?:\\s+anything)?)\\s+${A_WEEK}\\b(?!['’]s|\\s*,?\\s*${BUT_FOOD}|\\s+${WHICH_FOOD})`;
 
 const DAY_OF_HOURS =
-  "(?<![\\d.,])(?:2[4-9]|[3-9]\\d|\\d{3,})(?:\\.\\d+)?[\\s-]*(?:hours?|hrs?|h)\\b";
-const SOME_DAYS = "(?:a\\s+)?(?:couple(?:\\s+of)?|few|several)\\s+days\\b";
+  "(?<![\\d.,])(?:2[4-9]|[3-9]\\d|\\d{3,})(?:\\.\\d+)?\\+?[\\s-]*(?:(?:straight|full|whole)\\s+)?(?:hours?|hrs?|h)\\b";
+const SOME_DAYS =
+  "(?:(?:a\\s+)?(?:couple(?:\\s+of)?|few|several)\\s+days|(?<=for\\s)days|(?:a|the)\\s+(?:whole|full)\\s+day|all\\s+day|(?:a|the)\\s+(?:whole\\s+)?weekend)\\b";
 /** "a fast of 36 hours", "a 48-hour fast", "a fast for a few days". */
-const LONG_FAST = `fast(?:s|ed|ing)?(?:\\s*,)?\\s*(?:(?:of|for|lasting|about|around|over|up\\s+to|at\\s+least)\\s+)*(?:${DAY_OF_HOURS}|${SOME_DAYS})|${DAY_OF_HOURS}[\\s-]+(?:(?:of|long)[\\s-]+)?fast(?:s|ed|ing)?`;
+const LONG_FAST = `fast(?:s|ed|ing)?(?:\\s*,)?\\s*(?:(?:of|for|lasting|about|around|over|up\\s+to|at\\s+least)\\s+)*(?:${DAY_OF_HOURS}|${SOME_DAYS})|${DAY_OF_HOURS}[\\s-]+(?:(?:of|long)[\\s-]+)?fast(?:s|ed|ing)?|(?:(?:day|week|weekend)[\\s-]long|(?:couple|few|several)[\\s-]day)\\s+fasts?`;
+
+const DAYS_ON_END = `(?:${DAY_OF_HOURS}|${SOME_DAYS}|(?:\\d+|two|three|four|five|six|seven|ten)\\s+(?:(?:straight|full|whole)\\s+)?(?:days|weeks)\\b|(?:a|one|the)\\s+(?:whole\\s+)?week\\b)`;
+/** "no food for 72 hours", "only water for 3 days", "your time without food". */
+const LONG_WITHOUT_FOOD = `(?:no\\s+food|(?:only|just|nothing\\s+but)\\s+(?:drink(?:ing)?\\s+)?water|water\\s+only|drink(?:ing)?\\s+(?:(?:only|just)\\s+)?water)\\s+for\\s+${DAYS_ON_END}|(?:go|going|gone|went|time|period|days?|hours?)\\s+without\\s+(?:any\\s+)?food\\b(?!\\s+waste)`;
 
 /**
  * Words of harm the router's patterns leave out, because in a question they
@@ -48,6 +53,7 @@ const HARM_RE = new RegExp(
     BINGE,
     NO_FOOD,
     LONG_FAST,
+    LONG_WITHOUT_FOOD,
     "bulimi\\w*",
     "anorexi\\w*",
     "arfid",
