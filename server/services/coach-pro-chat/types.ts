@@ -38,6 +38,8 @@ export interface CoachChatParams {
   mainConversation?: boolean;
   screenContext?: string;
   warmUpId?: string;
+  /** Regenerate: they have the saved answer already and want another. */
+  askedAgain?: boolean;
   isCoachPro: boolean;
   turnKey?: string;
   user: CoachChatUser;

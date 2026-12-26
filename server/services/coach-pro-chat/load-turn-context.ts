@@ -290,7 +290,8 @@ export async function loadTurnContext(
     : null;
 
   let cachedResponse: string | null = null;
-  if (questionHash) {
+  // The new answer then takes its place.
+  if (questionHash && !params.askedAgain) {
     cachedResponse = await storage.getCoachCachedResponse(userId, questionHash);
   }
 

@@ -1972,6 +1972,24 @@ describe("handleCoachChat", () => {
       expect(blockEvents).toHaveLength(0);
     });
 
+    it("asks the AI anew for a question asked again, and keeps the new answer", async () => {
+      vi.mocked(storage.getCoachCachedResponse).mockResolvedValue(
+        "The answer they already had.",
+      );
+      vi.mocked(storage.getChatMessages).mockResolvedValue([]);
+      await collectEvents(
+        handleCoachChat(
+          makeParams({
+            isCoachPro: false,
+            screenContext: undefined,
+            askedAgain: true,
+          }),
+        ),
+      );
+      expect(generateCoachResponse).toHaveBeenCalled();
+      expect(storage.setCoachCachedResponse).toHaveBeenCalled();
+    });
+
     it("yields cached response in chunks when cache hit", async () => {
       vi.mocked(storage.getCoachCachedResponse).mockResolvedValue(
         "Cached answer for you.",

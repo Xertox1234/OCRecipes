@@ -140,6 +140,21 @@ describe("runTurn (coach path)", () => {
   });
 
   it.each([
+    [41, true],
+    [undefined, false],
+  ])("tells the coach the question is asked again (%s)", async (id, again) => {
+    vi.mocked(handleCoachChat).mockImplementation(async function* () {
+      yield { type: "content", content: "hi" };
+    } as unknown as typeof handleCoachChat);
+    const input = makeInput(makeRes());
+    input.body = { ...input.body, regenerateOf: id };
+    await runTurn(input);
+    expect(handleCoachChat).toHaveBeenCalledWith(
+      expect.objectContaining({ askedAgain: again }),
+    );
+  });
+
+  it.each([
     [{ type: "coach", metadata: { main: true } }, true],
     [{ type: "coach", metadata: null }, false],
   ])(

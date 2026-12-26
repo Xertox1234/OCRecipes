@@ -63,6 +63,7 @@ export interface TurnInput {
     screenContext?: string;
     warmUpId?: string;
     turnKey?: string;
+    regenerateOf?: number;
     /** Coach write cards (spec 2026-11-09) and the kinds the app draws. */
     writeCards?: CardRequest["writeCards"];
     cardKinds?: CardRequest["cardKinds"];
@@ -266,6 +267,7 @@ async function streamCoachTurn(ctx: TurnContext): Promise<void> {
     mainConversation: isMainCoachConversation(ctx.conversation),
     screenContext: ctx.body.screenContext,
     warmUpId: ctx.body.warmUpId,
+    askedAgain: ctx.body.regenerateOf !== undefined,
     ...cardTurnFlags(ctx.body, features, familyPlanningEnabled),
     historySearch,
     liveCard: ctx.body.liveCard,
