@@ -1,12 +1,10 @@
 import React from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { Feather } from "@expo/vector-icons";
-import * as Haptics from "expo-haptics";
 import { Button } from "@/components/Button";
 import { ThemedText } from "@/components/ThemedText";
 import { FallbackImage } from "@/components/FallbackImage";
 import { useTheme } from "@/hooks/useTheme";
-import { useHaptics } from "@/hooks/useHaptics";
 import {
   BorderRadius,
   Spacing,
@@ -70,7 +68,6 @@ export const RecipeResultsList = React.memo(function RecipeResultsList({
   expiredFlowIds = NO_EXPIRED,
 }: RecipeResultsListProps) {
   const { theme } = useTheme();
-  const haptics = useHaptics();
   // No live region covers the list's arrival, so announce on both platforms,
   // once per flow, and only for the live (latest) list. The record outlives
   // the row, so a remount (scrolled out and back, chat reopened) is silent.
@@ -142,10 +139,8 @@ export const RecipeResultsList = React.memo(function RecipeResultsList({
                     ) : null}
                     <Button
                       size="compact"
-                      onPress={() => {
-                        haptics.impact(Haptics.ImpactFeedbackStyle.Medium);
-                        onMakeItem(item, block.flow.flowId);
-                      }}
+                      haptic="confirm"
+                      onPress={() => onMakeItem(item, block.flow.flowId)}
                       disabled={makingId !== null || ideasExpired}
                       loading={making}
                       loadingText="Making…"

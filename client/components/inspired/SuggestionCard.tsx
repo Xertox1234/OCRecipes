@@ -1,10 +1,8 @@
-import React, { useCallback } from "react";
+import React from "react";
 import { StyleSheet, View } from "react-native";
-import * as Haptics from "expo-haptics";
 
 import { Button } from "@/components/Button";
 import { ThemedText } from "@/components/ThemedText";
-import { useHaptics } from "@/hooks/useHaptics";
 import { useTheme } from "@/hooks/useTheme";
 import { BorderRadius, Spacing } from "@/constants/theme";
 import type { Suggestion } from "@shared/schemas/inspired-recipes";
@@ -26,12 +24,6 @@ export function SuggestionCard({
   onMake,
 }: SuggestionCardProps) {
   const { theme } = useTheme();
-  const haptics = useHaptics();
-
-  const handleMake = useCallback(() => {
-    haptics.impact(Haptics.ImpactFeedbackStyle.Medium);
-    onMake();
-  }, [haptics, onMake]);
 
   return (
     <View style={[styles.card, { backgroundColor: theme.backgroundSecondary }]}>
@@ -44,7 +36,8 @@ export function SuggestionCard({
           {formatMinutes(suggestion.totalMinutes)}
         </ThemedText>
         <Button
-          onPress={handleMake}
+          haptic="confirm"
+          onPress={onMake}
           disabled={making}
           loading={making}
           loadingText="Making…"
