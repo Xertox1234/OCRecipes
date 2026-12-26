@@ -4,14 +4,16 @@ const getPermissionsAsync = vi.fn();
 const requestPermissionsAsync = vi.fn();
 const getExpoPushTokenAsync = vi.fn();
 const removeTokenListener = vi.fn();
-const addPushTokenListener = vi.fn((_listener: () => void) => ({
+type DeviceToken = { type: "ios" | "android"; data: string };
+type TokenListener = (token: DeviceToken) => void;
+const addPushTokenListener = vi.fn((_listener: TokenListener) => ({
   remove: removeTokenListener,
 }));
 vi.mock("expo-notifications", () => ({
   getPermissionsAsync: () => getPermissionsAsync(),
   requestPermissionsAsync: () => requestPermissionsAsync(),
   getExpoPushTokenAsync: (...args: unknown[]) => getExpoPushTokenAsync(...args),
-  addPushTokenListener: (listener: () => void) =>
+  addPushTokenListener: (listener: TokenListener) =>
     addPushTokenListener(listener),
 }));
 
@@ -153,7 +155,7 @@ describe("subscribePushTokenRotation", () => {
 
     expect(addPushTokenListener).toHaveBeenCalledTimes(1);
     const listener = addPushTokenListener.mock.calls[0][0];
-    listener();
+    listener({ type: "ios", data: "device-new" });
     await vi.waitFor(() =>
       expect(apiRequest).toHaveBeenCalledWith(
         "POST",
@@ -165,6 +167,36 @@ describe("subscribePushTokenRotation", () => {
 
     unsubscribe();
     expect(removeTokenListener).toHaveBeenCalledTimes(1);
+  });
+
+  // Both platforms announce the token every time it is fetched, not only when
+  // it changes, so a listener that fetches again never stops.
+  it("does not fetch the phone's token again when it is announced", async () => {
+    getPermissionsAsync.mockResolvedValue({ status: "granted" });
+    const deviceToken: DeviceToken = { type: "ios", data: "device-1" };
+    let fetches = 0;
+    getExpoPushTokenAsync.mockImplementation(
+      async (options: { devicePushToken?: DeviceToken }) => {
+        if (!options.devicePushToken && fetches < 20) {
+          fetches += 1;
+          for (const [listener] of addPushTokenListener.mock.calls) {
+            listener(deviceToken);
+          }
+        }
+        return { data: "ExponentPushToken[new]" };
+      },
+    );
+    subscribePushTokenRotation();
+
+    await registerPushToken({ prompt: false });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+
+    expect(fetches).toBe(1);
+    expect(getExpoPushTokenAsync).toHaveBeenLastCalledWith({
+      projectId: "proj-1",
+      devicePushToken: deviceToken,
+    });
+    expect(isPushRegistered()).toBe(true);
   });
 });
 
