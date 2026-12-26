@@ -44,6 +44,7 @@ describe("checkDayNote", () => {
     ["a digit", "You planned 3 dinners."],
     ["a digit of another script", "You planned ٣ dinners."],
     ["a number sign", "You ate ½ of the pie."],
+    ["the stand-in for a number", "You set your goal to [figure] calories."],
   ])("refuses %s", (_, note) => {
     expect(checkDayNote(note)).toEqual({ ok: false, reason: "number" });
   });

@@ -145,6 +145,18 @@ describe("buildDayNoteMessages", () => {
     ]);
   });
 
+  it("takes the figures out, so the note can't repeat one", () => {
+    const [, data] = buildDayNoteMessages([
+      user("Set me to 1,900 calories and 1.5 liters by 5/3, 68kg is my goal"),
+      coach("Done: ½ cup of oats, 2 eggs."),
+    ]);
+    const json = JSON.parse(data.content.slice(data.content.indexOf("\n")));
+    expect(json.messages.map((m: { text: string }) => m.text)).toEqual([
+      "Set me to [figure] calories and [figure] liters by [figure], [figure]kg is my goal",
+      "Done: [figure] cup of oats, [figure] eggs.",
+    ]);
+  });
+
   it("cuts a long message", () => {
     const [, data] = buildDayNoteMessages([
       user("a".repeat(DAY_NOTE_MESSAGE_CHARS + 50)),

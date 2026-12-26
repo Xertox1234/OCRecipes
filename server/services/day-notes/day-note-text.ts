@@ -13,6 +13,9 @@ import { namesHarm } from "./harm-words";
 /** One or two sentences. */
 export const DAY_NOTE_MAX_CHARS = 300;
 
+/** Stands in the chat the AI reads for each number, so it has none to repeat. */
+export const FIGURE = "[figure]";
+
 /** Why a note was thrown away. Most name something about health: never log those. */
 export type DayNoteRefusal =
   | "length"
@@ -55,7 +58,12 @@ export function checkDayNote(
   const refuse = (reason: DayNoteRefusal) => ({ ok: false, reason }) as const;
   const text = asSeen(raw).replace(/\s+/g, " ").trim();
   if (text === "" || text.length > DAY_NOTE_MAX_CHARS) return refuse("length");
-  if (/\p{N}/u.test(text) || hasAmountInWords(text) || BARE_AMOUNT.test(text)) {
+  if (
+    /\p{N}/u.test(text) ||
+    text.toLowerCase().includes(FIGURE) ||
+    hasAmountInWords(text) ||
+    BARE_AMOUNT.test(text)
+  ) {
     return refuse("number");
   }
   if (mentionsAllergy(text) || /\bintoleran/i.test(text)) {
