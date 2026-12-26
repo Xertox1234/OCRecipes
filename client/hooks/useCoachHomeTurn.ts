@@ -236,7 +236,18 @@ export function useCoachHomeTurn({
   const waitsForRead = unsureRetry !== null;
   useEffect(() => {
     if (!waitsForRead) return;
-    return queryClient.getQueryCache().subscribe((event) => {
+    // Nothing else reads the chat again while the phone stays online. A look
+    // says itself whether it worked: its merge looks like a change made here.
+    const looks = LATE_REFRESH_MS.map((ms) =>
+      setTimeout(
+        () =>
+          void refreshCoachTimeline(queryClient).then((read) => {
+            if (read) onTimelineRead();
+          }),
+        ms,
+      ),
+    );
+    const stopListening = queryClient.getQueryCache().subscribe((event) => {
       if (
         event.type === "updated" &&
         event.action.type === "success" &&
@@ -247,6 +258,10 @@ export function useCoachHomeTurn({
         onTimelineRead();
       }
     });
+    return () => {
+      looks.forEach(clearTimeout);
+      stopListening();
+    };
   }, [waitsForRead, queryClient]);
 
   const { startStream, isStreaming, textStore } = useCoachStream({
@@ -275,7 +290,7 @@ export function useCoachHomeTurn({
         retryOf === null ? null : { messageId: retryOf, text: sentText };
       if (unsure) setUnsureRetry(unsure);
       void refreshTurn().then((outcome) => {
-        // Unread: the effect below waits for a read that works.
+        // Unread: the effect above looks again.
         if (unsure && outcome !== "unread") settleRetry(unsure);
       });
       const failure = coachStreamFailure(code);
@@ -504,7 +519,7 @@ export function useCoachHomeTurn({
     startTurn(handoff.content, handoff);
   /**
    * Try again: the newest question asked anew. The server takes the old one
-   * and its reply out of the chat in the same step that admits this one.
+   * and its reply out of the chat once the new answer is saved.
    */
   const sendAgain = (question: {
     messageId: number;

@@ -19,6 +19,8 @@ import {
   updateUse,
 } from "@/lib/composed-uses";
 import { keepReply, resetKeptReplies } from "@/lib/kept-replies";
+import { ShopWeekContext } from "../shop-week-context";
+import type { WeekShopping } from "@/hooks/useShopForWeek";
 import CommitmentCard from "../blocks/CommitmentCard";
 import type { CoachBlock } from "@shared/schemas/coach-blocks";
 import type { ComposedUsed } from "@shared/schemas/composed-card";
@@ -317,6 +319,60 @@ describe("CoachHomeReply", () => {
   it("asks for no notes where there is no commitment", () => {
     draw({ blocks: [card("live")] });
     expect(apiRequest).not.toHaveBeenCalled();
+  });
+
+  describe("a grocery list made from its week", () => {
+    const week = { type: "week_plan", startDate: "2026-12-22" } as CoachBlock;
+    const list = { id: 3, count: 12, meals: "", undone: false, opened: false };
+    const drawWeek = (
+      shopping: Partial<WeekShopping>,
+      blocks: readonly CoachBlock[] = [week],
+    ) =>
+      renderComponent(
+        <ShopWeekContext.Provider
+          value={{
+            list: null,
+            making: false,
+            undoing: false,
+            shop: vi.fn(),
+            open: vi.fn(),
+            undo: vi.fn(),
+            ...shopping,
+          }}
+        >
+          <CoachHomeReply
+            message={message}
+            text={message.content}
+            blocks={blocks}
+            live
+            recipeKept={false}
+            isSpeaking={false}
+            onRetry={onRetry}
+          />
+        </ShopWeekContext.Provider>,
+      );
+
+    it.each([
+      ["being made", { making: true }],
+      ["there", { list }],
+      ["being undone", { list, undoing: true }],
+    ])("takes Try again away while it is %s", (_when, shopping) => {
+      drawWeek(shopping);
+      expect(button("Try again")).toBeNull();
+    });
+
+    it("leaves it before one is made, and once it is undone", () => {
+      const { unmount } = drawWeek({});
+      expect(button("Try again")).toBeTruthy();
+      unmount();
+      drawWeek({ list: { ...list, undone: true } });
+      expect(button("Try again")).toBeTruthy();
+    });
+
+    it("leaves a reply without a week alone", () => {
+      drawWeek({ list }, []);
+      expect(button("Try again")).toBeTruthy();
+    });
   });
 
   it("takes it away once the recipe it made was saved", () => {

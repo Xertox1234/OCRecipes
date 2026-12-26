@@ -9,6 +9,7 @@ import { screen, fireEvent } from "@testing-library/react";
 import { describe, it, expect, vi } from "vitest";
 import { FadeInUp } from "react-native-reanimated";
 import { renderComponent } from "../../../../../test/utils/render-component";
+import { resetKeptReplies, useReplyKept } from "@/lib/kept-replies";
 import BlockRenderer from "../index";
 import type { CoachBlock } from "@shared/schemas/coach-blocks";
 
@@ -35,8 +36,13 @@ vi.mock("../InlineChart", () => ({
   default: () => <div data-testid="r-chart" />,
 }));
 vi.mock("../DayLog", () => ({
-  default: (p: { date: string; canAct?: boolean }) => (
-    <div data-testid="r-daylog" data-date={p.date} data-act={`${p.canAct}`} />
+  default: (p: { date: string; canAct?: boolean; onLog?: () => void }) => (
+    <button
+      data-testid="r-daylog"
+      data-date={p.date}
+      data-act={`${p.canAct}`}
+      onClick={p.onLog}
+    />
   ),
 }));
 vi.mock("../DayProgress", () => ({
@@ -473,6 +479,26 @@ describe("BlockRenderer — in the card sheet (Coach roadmap M1)", () => {
         date: "2026-12-22",
         act: "true",
       });
+    });
+
+    it("marks its reply as kept once a meal is logged from it", () => {
+      const Kept = () => <p>{useReplyKept(4) ? "kept" : "not kept"}</p>;
+      renderComponent(
+        <>
+          <BlockRenderer
+            block={dayLog}
+            heroCards
+            isActive
+            messageId={4}
+            blockIndex={0}
+          />
+          <Kept />
+        </>,
+      );
+      expect(screen.getByText("not kept")).toBeTruthy();
+      fireEvent.click(screen.getByTestId("r-daylog"));
+      expect(screen.getByText("kept")).toBeTruthy();
+      resetKeptReplies();
     });
 
     it("only shows on an older reply", () => {
