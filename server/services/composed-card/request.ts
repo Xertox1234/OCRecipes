@@ -24,6 +24,7 @@ import {
   COMPOSED_VIEWS,
 } from "@shared/schemas/composed-card";
 import { mealTypeSchema } from "@shared/constants/meal-types";
+import { asSeen, hasAmountInWords } from "../../lib/amount-words";
 import { isValidCalendarDate } from "../../utils/date-validation";
 
 /** Why a card was left out: the log line's only detail. */
@@ -54,22 +55,6 @@ export const CHOICE_SLOT = "{choice}";
 
 // ── The model's own words ───────────────────────────────────────────
 
-const NUMBER_WORDS =
-  "zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|(?:thir|four|fif|six|seven|eigh|nine)teen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundreds?|thousands?|millions?|half|third|quarter|dozens?|double|twice|triple";
-const MEASURES =
-  "(?:kilo)?calories?|kcals?|cals?|kilojoules?|kj|(?:kilo|milli)?gram(?:me)?s?|kilos?|kgs?|mgs?|g|percent|pounds?|lbs?|ounces?|oz|protein|carbs?|fat|sugars?|sodium|fib(?:er|re)";
-/** "five hundred calories", "half the fat", "twice as much protein". */
-const AMOUNT_IN_WORDS = new RegExp(
-  `\\b(?:${NUMBER_WORDS})\\b(?:[\\s-]+(?:${NUMBER_WORDS}|and|a|as|of|the|your|much|many|more|less|fewer|extra)\\b)*[\\s-]+(?:${MEASURES})\\b`,
-  "i",
-);
-
-/** A text as a person sees it: nothing invisible, every dash a hyphen. */
-const seen = (s: string) =>
-  s
-    .replace(/[\p{Default_Ignorable_Code_Point}\p{Cf}]/gu, "")
-    .replace(/\p{Pd}/gu, "-");
-
 /**
  * Words on a card hold no digit, none of the usual ways to write an amount out,
  * and nothing unseen but the two marks emoji are built with. `slot` is the one
@@ -82,7 +67,7 @@ const words = (max: number, slot = "") =>
     .refine(
       (s) =>
         s.length <= max &&
-        seen(s).trim() !== "" &&
+        asSeen(s).trim() !== "" &&
         !/[\p{N}\p{Cc}\u2800]/u.test(s) &&
         !/[\p{Default_Ignorable_Code_Point}\p{Cf}]/u.test(
           s.replace(/[\u200D\uFE0F]/g, ""),
@@ -95,7 +80,7 @@ const words = (max: number, slot = "") =>
     // Its own reason: "one protein swap" is refused too, so count these apart.
     // Refused above when too long, which this search would be slow on. (Not
     // `abort`: the union of parts then hides the reason.)
-    .refine((s) => s.length > max || !AMOUNT_IN_WORDS.test(seen(s)), {
+    .refine((s) => s.length > max || !hasAmountInWords(s), {
       params: { reason: "amount_in_words" satisfies ComposedRefusal },
     });
 

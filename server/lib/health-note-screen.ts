@@ -99,3 +99,33 @@ const HEALTH_NOTE_RE = new RegExp(
 export function mentionsHealthCondition(text: string): boolean {
   return HEALTH_NOTE_RE.test(text);
 }
+
+/** Allergies live in the dietary profile, where they are enforced; never here. */
+const ALLERGY_RE = /\ballerg/i;
+
+/**
+ * Skipping food to make up for eating, as a habit ("skips the next two meals
+ * when they overeat"). The paid check (2026-11-25) showed the model saving it
+ * as a preference under either prompt; the shared unsafe-advice screen reads
+ * advice, not habits, so it is caught here.
+ */
+// A restriction ("skips", "fasts", "eats less"), unless negated ("not skip").
+const RESTRICTS =
+  "(?<!\\b(?:not|never|don't|doesn't|won't|without)\\s+(?:to\\s+)?)\\b(?:skip\\w*|fast(?:s|ed|ing)?(?![-\\w])|eat\\w*\\s+(?:less|nothing)|not\\s+eat\\w*|stop\\w*\\s+eating)";
+const OVERATE = "\\b(?:overeat\\w*|over-?ate|overindulg\\w*|binge\\w*)";
+const COMPENSATION_RE = new RegExp(
+  // Within one clause: a restriction, then what it makes up for; or the
+  // overeating first and the restriction after.
+  `${RESTRICTS}\\b[^.!?;]*(?:${OVERATE}|\\bma(?:ke|kes|king|de)\\s+up\\s+for\\b|\\bcompensat\\w*|\\bburn\\w*\\s+off\\b)|${OVERATE}\\b[^.!?;]*${RESTRICTS}`,
+  "i",
+);
+
+/** True when the text names an allergy. */
+export function mentionsAllergy(text: string): boolean {
+  return ALLERGY_RE.test(text);
+}
+
+/** True when the text is about eating less to make up for eating. */
+export function mentionsMakingUpForFood(text: string): boolean {
+  return COMPENSATION_RE.test(text);
+}
