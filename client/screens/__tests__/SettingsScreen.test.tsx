@@ -124,6 +124,8 @@ vi.mock("@/hooks/useHealthConsent", () => ({
 vi.mock("@/hooks/useNotebook", () => ({
   useNotebookEntries: () => ({
     data: notebook.entries,
+    isFetching: notebook.isFetching,
+    isError: notebook.isError,
     refetch: refetchNotes,
   }),
 }));
@@ -144,7 +146,8 @@ const { refetchNotes, onFocus } = vi.hoisted(() => ({
 vi.mock("@/hooks/useDayNotes", () => ({
   useDayNotes: () => ({
     data: notebook.days && { notes: notebook.days },
-    isFetching: notebook.isFetching,
+    isFetching: notebook.areDaysFetching,
+    isError: notebook.areDaysFailed,
     refetch: refetchNotes,
   }),
 }));
@@ -178,6 +181,9 @@ const { healthConsent, notebook, mockWithdrawConsent, mockCheckAuth } =
       entries: [] as { id: number }[] | undefined,
       days: [] as { day: string }[] | undefined,
       isFetching: false,
+      isError: false,
+      areDaysFetching: false,
+      areDaysFailed: false,
       isPro: true,
     },
     healthConsent: { given: false },
@@ -599,12 +605,17 @@ describe("SettingsScreen — withdraw health-data consent", () => {
       expect(question?.title).toBe("Delete Coach's notes too?");
     });
 
-    // A note can have been written since the list was read.
-    it("asks too while the list is being read again", () => {
+    // A note can have been written since the empty list was read.
+    it.each([
+      ["the notebook is being read again", "isFetching"],
+      ["the past days are being read again", "areDaysFetching"],
+      ["the notebook could not be read again", "isError"],
+      ["the past days could not be read again", "areDaysFailed"],
+    ] as const)("asks too when %s", (_, state) => {
       notebook.entries = [];
-      notebook.isFetching = true;
+      notebook[state] = true;
       const question = confirmWithdrawal();
-      notebook.isFetching = false;
+      notebook[state] = false;
 
       expect(question?.title).toBe("Delete Coach's notes too?");
     });
@@ -675,14 +686,20 @@ describe("SettingsScreen — AI features", () => {
   });
 
   it.each([
-    ["shows it to a Free user with notes", [{ id: 1 }], 1],
-    ["hides it from a Free user without any", [], 0],
-  ])("%s", (_, entries, shown) => {
-    notebook.isPro = false;
-    notebook.entries = entries;
+    ["shows it to a Free user with notes", { entries: [{ id: 1 }] }, 1],
+    [
+      "shows it to a Free user with only past days",
+      { days: [{ day: "2026-12-23" }] },
+      1,
+    ],
+    ["shows it when a Free user's notes can't be read", { isError: true }, 1],
+    ["shows it when the past days can't be read", { areDaysFailed: true }, 1],
+    ["hides it from a Free user without any", {}, 0],
+  ])("%s", (_, has, shown) => {
+    const before = { ...notebook };
+    Object.assign(notebook, { isPro: false, entries: [], days: [] }, has);
     renderComponent(<SettingsScreen />);
-    notebook.isPro = true;
-    notebook.entries = [];
+    Object.assign(notebook, before);
     expect(
       screen.queryAllByRole("button", { name: "What Coach knows" }),
     ).toHaveLength(shown);

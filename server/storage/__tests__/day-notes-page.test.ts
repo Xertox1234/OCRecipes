@@ -178,6 +178,27 @@ describe("setDayNotesEnabled", () => {
     },
   );
 
+  // A write that failed before the switch went off may be tried once more. Then
+  // the day would be read by the new time zone, over what was said meanwhile.
+  it("ends a write left unfinished, also after a flight west", async () => {
+    const early = new Date("2026-12-24T10:30:00Z");
+    await say("2026-12-23T12:00:00Z");
+    const first = await claimNextDayNote(user.id, {
+      tz: "Pacific/Kiritimati",
+      now: early,
+    });
+    expect(first?.day).toBe("2026-12-24");
+    await turn(false, new Date("2026-12-24T10:40:00Z"));
+    await say("2026-12-24T20:00:00Z");
+    await turn(true, new Date("2026-12-24T21:00:00Z"));
+    expect(
+      await claimNextDayNote(user.id, {
+        tz: "Pacific/Honolulu",
+        now: new Date("2026-12-25T20:00:00Z"),
+      }),
+    ).toBeNull();
+  });
+
   it("changes nothing when it was on already", async () => {
     await say("2026-12-23T17:00:00Z");
     expect(await turn(true)).toBe(true);

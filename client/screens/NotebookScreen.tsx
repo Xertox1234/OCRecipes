@@ -330,7 +330,7 @@ export default function NotebookScreen() {
           >
             {isPro
               ? "Coach uses these to tailor advice. Remove anything that's wrong."
-              : "Without Pro, Coach doesn't use these. You can still see and remove them."}
+              : "Without Pro, Coach doesn't use these in chat. You can still see and remove them."}
           </ThemedText>
         )}
         {body}

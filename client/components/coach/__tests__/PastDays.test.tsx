@@ -4,6 +4,7 @@ import { AccessibilityInfo, Alert } from "react-native";
 import type { DayNotesResponse } from "@shared/schemas/day-notes";
 import { renderComponent } from "../../../../test/utils/render-component";
 import { createQueryWrapper } from "../../../../test/utils/query-wrapper";
+import { DAY_NOTES_KEY } from "@/hooks/useDayNotes";
 import { PastDays } from "../PastDays";
 
 const { api, toast, pro, openAiSharing } = vi.hoisted(() => ({
@@ -55,12 +56,13 @@ beforeEach(() => {
 });
 
 const show = () => {
-  const { wrapper: Wrapper } = createQueryWrapper();
-  return renderComponent(
+  const { wrapper: Wrapper, queryClient } = createQueryWrapper();
+  renderComponent(
     <Wrapper>
       <PastDays />
     </Wrapper>,
   );
+  return queryClient;
 };
 const theSwitch = () =>
   screen.findByRole("switch", { name: "Remember past days" });
@@ -232,6 +234,21 @@ describe("Past days", () => {
     expect(await screen.findByText(NOTES[0].text)).toBeTruthy();
   });
 
+  // Gone for a moment, it would take a screen reader's place with it.
+  it("stays on the screen while it tries again", async () => {
+    failing = "GET";
+    show();
+    const retry = await screen.findByRole("button", {
+      name: "Retry loading past days",
+    });
+    api.mockImplementation(() => new Promise(() => {}));
+    fireEvent.click(retry);
+    expect(await screen.findByText("Loading…")).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: "Retry loading past days" }),
+    ).toBe(retry);
+  });
+
   describe("without Pro", () => {
     beforeEach(() => {
       pro.is = false;
@@ -249,11 +266,12 @@ describe("Past days", () => {
 
     it("shows nothing without old notes", async () => {
       saved = { ...saved, notes: [] };
-      show();
-      await waitFor(() => expect(api).toHaveBeenCalled());
-      await act(async () => {
-        await Promise.resolve();
-      });
+      const queryClient = show();
+      await waitFor(() =>
+        expect(queryClient.getQueryData(DAY_NOTES_KEY)).toBeTruthy(),
+      );
+      // The screen hears of it a moment later.
+      await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
       expect(screen.queryByText("Past days")).toBeNull();
     });
   });

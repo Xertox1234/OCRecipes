@@ -254,6 +254,9 @@ export default function SettingsScreen() {
   const hasNoCoachNotes =
     !notebook.isFetching &&
     !dayNotes.isFetching &&
+    // Failed to read again: the empty list is an old one.
+    !notebook.isError &&
+    !dayNotes.isError &&
     notebook.data?.length === 0 &&
     dayNotes.data?.notes.length === 0;
   // The Coach reads and writes notes with Pro only. Without it the way to

@@ -11,7 +11,7 @@ import { and, eq, inArray, sql } from "drizzle-orm";
 import { clearFamilyHealthData } from "./family-profiles";
 import { expireAllergyCards } from "./coach-write-cards";
 import { clearAdjustCardHealthData } from "./chat";
-import { forgetDayNotes } from "./day-notes";
+import { forgetDayNotesIn } from "./day-notes";
 import {
   coachNotebook,
   coachResponseCache,
@@ -253,7 +253,7 @@ export async function withdrawHealthConsent(
     // here would deadlock with them.
     if (opts.deleteCoachNotes) {
       await tx.delete(coachNotebook).where(eq(coachNotebook.userId, userId));
-      await forgetDayNotes(userId, tx);
+      await forgetDayNotesIn(tx, userId);
       await tx
         .delete(pendingReminders)
         .where(

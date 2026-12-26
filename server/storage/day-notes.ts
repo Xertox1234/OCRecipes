@@ -27,11 +27,20 @@ import {
  * Deletes the words of every day note, also of one being written now. The
  * rows stay, so those days aren't written again from the chat.
  */
-export async function forgetDayNotes(
+export async function forgetDayNotes(userId: string): Promise<void> {
+  await db.transaction(async (tx) => {
+    // Waits for a claim that hasn't committed: its row can't be seen yet.
+    await lockProfile(tx, userId);
+    await forgetDayNotesIn(tx, userId);
+  });
+}
+
+/** `forgetDayNotes` for a transaction that holds the profile row already. */
+export async function forgetDayNotesIn(
+  tx: Pick<Tx, "update">,
   userId: string,
-  executor: Pick<typeof db, "update"> = db,
 ): Promise<void> {
-  await executor
+  await tx
     .update(chatDaySummaries)
     .set({ state: "deleted", text: null, updatedAt: new Date() })
     .where(eq(chatDaySummaries.userId, userId));
@@ -339,6 +348,17 @@ export async function setDayNotesEnabled(
           })),
         )
         .onConflictDoNothing();
+      // Also a write left unfinished: tried again after a flight west, that
+      // day would reach over what was said while the notes were off.
+      await tx
+        .update(chatDaySummaries)
+        .set({ state: "none", updatedAt: now })
+        .where(
+          and(
+            eq(chatDaySummaries.userId, userId),
+            eq(chatDaySummaries.state, "writing"),
+          ),
+        );
     }
     return true;
   });

@@ -162,7 +162,7 @@ describe("What Coach knows", () => {
     pro.is = true;
     expect(
       screen.getByText(
-        "Without Pro, Coach doesn't use these. You can still see and remove them.",
+        "Without Pro, Coach doesn't use these in chat. You can still see and remove them.",
       ),
     ).toBeTruthy();
     expect(

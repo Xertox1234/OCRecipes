@@ -49,7 +49,7 @@ export function PastDays() {
   const isPro = usePremiumFeature("coachPro");
   const today = useLocalToday();
   const [isAllShown, setIsAllShown] = useState(false);
-  const { data, isError, refetch } = useDayNotes();
+  const { data, isFetching, errorUpdateCount, refetch } = useDayNotes();
   // Back from the AI question.
   useRefreshOnFocus(() => void refetch());
 
@@ -90,7 +90,8 @@ export function PastDays() {
       ],
     );
 
-  if (!data && !isError) return null;
+  // `isError` is false again while a retry runs; the message stays for it.
+  if (!data && errorUpdateCount === 0) return null;
   if (data && !isPro && data.notes.length === 0) return null;
 
   const notes = data?.notes ?? [];
@@ -140,10 +141,11 @@ export function PastDays() {
             onPress={() => void refetch()}
             accessibilityRole="button"
             accessibilityLabel="Retry loading past days"
+            accessibilityState={{ busy: isFetching }}
             style={styles.link}
           >
             <ThemedText type="small" style={{ color: theme.link }}>
-              Retry
+              {isFetching ? "Loading…" : "Retry"}
             </ThemedText>
           </Pressable>
         </>
