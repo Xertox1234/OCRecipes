@@ -228,6 +228,24 @@ describe("runTurn (coach path)", () => {
       );
     });
 
+    // The failed turn took its question back: a partial answer saved after
+    // that would count as the answer, and the old exchange would go too.
+    it("saves no partial answer when the app leaves while a failed redo is settled", async () => {
+      const res = makeRes();
+      vi.mocked(handleCoachChat).mockImplementation(async function* () {
+        yield { type: "content", content: "partial answer" };
+        throw new Error("boom");
+      } as unknown as typeof handleCoachChat);
+      vi.mocked(storage.getChatMessageByTurnKey).mockResolvedValue(undefined);
+      vi.mocked(storage.settleRegenerate).mockImplementation(async () => {
+        res.emit("close");
+      });
+      await runTurn(again(res));
+      expect(storage.settleRegenerate).toHaveBeenCalledTimes(1);
+      expect(storage.createChatMessage).not.toHaveBeenCalled();
+      expect(res.end).toHaveBeenCalled();
+    });
+
     it("leaves every other turn alone", async () => {
       vi.mocked(handleCoachChat).mockImplementation(async function* () {
         yield { type: "content", content: "hi" };

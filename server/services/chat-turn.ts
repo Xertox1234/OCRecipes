@@ -182,6 +182,9 @@ export async function runTurn(input: TurnInput): Promise<void> {
     aiCallContext: getAiCallContext() ?? openTurnAiCallContext(requestId),
   };
 
+  // A failed Regenerate has ended: its question is gone, so nothing may be
+  // saved as its answer, even if the app leaves now.
+  let endedAsFailed = false;
   try {
     await CONVERSATION_CONFIG[input.conversationType].stream(ctx);
 
@@ -230,16 +233,18 @@ export async function runTurn(input: TurnInput): Promise<void> {
     } else {
       logger.error({ err: toError(error) }, "chat streaming error");
     }
-    if (!state.aborted) await settleReplaced(ctx);
+    if (!state.aborted) endedAsFailed = await settleReplaced(ctx);
     if (!state.aborted)
       sink.sendIfOpen({ error: "Failed to generate response" });
   } finally {
     sink.dispose();
   }
 
-  await settleAbortedCoachTurn(ctx);
-  // Last, once a stopped turn's partial answer is saved or refunded.
-  if (state.aborted) await settleReplaced(ctx);
+  if (!endedAsFailed) {
+    await settleAbortedCoachTurn(ctx);
+    // Last, once a stopped turn's partial answer is saved or refunded.
+    if (state.aborted) await settleReplaced(ctx);
+  }
   res.end();
 }
 
@@ -255,11 +260,11 @@ function replacedExchange({
 
 /**
  * Ends a Regenerate (`settleRegenerate`). A failure leaves both exchanges in
- * the chat, which loses nothing.
+ * the chat, which loses nothing. True when there was one to end, and it did.
  */
-async function settleReplaced(ctx: TurnContext): Promise<void> {
+async function settleReplaced(ctx: TurnContext): Promise<boolean> {
   const replaced = replacedExchange(ctx);
-  if (!replaced) return;
+  if (!replaced) return false;
   try {
     await storage.settleRegenerate(
       ctx.req.userId,
@@ -267,11 +272,13 @@ async function settleReplaced(ctx: TurnContext): Promise<void> {
       replaced,
       ctx.coachTurnKey,
     );
+    return true;
   } catch (err) {
     logger.error(
       { err: toError(err), conversationId: ctx.conversationId },
       "failed to settle a regenerated coach turn",
     );
+    return false;
   }
 }
 

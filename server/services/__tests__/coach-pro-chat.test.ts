@@ -671,6 +671,33 @@ describe("handleCoachChat", () => {
       });
     });
 
+    it("leaves the answer being replaced out of the finder's read too", async () => {
+      vi.mocked(storage.getChatMessages).mockResolvedValue([
+        createMockChatMessage({ role: "user", content: "What about dinner?" }),
+      ]);
+      const replaced = { from: 41, before: 43 };
+      await collectEvents(
+        handleCoachChat(
+          makeParams({
+            content: "What about dinner?",
+            isCoachPro: true,
+            finder: {
+              userMessageId: 43,
+              features: {
+                catalogSave: true,
+                recipeGeneration: true,
+                dailyRecipeGenerations: 20,
+              },
+            },
+            replaced,
+          }),
+        ),
+      );
+      const reads = vi.mocked(storage.getChatMessages).mock.calls;
+      expect(reads.length).toBeGreaterThan(0);
+      for (const read of reads) expect(read[3]).toEqual(replaced);
+    });
+
     it("keeps an answer being replaced out of the look-back search", async () => {
       const row = (id: number, role: "user" | "assistant") => ({
         ...createMockChatMessage({ role, content: "What about dinner?" }),
