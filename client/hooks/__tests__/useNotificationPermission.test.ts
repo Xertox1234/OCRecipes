@@ -5,17 +5,25 @@ import { AppState, Linking } from "react-native";
 
 import { useNotificationPermission } from "../useNotificationPermission";
 
-const { getPermissionsAsync, requestPermissionsAsync, registerPushToken } =
-  vi.hoisted(() => ({
-    getPermissionsAsync: vi.fn(),
-    requestPermissionsAsync: vi.fn(),
-    registerPushToken: vi.fn(),
-  }));
+const {
+  getPermissionsAsync,
+  requestPermissionsAsync,
+  registerPushToken,
+  isPushRegistered,
+} = vi.hoisted(() => ({
+  getPermissionsAsync: vi.fn(),
+  requestPermissionsAsync: vi.fn(),
+  registerPushToken: vi.fn(),
+  isPushRegistered: vi.fn(),
+}));
 vi.mock("expo-notifications", () => ({
   getPermissionsAsync,
   requestPermissionsAsync,
 }));
-vi.mock("@/lib/push-token-registration", () => ({ registerPushToken }));
+vi.mock("@/lib/push-token-registration", () => ({
+  registerPushToken,
+  isPushRegistered,
+}));
 
 const GRANTED = { status: "granted", canAskAgain: true };
 const NOT_ASKED = { status: "undetermined", canAskAgain: true };
@@ -28,6 +36,7 @@ beforeEach(() => {
   vi.restoreAllMocks();
   vi.clearAllMocks();
   registerPushToken.mockResolvedValue("ExponentPushToken[x]");
+  isPushRegistered.mockReturnValue(false);
   onAppState = undefined;
   vi.spyOn(AppState, "addEventListener").mockImplementation(
     (_event, listener) => {
@@ -115,8 +124,21 @@ describe("useNotificationPermission", () => {
     expect(registerPushToken).toHaveBeenCalledWith({ prompt: false });
   });
 
-  // Launch already registers a phone that is allowed (auth-session.ts).
-  it("does not register again on every return when already on", async () => {
+  // Allowed after launch, but not here: in the phone's settings, or when a
+  // dated note asked. The notice is hidden, so nothing else would register it.
+  it("registers a phone it first sees allowed but not registered", async () => {
+    getPermissionsAsync.mockResolvedValue(GRANTED);
+    await renderSettled("on");
+    expect(registerPushToken).toHaveBeenCalledExactlyOnceWith({
+      prompt: false,
+    });
+    await act(async () => onAppState?.("active"));
+    expect(registerPushToken).toHaveBeenCalledTimes(1);
+  });
+
+  // Launch registers a phone that is already allowed (auth-session.ts).
+  it("leaves a registered phone alone", async () => {
+    isPushRegistered.mockReturnValue(true);
     getPermissionsAsync.mockResolvedValue(GRANTED);
     await renderSettled("on");
     await act(async () => onAppState?.("active"));

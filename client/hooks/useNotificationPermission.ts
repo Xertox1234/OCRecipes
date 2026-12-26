@@ -1,15 +1,18 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AppState, Linking } from "react-native";
 import * as Notifications from "expo-notifications";
-import { registerPushToken } from "@/lib/push-token-registration";
+import {
+  isPushRegistered,
+  registerPushToken,
+} from "@/lib/push-token-registration";
 
 /** "unknown" until the phone answers, or when its answer can't be read. */
 export type NotificationPermissionState = "unknown" | "on" | "off";
 
 /**
  * Whether this phone lets the app show notifications, and a way to turn them
- * on. Sign-in is otherwise the only place that asks, so a user who stays
- * signed in, or once said no, had no way back.
+ * on. Otherwise only sign-in and saving a dated note ask, so a user who stays
+ * signed in, or once said no, had no clear way back.
  */
 export function useNotificationPermission(): {
   state: NotificationPermissionState;
@@ -23,9 +26,9 @@ export function useNotificationPermission(): {
   const stateRef = useRef<NotificationPermissionState>("unknown");
 
   const settle = useCallback((granted: boolean) => {
-    // Launch already registers a phone that is allowed, so only a change from
-    // off to on needs it here.
-    if (granted && stateRef.current === "off") {
+    // Launch registers a phone that is already allowed. This covers one allowed
+    // since: here, in the phone's settings, or when a dated note asked.
+    if (granted && stateRef.current !== "on" && !isPushRegistered()) {
       void registerPushToken({ prompt: false });
     }
     stateRef.current = granted ? "on" : "off";
