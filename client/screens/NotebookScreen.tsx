@@ -352,6 +352,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
+    gap: Spacing.sm,
     paddingHorizontal: Spacing.md,
     // Header stays 56pt: the 44pt targets below plus 6pt either side (it was
     // 12pt either side around the 32pt + Add pill).
