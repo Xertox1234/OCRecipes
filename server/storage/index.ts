@@ -511,6 +511,10 @@ export const storage = {
   claimNextDayNote: dayNotes.claimNextDayNote,
   finishDayNote: dayNotes.finishDayNote,
   getDayNotesForCoach: dayNotes.getDayNotesForCoach,
+  getDayNotes: dayNotes.getDayNotes,
+  setDayNotesEnabled: dayNotes.setDayNotesEnabled,
+  forgetDayNote: dayNotes.forgetDayNote,
+  forgetDayNotes: (userId: string) => dayNotes.forgetDayNotes(userId),
 
   // Notification governance ledger
   recordNotificationSend: notificationSendsStorage.recordNotificationSend,

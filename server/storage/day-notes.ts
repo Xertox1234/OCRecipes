@@ -37,6 +37,51 @@ export async function forgetDayNotes(
     .where(eq(chatDaySummaries.userId, userId));
 }
 
+/** Deletes the words of one day's note, for good. False without a row. */
+export async function forgetDayNote(
+  userId: string,
+  day: string,
+): Promise<boolean> {
+  const rows = await db
+    .update(chatDaySummaries)
+    .set({ state: "deleted", text: null, updatedAt: new Date() })
+    .where(
+      and(eq(chatDaySummaries.userId, userId), eq(chatDaySummaries.day, day)),
+    )
+    .returning({ day: chatDaySummaries.day });
+  return rows.length > 0;
+}
+
+/**
+ * The user's switch and every note kept, newest first, for "What Coach
+ * knows". Without the consent or the switch too: what is kept can be seen and
+ * deleted. The Coach reads `getDayNotesForCoach`.
+ */
+export async function getDayNotes(
+  userId: string,
+): Promise<{ enabled: boolean; notes: { day: string; text: string }[] }> {
+  const [[profile], rows] = await Promise.all([
+    db
+      .select({ enabled: userProfiles.dayNotesEnabled })
+      .from(userProfiles)
+      .where(eq(userProfiles.userId, userId)),
+    db
+      .select({ day: chatDaySummaries.day, text: chatDaySummaries.text })
+      .from(chatDaySummaries)
+      .where(
+        and(
+          eq(chatDaySummaries.userId, userId),
+          eq(chatDaySummaries.state, "ready"),
+        ),
+      )
+      .orderBy(desc(chatDaySummaries.day)),
+  ]);
+  return {
+    enabled: profile?.enabled ?? true,
+    notes: rows.flatMap(({ day, text }) => (text ? [{ day, text }] : [])),
+  };
+}
+
 /** How many notes the Coach gets with a message. */
 const DAY_NOTES_IN_PROMPT = 7;
 
@@ -73,6 +118,14 @@ const LOOK_BACK_DAYS = 30;
 const CLAIM_STALE_MS = 60 * 60_000;
 /** Read before the turns about safety are left out. */
 const MESSAGES_READ_MAX = 120;
+
+/** The days a note may still be written for, oldest first, and today. */
+function lookBackDates(now: Date, tz: string): string[] {
+  const today = civilDateString(now, tz);
+  return Array.from({ length: LOOK_BACK_DAYS + 1 }, (_, i) =>
+    addCivilDays(today, i - LOOK_BACK_DAYS),
+  );
+}
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
@@ -128,11 +181,8 @@ export async function claimNextDayNote(
   userId: string,
   { tz, now }: { tz: string; now: Date },
 ): Promise<DayNoteClaim | null> {
-  const today = civilDateString(now, tz);
-  // Oldest first, and today's start as the end of the last.
-  const dates = Array.from({ length: LOOK_BACK_DAYS + 1 }, (_, i) =>
-    addCivilDays(today, i - LOOK_BACK_DAYS),
-  );
+  // Today's start is the end of the last.
+  const dates = lookBackDates(now, tz);
   const starts = dates.map((date) => civilDateToInstant(date, tz));
 
   return db.transaction(async (tx) => {
@@ -253,5 +303,40 @@ export async function finishDayNote(
           eq(chatDaySummaries.state, "writing"),
         ),
       );
+  });
+}
+
+/**
+ * The user's switch. False without a profile.
+ *
+ * Turned on again, the days so far are settled without a note, today too: what
+ * was said while the notes were off is never sent to be written about.
+ */
+export async function setDayNotesEnabled(
+  userId: string,
+  enabled: boolean,
+  { tz, now }: { tz: string; now: Date },
+): Promise<boolean> {
+  return db.transaction(async (tx) => {
+    const profile = await lockProfile(tx, userId);
+    if (!profile) return false;
+    if (profile.enabled === enabled) return true;
+    await tx
+      .update(userProfiles)
+      .set({ dayNotesEnabled: enabled, updatedAt: now })
+      .where(eq(userProfiles.userId, userId));
+    if (enabled) {
+      await tx
+        .insert(chatDaySummaries)
+        .values(
+          lookBackDates(now, tz).map((day) => ({
+            userId,
+            day,
+            state: "none" as const,
+          })),
+        )
+        .onConflictDoNothing();
+    }
+    return true;
   });
 }
