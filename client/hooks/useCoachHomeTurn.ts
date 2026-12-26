@@ -233,9 +233,10 @@ export function useCoachHomeTurn({
   const onTimelineRead = useEffectEvent(() => {
     if (unsureRetry) settleRetry(unsureRetry);
   });
-  const waitsForRead = unsureRetry !== null;
   useEffect(() => {
-    if (!waitsForRead) return;
+    // The retry itself, not whether there is one: a second that fails before
+    // the first is settled gets its own looks.
+    if (!unsureRetry) return;
     // Nothing else reads the chat again while the phone stays online. A look
     // says itself whether it worked: its merge looks like a change made here.
     const looks = LATE_REFRESH_MS.map((ms) =>
@@ -262,7 +263,7 @@ export function useCoachHomeTurn({
       looks.forEach(clearTimeout);
       stopListening();
     };
-  }, [waitsForRead, queryClient]);
+  }, [unsureRetry, queryClient]);
 
   const { startStream, isStreaming, textStore } = useCoachStream({
     // The footer subscribes to the text itself, so a token redraws only

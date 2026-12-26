@@ -182,8 +182,9 @@ export async function runTurn(input: TurnInput): Promise<void> {
     aiCallContext: getAiCallContext() ?? openTurnAiCallContext(requestId),
   };
 
-  // The turn failed with the app still there. Its question is given back, so
-  // nothing may be saved as its answer, even if the app leaves meanwhile.
+  // The turn failed with the app still there, and the app is told so. Its
+  // question may have been given back by then, so nothing may be saved as its
+  // answer, even if the app leaves meanwhile.
   let failed = false;
   try {
     await CONVERSATION_CONFIG[input.conversationType].stream(ctx);
