@@ -396,6 +396,9 @@ describe("RecipeBrowserScreen — touch targets meet the 44pt minimum (P2-2026-0
     await waitFor(() => {
       expect(getByTestId("recipe-filter-scroll")).toBeDefined();
     });
+    expect(
+      getByTestId("recipe-filter-scroll").getAttribute("data-scrolls"),
+    ).toBe("true");
     // Still the trap for VoiceOver.
     expect(getByTestId("recipe-filter-scroll").getAttribute("aria-modal")).toBe(
       "true",

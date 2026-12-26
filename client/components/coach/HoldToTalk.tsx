@@ -328,10 +328,16 @@ export function VoicePanel({ talk }: { talk: HoldToTalk }) {
       <KitText variant="caption">{hint}</KitText>
       {talk.mode === "locked" ? (
         <Row>
-          <Button variant="ghost" size="compact" onPress={talk.cancel}>
+          {/* `cancel` and `send` buzz for themselves: a slide calls them too. */}
+          <Button
+            variant="ghost"
+            size="compact"
+            haptic="none"
+            onPress={talk.cancel}
+          >
             Cancel
           </Button>
-          <Button size="compact" onPress={talk.send}>
+          <Button size="compact" haptic="none" onPress={talk.send}>
             Send
           </Button>
         </Row>

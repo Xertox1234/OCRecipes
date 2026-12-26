@@ -79,6 +79,7 @@ describe("InlineSettings — family planning rows", () => {
     visible: true,
     value: false,
     disabled: false,
+    locked: false,
     onToggle: vi.fn(),
     showFamilyRow: false,
     onOpenProfiles: vi.fn(),

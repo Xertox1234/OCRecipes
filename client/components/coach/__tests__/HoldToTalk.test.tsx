@@ -5,7 +5,9 @@ import { AccessibilityInfo } from "react-native";
 import { renderComponent } from "../../../../test/utils/render-component";
 import { HoldToTalkMic, VoicePanel, useHoldToTalk } from "../HoldToTalk";
 
-const { speech } = vi.hoisted(() => ({
+const { speech, impact, notification } = vi.hoisted(() => ({
+  impact: vi.fn(),
+  notification: vi.fn(),
   speech: {
     current: {
       isListening: false,
@@ -24,8 +26,8 @@ vi.mock("@/hooks/useSpeechToText", () => ({
 vi.mock("@/hooks/useHaptics", () => ({
   useHaptics: () => ({
     selection: vi.fn(),
-    impact: vi.fn(),
-    notification: vi.fn(),
+    impact,
+    notification,
   }),
 }));
 
@@ -150,6 +152,19 @@ describe("hold to talk", () => {
     expect(onSend).not.toHaveBeenCalled();
     fireEvent.click(screen.getByText("Send"));
     expect(onSend).toHaveBeenCalledWith("give me a smoothie");
+  });
+
+  it.each([
+    ["Cancel", "warning"],
+    ["Send", "success"],
+  ])("%s buzzes once", (button, how) => {
+    renderComponent(<Harness onSend={vi.fn()} />);
+    fireEvent.click(screen.getByLabelText("Talk to the Coach"));
+    impact.mockClear();
+    notification.mockClear();
+    fireEvent.click(screen.getByText(button));
+    expect(notification).toHaveBeenCalledExactlyOnceWith(how);
+    expect(impact).not.toHaveBeenCalled();
   });
 
   it("a tap (or a screen reader's double tap) listens hands-free", () => {

@@ -86,7 +86,6 @@ export default function DayLog({ date, snapshot, canAct = false }: Props) {
 
   const act = (row: DayLogRow, id: number) => {
     const logging = row.action === "log";
-    haptic("confirm");
     (logging ? log : undo).mutate(id, {
       onSuccess: () => {
         haptic("success");
@@ -209,6 +208,7 @@ function RowAction({
       variant={logging ? "outline" : "ghost"}
       size="compact"
       onSecondary
+      haptic="confirm"
       disabled={disabled}
       onPress={() => onPress(row, id)}
       accessibilityLabel={

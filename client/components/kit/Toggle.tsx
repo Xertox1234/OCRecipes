@@ -34,6 +34,8 @@ interface ToggleProps {
   disabledReason?: string;
   /** Takes no presses while something saves, without dimming. */
   busy?: boolean;
+  /** `onChange` gives the vibration, as when a press opens the upgrade page. */
+  quiet?: boolean;
   icon?: React.ComponentProps<typeof Feather>["name"];
   testID?: string;
 }
@@ -47,6 +49,7 @@ export function Toggle({
   disabled,
   disabledReason,
   busy,
+  quiet,
   icon,
   testID,
 }: ToggleProps) {
@@ -61,7 +64,7 @@ export function Toggle({
 
   const press = () => {
     const next = !on;
-    haptic(next ? "confirm" : "tap");
+    if (!quiet) haptic(next ? "confirm" : "tap");
     const save = onChange(next);
     const mine = ++latest.current;
     if (!save) {
