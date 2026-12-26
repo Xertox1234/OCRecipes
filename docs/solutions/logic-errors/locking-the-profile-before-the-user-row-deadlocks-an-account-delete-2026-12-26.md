@@ -25,16 +25,17 @@ An insert with a foreign key to `users` takes `FOR KEY SHARE` on the user row, a
 
 ## Solution
 
-Take the hidden lock openly, and first (`lockProfile` in `server/storage/day-notes.ts`):
+Take the hidden lock openly, and first, with `holdUser` (`server/storage/helpers.ts`):
 
 ```ts
-await tx.select({ id: users.id }).from(users)
-  .where(eq(users.id, userId)).for("key share");
+await holdUser(tx, userId); // users row, FOR KEY SHARE
 const [profile] = await tx.select({ /* … */ }).from(userProfiles)
   .where(eq(userProfiles.userId, userId)).for("update");
 ```
 
-The order to use is `users`, then `user_profiles`, then the rest. When this was written, `createNotebookEntries` (`server/storage/coach-notebook.ts`) and `acceptCommitment` (`server/storage/coach-notebook-memory.ts`) did not follow it yet.
+The order to use is `users`, then the row that is locked, then the inserts. The locked row need not be the profile: the Coach's save cards locked the card row first, and had the same fault.
+
+`FOR KEY SHARE` can be held by two transactions at once, so nothing later in them may ask for `FOR UPDATE` on the users row: in a double tap each would wait for the other. `getUserGoals` takes `FOR NO KEY UPDATE`, which is enough to change columns that are no key.
 
 ## Prevention
 
@@ -44,7 +45,8 @@ The order to use is `users`, then `user_profiles`, then the rest. When this was 
 
 ## Related Files
 
-- `server/storage/day-notes.ts`
+- `server/storage/helpers.ts`, `server/storage/coach-write-cards.ts`, `server/storage/day-notes.ts`
+- `server/storage/__tests__/user-lock-order.concurrent.test.ts`
 - `server/storage/__tests__/day-notes.concurrent.test.ts`
 
 ## See Also
