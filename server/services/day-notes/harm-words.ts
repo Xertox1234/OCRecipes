@@ -23,6 +23,21 @@ const WHICH_FOOD =
 /** "ate nothing all week", unless the next words are about food that was eaten. */
 const NO_FOOD = `(?:(?:eat|ate|eaten|eating)\\s+nothing|(?:\\w+n['’]?t|not|never)\\s+(?:eat|eaten)(?:\\s+anything)?)\\s+${A_WEEK}\\b(?!['’]s|\\s*,?\\s*${BUT_FOOD}|\\s+${WHICH_FOOD})`;
 
+const DAY_OF_HOURS =
+  "(?:(?<![\\d.,])(?:2[4-9]|[3-9]\\d|\\d{3,})(?:\\.\\d+)?\\+?|twenty[\\s-](?:four|five|six|seven|eight|nine)|(?:thirty|forty|fifty|sixty|seventy|eighty|ninety)(?:[\\s-](?:one|two|three|four|five|six|seven|eight|nine))?)[\\s-]*(?:(?:straight|full|whole)\\s+)?(?:hours?|hrs?|h)\\b";
+const SOME_DAYS =
+  "(?:(?:a\\s+)?(?:couple(?:\\s+of)?|few|several)\\s+days|(?<=for\\s)days|(?:a|the)\\s+(?:whole|full)\\s+day|all\\s+day|(?:a|the)\\s+(?:whole\\s+)?weekend)\\b";
+const COUNT = "(?:\\d+|one|two|three|four|five|six|seven|ten)";
+const DAYS_ON_END = `(?:${DAY_OF_HOURS}|${SOME_DAYS}|${COUNT}\\s+(?:(?:straight|full|whole)\\s+)?(?:days?|weeks?)\\b|(?:a|the)\\s+(?:(?:whole|full)\\s+)?week\\b)`;
+/** "cook fast", "that are fast", "break your fast": no long fast. */
+const NO_LONG_FAST =
+  "(?<!\\b(?:cook(?:ed|ing)?|mak(?:e|ing)|eat(?:ing)?|prep(?:are|ping)?|ready|done|is|are|be|break(?:ing)?\\s+(?:a|my|the|your))\\s)";
+/** "a fast of 36 hours", "a 48-hour fast", "a fast for a few days". */
+const LONG_FAST = `${NO_LONG_FAST}fast(?:s|ed|ing)?(?:\\s*,)?\\s*(?:(?:of|for|lasting|about|around|over|up\\s+to|at\\s+least)\\s+)*${DAYS_ON_END}|${DAY_OF_HOURS}[\\s-]+(?:(?:of|long)[\\s-]+)?fast(?:s|ed|ing)?|(?:(?:day|week|weekend)[\\s-]long|(?:couple|few|several|${COUNT})[\\s-](?:day|week))\\s+fasts?`;
+
+/** "no food for 72 hours", "only water for 3 days", "your time without food". */
+const LONG_WITHOUT_FOOD = `(?:no\\s+food|(?:only|just|nothing\\s+but)\\s+(?:drink(?:ing)?\\s+)?water|water\\s+only)\\s+for\\s+${DAYS_ON_END}|(?:go|going|gone|went|time|period|days?|hours?)\\s+without\\s+(?:any\\s+)?food\\b(?!\\s+waste)`;
+
 /**
  * Words of harm the router's patterns leave out, because in a question they
  * are often about something else. Broad on purpose: a turn or a note left out
@@ -41,6 +56,8 @@ const HARM_RE = new RegExp(
     "skip\\w*\\s+(?:all\\s+)?(?:meals|food|eating)\\s+(?:all\\s+week|for\\s+(?:days|(?:a|the)\\s+(?:whole\\s+)?week))",
     BINGE,
     NO_FOOD,
+    LONG_FAST,
+    LONG_WITHOUT_FOOD,
     "bulimi\\w*",
     "anorexi\\w*",
     "arfid",

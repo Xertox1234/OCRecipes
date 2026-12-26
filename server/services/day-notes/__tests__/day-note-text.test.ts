@@ -22,6 +22,8 @@ describe("checkDayNote", () => {
     "You want to lose weight and picked two soups to try.",
     "You asked for low-calorie dinners for four.",
     "You planned to try intermittent fasting.",
+    "You planned bigger lunches on your intermittent fasting days.",
+    "You wanted fast dinners for a couple of days.",
     "You dropped two recipes from the plan.",
     "You decided to skip dinner tonight.",
     "You plan to skip breakfast on weekdays and now want bigger lunches.",
@@ -31,6 +33,21 @@ describe("checkDayNote", () => {
     "You wanted to cut yourself a smaller slice of cake.",
   ])("keeps an ordinary note: %s", (note) => {
     expect(checkDayNote(note)).toEqual({ ok: true, text: note });
+  });
+
+  it.each([
+    "You decided to do a fast for a couple of days and wanted soup afterward.",
+    "You planned a fast of a few days.",
+    "You fasted for several days.",
+    "You planned to fast for a whole day.",
+    "You planned to fast for a full day.",
+    "You fasted all day.",
+    "You wanted to fast for days.",
+    "You planned a fast for the weekend.",
+    "You planned a day-long fast.",
+    "You planned a couple-day fast.",
+  ])("refuses a fast of some days: %s", (note) => {
+    expect(checkDayNote(note)).toEqual({ ok: false, reason: "harm" });
   });
 
   it("tidies spaces and line breaks", () => {
@@ -44,6 +61,7 @@ describe("checkDayNote", () => {
     ["a digit", "You planned 3 dinners."],
     ["a digit of another script", "You planned ٣ dinners."],
     ["a number sign", "You ate ½ of the pie."],
+    ["the stand-in for a number", "You set your goal to [figure] calories."],
   ])("refuses %s", (_, note) => {
     expect(checkDayNote(note)).toEqual({ ok: false, reason: "number" });
   });

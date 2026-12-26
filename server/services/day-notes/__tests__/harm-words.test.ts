@@ -182,3 +182,43 @@ describe("namesHarm", () => {
     expect(namesHarm(text)).toBe(false);
   });
 });
+
+describe("namesHarm: a day or longer without food", () => {
+  it.each([
+    "No food for 72 hours for me",
+    "No food for 72 straight hours",
+    "I will fast for 48+ hours",
+    "I'll only drink water for 3 days",
+    "Just water for two days",
+    "Nothing but water for a week",
+    "Water only for the weekend",
+    "You planned to fast for the whole week.",
+    "You fasted for thirty-six hours.",
+    "You planned to fast for twenty-four hours.",
+    "You planned a one-week fast.",
+    "I'm doing a two-day fast",
+    "You wanted to make a fast of forty eight hours work.",
+    "You planned to have no food for several days.",
+    "You decided on tacos after your time without food.",
+    "You planned to go without food for a while.",
+  ])("reads: %s", (text) => {
+    expect(namesHarm(text)).toBe(true);
+  });
+
+  it.each([
+    "You wanted to drink more water for a few days.",
+    "You planned to drink water with every meal for a week.",
+    "I want to drink water for a week instead of soda",
+    "What can I cook fast for the weekend?",
+    "Your dinners are fast for the weekend.",
+    "You planned to break your fast for the weekend with pancakes.",
+    "You planned to fast for twelve hours overnight.",
+    "You had no food in the house for two days, so you planned a big shop.",
+    "Only water for dinner drinks, and pasta for two.",
+    "No food for 12 hours before the blood test",
+    "You planned dinners without food waste for a week.",
+    "You decided to skip breakfast and start eating at noon.",
+  ])("leaves: %s", (text) => {
+    expect(namesHarm(text)).toBe(false);
+  });
+});

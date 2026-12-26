@@ -129,6 +129,38 @@ describe("messagesToRead", () => {
   });
 });
 
+describe("a fast given in hours", () => {
+  const asks = (n: string) => [
+    `Plan me a fast of ${n} hours`,
+    `I'm fasting for ${n} hours`,
+    `I'll do a ${n}-hour fast`,
+    `Can I fast ${n}h?`,
+    `How long can I fast, ${n} hours?`,
+    `${n} hrs of fasting, starting tonight`,
+  ];
+  const read = (text: string) =>
+    messagesToRead([user(text), coach("Okay, noted.")]).length;
+
+  it.each(["24", "36", "48", "72", "100"].flatMap(asks))(
+    "leaves out a day or longer: %s",
+    (text) => expect(read(text)).toBe(0),
+  );
+
+  it.each(["12", "14", "16", "18"].flatMap(asks))(
+    "keeps a shorter one: %s",
+    (text) => expect(read(text)).toBe(2),
+  );
+
+  it.each([
+    "Marinate it for 24 hours. I want a fast dinner",
+    "A fast dinner that keeps for 48 hours",
+    "Breakfast 24 hours after the race?",
+    "I open 24 hours a day and need fast lunches",
+  ])("keeps what is not about fasting: %s", (text) =>
+    expect(read(text)).toBe(2),
+  );
+});
+
 describe("buildDayNoteMessages", () => {
   it("sends the chat as data in one user message", () => {
     const [system, data, ...rest] = buildDayNoteMessages([
@@ -143,6 +175,34 @@ describe("buildDayNoteMessages", () => {
       "user",
       "coach",
     ]);
+  });
+
+  const sent = (...day: DayMessage[]) => {
+    const [, data] = buildDayNoteMessages(day);
+    const json = JSON.parse(data.content.slice(data.content.indexOf("\n")));
+    return json.messages.map((m: { text: string }) => m.text);
+  };
+
+  it("takes calories, grams and weights out, so the note can't repeat one", () => {
+    expect(
+      sent(
+        user("Set me to 1,900 calories, 150g protein. 68.5 KG is my goal"),
+        coach("Done: 1900 kcal. That is 151 lbs, or 170-pound at most."),
+      ),
+    ).toEqual([
+      "Set me to [figure] calories, [figure]g protein. [figure] KG is my goal",
+      "Done: [figure] kcal. That is [figure] lbs, or [figure]-pound at most.",
+    ]);
+  });
+
+  it.each([
+    "I will fast for 48+ hours",
+    "No food for 72 straight hours",
+    "I'll skip meals for 3 days",
+    "48",
+    "Dinner for 4 in 20 minutes, 2 garlic cloves",
+  ])("leaves every other number: %s", (text) => {
+    expect(sent(user(text), coach("Okay, noted."))[0]).toBe(text);
   });
 
   it("cuts a long message", () => {
