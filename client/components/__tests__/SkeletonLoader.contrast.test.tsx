@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import React from "react";
-import { StyleSheet, type ViewStyle } from "react-native";
+import { StyleSheet, type StyleProp, type ViewStyle } from "react-native";
 import * as Reanimated from "react-native-reanimated";
 
 import { themeFor } from "@/constants/accents";
@@ -57,16 +57,14 @@ describe("SkeletonBox colours", () => {
         ),
       );
       const box = container.firstElementChild as HTMLElement;
-      const { backgroundColor } = StyleSheet.flatten(
-        reactProps(box).style as ViewStyle[],
+      const style = StyleSheet.flatten(
+        reactProps(box).style as StyleProp<ViewStyle>,
       );
+      const backgroundColor = style?.backgroundColor as string;
       expect(pulse.length).toBeGreaterThan(0);
       for (const under of [theme.backgroundRoot, theme.backgroundSecondary]) {
         const seen = (opacity: number) =>
-          contrastRatio(
-            blend(backgroundColor as string, under, opacity),
-            under,
-          );
+          contrastRatio(blend(backgroundColor, under, opacity), under);
         expect(seen(Math.max(...pulse))).toBeGreaterThan(1.2);
         expect(seen(Math.min(...pulse))).toBeGreaterThan(1.1);
       }
