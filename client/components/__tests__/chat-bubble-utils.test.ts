@@ -73,6 +73,14 @@ describe("reply row actions, speak and rate together", () => {
       getReplyAccessibilityActions(true, false, "up")?.map((a) => a.name),
     ).toEqual(["speak", "rateUp", "rateDown"]);
   });
+  it("lists Copy last, and alone when that is all there is", () => {
+    expect(
+      getReplyAccessibilityActions(true, false, "up", true)?.map((a) => a.name),
+    ).toEqual(["speak", "rateUp", "rateDown", "copy"]);
+    expect(getReplyAccessibilityActions(false, false, undefined, true)).toEqual(
+      [{ name: "copy", label: "Copy" }],
+    );
+  });
   it("thumbs alone when it cannot speak, nothing when it can do neither", () => {
     expect(
       getReplyAccessibilityActions(false, false, null)?.map((a) => a.name),

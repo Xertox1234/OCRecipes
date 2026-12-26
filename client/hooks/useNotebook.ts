@@ -2,6 +2,8 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { DAY_NOTES_KEY } from "@/hooks/useDayNotes";
 import { apiRequest } from "@/lib/query-client";
 import { getDeviceTimezone } from "@/lib/timezone";
+import { insightKey, sameTip } from "@shared/lib/coach-stats";
+import type { CoachBlock } from "@shared/schemas/coach-blocks";
 
 export interface NotebookEntry {
   id: number;
@@ -21,12 +23,16 @@ export interface NotebookEntry {
   updatedAt: string;
 }
 
-export function useNotebookEntries(opts?: {
-  type?: string;
-  status?: string;
-  page?: number;
-}) {
+export function useNotebookEntries(
+  opts?: {
+    type?: string;
+    status?: string;
+    page?: number;
+  },
+  enabled = true,
+) {
   return useQuery<NotebookEntry[]>({
+    enabled,
     queryKey: ["/api/coach/notebook", opts],
     queryFn: async () => {
       const params = new URLSearchParams();
@@ -41,6 +47,30 @@ export function useNotebookEntries(opts?: {
       return res.json();
     },
   });
+}
+
+/** A commitment the user accepted, matched the way the server does. */
+export function isCommitmentAccepted(
+  notes: readonly NotebookEntry[] | undefined,
+  title: string,
+): boolean {
+  const key = insightKey(title);
+  return !!notes?.some(
+    (n) =>
+      n.type === "commitment" &&
+      (n.status === "active" || n.status === "completed") &&
+      n.confirmedAt !== null &&
+      sameTip(insightKey(n.content), key),
+  );
+}
+
+/** Whether a commitment among these cards was accepted. */
+export function useCommitmentKept(blocks: readonly CoachBlock[]): boolean {
+  const titles = blocks.flatMap((b) =>
+    b.type === "commitment_card" ? [b.title] : [],
+  );
+  const { data: notes } = useNotebookEntries(undefined, titles.length > 0);
+  return titles.some((title) => isCommitmentAccepted(notes, title));
 }
 
 export function useCreateNotebookEntry() {

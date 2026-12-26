@@ -734,7 +734,9 @@ describe("CoachHomeScreen: under a reply", () => {
     past.value = null;
   });
 
-  it("asks again with the exchange out of sight, and shows it again if that fails", () => {
+  it("asks again with the exchange out of sight, and shows it again if that fails", async () => {
+    const say = vi.spyOn(AccessibilityInfo, "announceForAccessibility");
+    say.mockClear();
     const { drawRows, rerender } = draw();
     const reply6 = drawRows();
     expect(reply6.live).toBe(true);
@@ -743,7 +745,9 @@ describe("CoachHomeScreen: under a reply", () => {
       turn.sentText = "what can I make?";
       return true;
     });
-    act(() => reply6.onRetry?.());
+    await act(async () => reply6.onRetry?.());
+    // The button and the reply just went from under a screen reader.
+    expect(say).toHaveBeenCalledWith("Asking again");
     expect(sendAgain).toHaveBeenCalledWith({
       messageId: 5,
       content: "what can I make?",
@@ -769,6 +773,70 @@ describe("CoachHomeScreen: under a reply", () => {
     voice.active = true;
     rerender(<CoachHomeScreen />);
     expect(drawRows().onRetry).toBeUndefined();
+    voice.active = false;
+    rerender(<CoachHomeScreen />);
+    expect(drawRows().onRetry).toBeTruthy();
+    past.value = {
+      key: "past-1",
+      anchor: { around: 2 },
+      pages: [[answer, asked, reply]],
+      hasOlder: true,
+      hasNewer: true,
+      older: "idle",
+      newer: "idle",
+      loadOlder: vi.fn(),
+      loadNewer: vi.fn(),
+    };
+    rerender(<CoachHomeScreen />);
+    expect(drawRows().onRetry).toBeUndefined();
+  });
+
+  it("says nothing when the send is refused", async () => {
+    const say = vi.spyOn(AccessibilityInfo, "announceForAccessibility");
+    say.mockClear();
+    sendAgain.mockResolvedValueOnce(false);
+    const { onRetry } = draw().drawRows();
+    await act(async () => onRetry?.());
+    expect(say).not.toHaveBeenCalledWith("Asking again");
+  });
+
+  it("leaves a timer being called out alone: only its own reading stops", () => {
+    const { rerender } = draw();
+    turn.sentText = "and now?";
+    rerender(<CoachHomeScreen />);
+    turn.sentText = null;
+    phone.focused = false;
+    rerender(<CoachHomeScreen />);
+    expect(reading.stop).not.toHaveBeenCalled();
+  });
+
+  it("says when the card being edited goes with the reply", async () => {
+    const card = {
+      type: "write_card",
+      kind: "allergy",
+      cardId: "3f0f8a52-6a53-4a86-9a5e-0b8d2f4f7c12",
+      status: "live",
+      payload: { allergen: "tree_nuts" },
+    };
+    timeline.value = {
+      ...loaded,
+      data: {
+        pages: [
+          {
+            messages: [
+              { ...answer, metadata: { blocks: [card] } },
+              asked,
+              reply,
+            ],
+          },
+        ],
+      },
+    };
+    const { onRetry } = draw().drawRows();
+    await act(async () => onRetry?.());
+    expect(sendAgain).toHaveBeenCalledWith(
+      expect.objectContaining({ cardGoes: true }),
+    );
   });
 
   it("reads aloud, without Coach Pro too, and stops for the mic or when left", () => {

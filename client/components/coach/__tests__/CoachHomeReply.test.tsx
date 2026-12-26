@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import type { ComponentProps } from "react";
-import { act, fireEvent, screen } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import * as Clipboard from "expo-clipboard";
 import { renderComponent } from "../../../../test/utils/render-component";
 import { reactProps } from "../../../../test/utils/react-props";
@@ -12,6 +12,7 @@ import {
 import { STANDARD_SAFETY_MESSAGE } from "@shared/constants/coach-safety-messages";
 import { CHAT_MESSAGE_REPORT_REASONS } from "@shared/constants/chat-message-report";
 import type { CoachBlock } from "@shared/schemas/coach-blocks";
+import type { WriteCardBlock } from "@shared/schemas/coach-write-cards";
 
 const a11y = vi.hoisted(() => ({
   screenReaderEnabled: false,
@@ -67,18 +68,20 @@ const hold = () =>
       }
     ).onLongPress?.(),
   );
-const card = (status: string) =>
-  ({
-    type: "write_card",
-    kind: "grocery",
-    cardId: "c1",
-    status,
-    payload: { items: [] },
-  }) as unknown as CoachBlock;
+const card = (status: WriteCardBlock["status"]): CoachBlock => ({
+  type: "write_card",
+  kind: "allergy",
+  cardId: "c1",
+  status,
+  payload: { allergen: "tree_nuts" },
+});
 
 beforeEach(() => {
   a11y.screenReaderEnabled = false;
   vi.clearAllMocks();
+  apiRequest.mockImplementation(async (_m, _u, body) => ({
+    json: async () => body ?? {},
+  }));
   resetWriteCardSessions();
 });
 
@@ -115,6 +118,33 @@ describe("CoachHomeReply", () => {
     expect(button("Try again")).toBeNull();
     hold();
     expect(button("Copy")).toBeNull();
+  });
+
+  it("copies through the reply's own action with a screen reader", async () => {
+    a11y.screenReaderEnabled = true;
+    draw({ live: false });
+    const reply = reactProps(
+      screen.getByLabelText("NutriCoach: A warm bowl."),
+    ) as {
+      onAccessibilityAction: (e: object) => void;
+    };
+    await act(async () =>
+      reply.onAccessibilityAction({ nativeEvent: { actionName: "speak" } }),
+    );
+    expect(Clipboard.setStringAsync).not.toHaveBeenCalled();
+    await act(async () =>
+      reply.onAccessibilityAction({ nativeEvent: { actionName: "copy" } }),
+    );
+    expect(Clipboard.setStringAsync).toHaveBeenCalledWith("A warm bowl.");
+  });
+
+  it("copies a method with its step numbers", async () => {
+    draw({ live: false, text: "1. **Boil** the oats\n2. Add milk" });
+    hold();
+    await act(async () => fireEvent.click(button("Copy")!));
+    expect(Clipboard.setStringAsync).toHaveBeenCalledWith(
+      "1. Boil the oats\n2. Add milk",
+    );
   });
 
   it("copies the words without their markup", async () => {
@@ -199,6 +229,39 @@ describe("CoachHomeReply", () => {
     expect(button("Try again")).toBeNull();
     act(() => updateWriteCardSession("c1", { busy: false, unsure: "x" }));
     expect(button("Try again")).toBeNull();
+  });
+
+  it("takes it away once its commitment was accepted", async () => {
+    const commitment: CoachBlock = {
+      type: "commitment_card",
+      title: "Walk after dinner",
+      followUpText: "I'll check in on Friday",
+      followUpDate: "2027-01-01",
+    };
+    const notes = (confirmedAt: string | null) =>
+      apiRequest.mockResolvedValue({
+        json: async () => [
+          {
+            type: "commitment",
+            status: "active",
+            content: "Walk after dinner",
+            confirmedAt,
+          },
+        ],
+      });
+    notes(null);
+    const { unmount } = draw({ blocks: [commitment] });
+    await act(async () => {});
+    expect(button("Try again")).toBeTruthy();
+    unmount();
+    notes("2026-12-26T12:00:00Z");
+    draw({ blocks: [commitment] });
+    await waitFor(() => expect(button("Try again")).toBeNull());
+  });
+
+  it("asks for no notes where there is no commitment", () => {
+    draw({ blocks: [card("live")] });
+    expect(apiRequest).not.toHaveBeenCalled();
   });
 
   it("takes it away once the recipe it made was saved", () => {

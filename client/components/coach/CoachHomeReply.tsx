@@ -21,11 +21,12 @@ import { BorderRadius, Spacing } from "@/constants/theme";
 import { useToast } from "@/context/ToastContext";
 import { useAccessibility } from "@/hooks/useAccessibility";
 import { useHaptics } from "@/hooks/useHaptics";
+import { useCommitmentKept } from "@/hooks/useNotebook";
 import { useReplyRating } from "@/hooks/useReplyRating";
 import { useTheme } from "@/hooks/useTheme";
 import { useTappedPlaces } from "@/lib/composed-uses";
 import { isSafetyReplyText } from "@shared/constants/coach-safety-messages";
-import { spokenMarkdown } from "@shared/lib/markdown-text";
+import { copiedMarkdown } from "@shared/lib/markdown-text";
 import type { CoachBlock } from "@shared/schemas/coach-blocks";
 
 /** Under an older reply: nothing, the menu, or the row a choice opened. */
@@ -73,9 +74,11 @@ export function CoachHomeReply({
   // one would stay, with its receipt and Undo gone.
   const cardKept = useSaveCardKept(blocks);
   const tappedCards = useTappedPlaces(message.id);
+  const commitmentKept = useCommitmentKept(blocks);
   const kept =
     recipeKept ||
     cardKept ||
+    commitmentKept ||
     tappedCards.size > 0 ||
     blocks.some((b) => b.type === "composed_card" && !!b.used?.length);
 
@@ -87,7 +90,7 @@ export function CoachHomeReply({
     ? async () => {
         setShown("nothing");
         const copied = await Clipboard.setStringAsync(
-          spokenMarkdown(text),
+          copiedMarkdown(text),
         ).catch(() => false);
         if (copied) toast.success("Copied");
         else toast.error("Couldn't copy that. Please try again.");

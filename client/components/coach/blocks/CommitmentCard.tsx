@@ -12,9 +12,12 @@ import { useTheme } from "@/hooks/useTheme";
 import { PressableScale } from "@/components/PressableScale";
 import { useSuccessPop } from "@/hooks/useSuccessAnimation";
 import { useCoachNotesOff } from "@/hooks/useHealthConsent";
-import { useAcceptCommitment, useNotebookEntries } from "@/hooks/useNotebook";
+import {
+  isCommitmentAccepted,
+  useAcceptCommitment,
+  useNotebookEntries,
+} from "@/hooks/useNotebook";
 import { useToast } from "@/context/ToastContext";
-import { insightKey, sameTip } from "@shared/lib/coach-stats";
 import type { CommitmentCard as CommitmentCardType } from "@shared/schemas/coach-blocks";
 
 interface Props {
@@ -41,16 +44,9 @@ const CommitmentCard = React.memo(function CommitmentCard({
     onError: () =>
       toast.error("Couldn't save this commitment. Please try again."),
   });
-  // A commitment the user accepted earlier, matched the way the server does.
+  // A commitment the user accepted earlier.
   const { data: notes } = useNotebookEntries();
-  const key = insightKey(block.title);
-  const alreadySaved = !!notes?.some(
-    (n) =>
-      n.type === "commitment" &&
-      (n.status === "active" || n.status === "completed") &&
-      n.confirmedAt !== null &&
-      sameTip(insightKey(n.content), key),
-  );
+  const alreadySaved = isCommitmentAccepted(notes, block.title);
   const [dismissed, setDismissed] = useState(false);
   // A card drawn before the health consent was withdrawn: Coach's notes are
   // off now, so accepting would save nothing. Read here, not passed down:

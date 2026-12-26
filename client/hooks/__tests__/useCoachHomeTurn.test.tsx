@@ -62,7 +62,9 @@ vi.mock("@/hooks/useCoachTimeline", () => ({
   useMainCoachConversation: () => main,
 }));
 
-function setup(screenContext?: string) {
+type OpenCard = Parameters<typeof useCoachHomeTurn>[0]["openCard"];
+
+function setup(screenContext?: string, openCard: OpenCard = null) {
   const client = new QueryClient();
   const scrollToEnd = vi.fn();
   const onHandoffResend = vi.fn();
@@ -70,7 +72,7 @@ function setup(screenContext?: string) {
     () =>
       useCoachHomeTurn({
         pages: [],
-        openCard: null,
+        openCard,
         scrollToEnd,
         openScanner: vi.fn(),
         onPickFailure: vi.fn(),
@@ -394,6 +396,23 @@ describe("useCoachHomeTurn", () => {
       });
       expect(result.current.sentText).toBe("what can I make?");
       expect(result.current.inputText).toBe("my draft");
+    });
+
+    it("sends the open card's edits only while that card stays", async () => {
+      const liveCard = { cardId: "c1", edits: { severity: "mild" as const } };
+      const { result } = setup(undefined, liveCard);
+      await act(async () => {
+        await result.current.sendAgain({ ...retry, cardGoes: true });
+      });
+      expect(stream.startStream.mock.lastCall?.[2]).not.toHaveProperty(
+        "liveCard",
+      );
+      act(() => stream.options?.onError("boom", "INTERNAL_ERROR"));
+      await act(async () => {
+        await result.current.sendAgain({ ...retry, cardGoes: false });
+      });
+      expect(stream.startStream).toHaveBeenCalledTimes(2);
+      expect(stream.startStream.mock.lastCall?.[2]).toMatchObject({ liveCard });
     });
 
     const failWith = async (messages: object[]) => {

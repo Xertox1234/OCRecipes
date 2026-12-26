@@ -27,7 +27,11 @@ const { mockAccept, notes, mockToastError } = vi.hoisted(() => ({
 
 vi.mock("@/hooks/useNotebook", async () => {
   const { useMutation } = await import("@tanstack/react-query");
+  const actual = await vi.importActual<typeof import("@/hooks/useNotebook")>(
+    "@/hooks/useNotebook",
+  );
   return {
+    isCommitmentAccepted: actual.isCommitmentAccepted,
     useNotebookEntries: () => ({ data: notes.data }),
     useAcceptCommitment: (options?: { onError?: () => void }) =>
       useMutation({ mutationFn: (v: unknown) => mockAccept(v), ...options }),

@@ -716,9 +716,13 @@ export default function CoachHomeScreen() {
   // stops for the mic, a new question, and when the chat is left.
   const { speak, stop: stopReading, speakingMessageId } = useTTS();
   const readAloudOff = micOn || !isFocused;
+  // Its own reading only, not a timer being called out: the phone has one voice.
+  const stopOwnReading = useEffectEvent(() => {
+    if (speakingMessageId !== null) stopReading();
+  });
   useEffect(() => {
-    if (readAloudOff || sending) stopReading();
-  }, [readAloudOff, sending, stopReading]);
+    if (readAloudOff || sending) stopOwnReading();
+  }, [readAloudOff, sending]);
   const onSpeak = useCallback(
     (id: number, words: string) => {
       speak(id, words);
@@ -743,6 +747,9 @@ export default function CoachHomeScreen() {
       cardGoes: (blocksByMessage.get(replyId) ?? NO_BLOCKS).some(
         (b) => b.type === "write_card" && b.cardId === liveCardId,
       ),
+    }).then((sent) => {
+      // The button and its reply just went from under a screen reader.
+      if (sent) AccessibilityInfo.announceForAccessibility("Asking again");
     });
   };
   const retryRef = useRef(retry);
