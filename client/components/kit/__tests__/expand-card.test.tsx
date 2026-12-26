@@ -1,0 +1,248 @@
+// @vitest-environment jsdom
+import React from "react";
+import {
+  AccessibilityInfo,
+  StyleSheet,
+  Text,
+  type ViewStyle,
+} from "react-native";
+import { act, fireEvent, screen } from "@testing-library/react";
+import * as Reanimated from "react-native-reanimated";
+
+import { renderComponent } from "../../../../test/utils/render-component";
+import { reactProps } from "../../../../test/utils/react-props";
+import { ExpandCard, type ExpandCardPart } from "../ExpandCard";
+
+const { focus, device } = vi.hoisted(() => ({
+  focus: vi.fn(),
+  device: { fontScale: 1 },
+}));
+vi.mock("react-native", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("react-native")>()),
+  useWindowDimensions: () => ({
+    width: 402,
+    height: 874,
+    scale: 3,
+    fontScale: device.fontScale,
+  }),
+}));
+vi.mock("@/lib/a11y-focus", () => ({ focusForScreenReader: focus }));
+// Animations that finish, so what closed is taken away.
+vi.mock("../motion", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../motion")>()),
+  kitAnimate: (
+    to: number,
+    _name: string,
+    _reduced: boolean,
+    done?: (finished: boolean) => void,
+  ) => {
+    done?.(true);
+    return to;
+  },
+}));
+
+const PARTS: ExpandCardPart[] = [
+  { id: "a", title: "Ingredients", count: "9", content: <Text>Lentils</Text> },
+  { id: "b", title: "Steps", content: <Text>Boil</Text> },
+];
+type Props = React.ComponentProps<typeof ExpandCard>;
+const draw = (props: Partial<Props> = {}) => {
+  const all = { title: "Lemon dal", detail: "35 min", parts: PARTS, ...props };
+  return { all, ...renderComponent(<ExpandCard {...all} />) };
+};
+const button = (name: string | RegExp) => screen.getByRole("button", { name });
+const press = (name: string | RegExp) => fireEvent.click(button(name));
+const isOpen = (name: string | RegExp) =>
+  button(name).getAttribute("aria-expanded");
+const ROW = "Lemon dal, 35 min";
+/** Gives the space around `el` its height, as the phone does once drawn. */
+const measure = (el: HTMLElement | null, height: number) => {
+  while (el && !reactProps(el).onLayout) el = el.parentElement;
+  act(() =>
+    (reactProps(el as HTMLElement).onLayout as (e: object) => void)({
+      nativeEvent: { layout: { height } },
+    }),
+  );
+};
+
+beforeEach(() => {
+  focus.mockClear();
+  device.fontScale = 1;
+});
+
+describe("ExpandCard", () => {
+  it("opens its row, then one part at a time", () => {
+    draw();
+    expect(isOpen(ROW)).toBe("false");
+    expect(screen.queryByText("Ingredients")).toBeNull();
+    press(ROW);
+    expect(isOpen(ROW)).toBe("true");
+    expect(isOpen("Ingredients, 9")).toBe("false");
+    press("Ingredients, 9");
+    expect(isOpen("Ingredients, 9")).toBe("true");
+    expect(screen.getByText("Lentils")).toBeDefined();
+    press("Steps");
+    expect(screen.queryByText("Lentils")).toBeNull();
+    expect(screen.getByText("Boil")).toBeDefined();
+  });
+
+  it("tells the chat each time it changes size", () => {
+    const onOpenChange = vi.fn();
+    draw({ onOpenChange });
+    press(ROW);
+    press("Steps");
+    expect(onOpenChange).toHaveBeenCalledTimes(2);
+  });
+
+  it("shows its actions open or closed when it saves nothing", () => {
+    draw({ actions: <Text>Cook</Text> });
+    expect(screen.getByText("Cook")).toBeDefined();
+  });
+
+  it("holds Save back until all it saves has been open, then keeps it", () => {
+    draw({ actions: <Text>Save</Text>, needsSeen: ["a", "b"] });
+    press(ROW);
+    press("Ingredients, 9");
+    expect(screen.queryByText("Save")).toBeNull();
+    press("Steps");
+    expect(screen.getByText("Save")).toBeDefined();
+    press(ROW);
+    expect(screen.getByText("Save")).toBeDefined();
+  });
+
+  it("doesn't count a part as seen until it has loaded", () => {
+    const parts = (state: ExpandCardPart["state"]) => [{ ...PARTS[0], state }];
+    const { all, rerender } = draw({
+      actions: <Text>Save</Text>,
+      needsSeen: ["a"],
+      startsOpenAt: "a",
+      parts: parts("loading"),
+    });
+    expect(screen.queryByText("Save")).toBeNull();
+    rerender(<ExpandCard {...all} parts={parts("failed")} />);
+    expect(screen.queryByText("Save")).toBeNull();
+    rerender(<ExpandCard {...all} parts={parts("ready")} />);
+    expect(screen.getByText("Save")).toBeDefined();
+  });
+
+  it("can start open at a part, without taking the focus", () => {
+    draw({ startsOpenAt: "b" });
+    expect(isOpen("Steps")).toBe("true");
+    expect(screen.getByText("Boil")).toBeDefined();
+    expect(focus).not.toHaveBeenCalled();
+  });
+
+  it("keeps a part that failed or is loading to itself", () => {
+    const onRetry = vi.fn();
+    draw({
+      startsOpenAt: "a",
+      parts: [
+        { ...PARTS[0], state: "failed", onRetry },
+        PARTS[1],
+        { ...PARTS[1], id: "c", title: "Notes", state: "loading" },
+      ],
+    });
+    expect(screen.queryByText("Lentils")).toBeNull();
+    press("This didn't load. Try again");
+    expect(onRetry).toHaveBeenCalledTimes(1);
+    press("Notes");
+    expect(screen.getByLabelText("Loading Notes")).toBeDefined();
+    expect(screen.queryByText("Boil")).toBeNull();
+    press("Steps");
+    expect(screen.getByText("Boil")).toBeDefined();
+  });
+
+  it("moves a screen reader into a part, and back to its heading", () => {
+    draw();
+    press(ROW);
+    expect(focus).not.toHaveBeenCalled();
+    press("Steps");
+    // Not before it has a height: a reader can't land on an empty space.
+    expect(focus).not.toHaveBeenCalled();
+    measure(screen.getByText("Boil"), 80);
+    expect(focus).toHaveBeenCalledTimes(1);
+    const inside = focus.mock.calls[0][0].current as HTMLElement;
+    expect(inside.textContent).toBe("Boil");
+    press("Steps");
+    expect(focus).toHaveBeenCalledTimes(2);
+    expect(focus.mock.calls[1][0].current).toBe(button("Steps"));
+  });
+
+  it("lays a part out apart from its closed space, so it can be measured", () => {
+    // In the flow of a space 0 high, the phone measures it as 0 for ever.
+    const positionOf = (el: HTMLElement | null) => {
+      while (el && !reactProps(el).onLayout) el = el.parentElement;
+      return StyleSheet.flatten(
+        reactProps(el as HTMLElement).style as ViewStyle,
+      )?.position;
+    };
+    draw({ startsOpenAt: "b" });
+    // Never closed: nothing else gives its space a height yet.
+    expect(positionOf(screen.getByText("Boil"))).toBeUndefined();
+    press("Ingredients, 9");
+    expect(positionOf(screen.getByText("Lentils"))).toBe("absolute");
+    press("Steps");
+    expect(positionOf(screen.getByText("Boil"))).toBe("absolute");
+  });
+
+  it("gives large text its whole width, and cuts nothing off", () => {
+    const lines = () => reactProps(screen.getByText("Lemon dal")).numberOfLines;
+    const headingRuns = () =>
+      StyleSheet.flatten(
+        reactProps(screen.getByText("Ingredients").parentElement!)
+          .style as ViewStyle,
+      )?.flexDirection;
+    const { all, rerender } = draw({ startsOpenAt: "b" });
+    expect(lines()).toBe(2);
+    expect(headingRuns()).toBe("row");
+    device.fontScale = 3.1;
+    rerender(<ExpandCard {...all} />);
+    expect(lines()).toBeUndefined();
+    expect(headingRuns()).toBe("column");
+  });
+
+  it("says how a retry went, and keeps the screen reader's place", () => {
+    const say = vi.spyOn(
+      AccessibilityInfo,
+      "announceForAccessibilityWithOptions",
+    );
+    say.mockClear();
+    const parts = (state: ExpandCardPart["state"]) => [
+      { ...PARTS[1], state, onRetry: vi.fn() },
+      { ...PARTS[0], state },
+    ];
+    const { all, rerender } = draw({
+      startsOpenAt: "b",
+      parts: parts("failed"),
+    });
+    const next = (state: ExpandCardPart["state"]) =>
+      rerender(<ExpandCard {...all} parts={parts(state)} />);
+    // Nothing as it arrives, and never for a part that is closed.
+    expect(say).not.toHaveBeenCalled();
+    press("This didn't load. Try again");
+    // The button is about to go; its heading stays.
+    expect(focus).toHaveBeenCalledTimes(1);
+    expect(focus.mock.calls[0][0].current).toBe(button("Steps"));
+    next("loading");
+    next("failed");
+    next("loading");
+    next("ready");
+    expect(say.mock.calls.map(([words]) => words)).toEqual([
+      "Loading Steps",
+      "Steps didn't load",
+      "Loading Steps",
+      "Steps loaded",
+    ]);
+    expect(focus).toHaveBeenCalledTimes(1);
+  });
+
+  it("still opens and closes under Reduce Motion", () => {
+    vi.spyOn(Reanimated, "useReducedMotion").mockReturnValue(true);
+    draw();
+    press(ROW);
+    press("Steps");
+    expect(screen.getByText("Boil")).toBeDefined();
+    press("Steps");
+    expect(screen.queryByText("Boil")).toBeNull();
+  });
+});

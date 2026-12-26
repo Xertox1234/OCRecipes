@@ -3,7 +3,7 @@ import React from "react";
 import { act, screen } from "@testing-library/react";
 import * as Reanimated from "react-native-reanimated";
 
-import { themeFor } from "@/constants/accents";
+import { ACCENT_IDS, themeFor, type AccentId } from "@/constants/accents";
 import { renderComponent } from "../../../../test/utils/render-component";
 import { reactProps } from "../../../../test/utils/react-props";
 import { LineDrawing } from "../LineDrawing";
@@ -15,9 +15,13 @@ interface Pan {
   onUpdate: (e: object) => void;
   onFinalize: (e: object) => void;
 }
-const { selection, pan } = vi.hoisted(() => ({
+const { selection, pan, look } = vi.hoisted(() => ({
+  look: { scheme: "light" as "light" | "dark", accent: "orange" },
   selection: vi.fn(),
   pan: { current: null as unknown },
+}));
+vi.mock("@/hooks/useTheme", () => ({
+  useTheme: () => ({ theme: themeFor(look.scheme, look.accent as AccentId) }),
 }));
 vi.mock("@/hooks/useHaptics", () => ({
   useHaptics: () => ({ selection, impact: vi.fn(), notification: vi.fn() }),
@@ -57,7 +61,15 @@ const at = (x: number, translationY = 0) => ({
   translationY,
 });
 
-beforeEach(() => selection.mockClear());
+/** Every colour choice, light and dark. */
+const LOOKS = (["light", "dark"] as const).flatMap((scheme) =>
+  ACCENT_IDS.map((accent) => ({ scheme, accent })),
+);
+
+beforeEach(() => {
+  selection.mockClear();
+  Object.assign(look, { scheme: "light", accent: "orange" });
+});
 
 describe("StringSlider", () => {
   const draw = (
@@ -158,15 +170,14 @@ describe("StringSlider", () => {
     expect(row.style.flexWrap).toBe("wrap");
   });
 
-  it("draws the rest of its line dark enough to see where it ends", () => {
+  it.each(LOOKS)("has a line you can see ($scheme $accent)", (next) => {
+    Object.assign(look, next);
+    const theme = themeFor(next.scheme, next.accent);
     const { view } = draw();
     const strokes = [...view.container.querySelectorAll("path")].map((p) =>
       p.getAttribute("stroke"),
     );
-    expect(strokes).toEqual([
-      themeFor("light", "orange").controlOff,
-      themeFor("light", "orange").control,
-    ]);
+    expect(strokes).toEqual([theme.controlOff, theme.control]);
   });
 
   it("has a dot for each step, unless there are too many to see", () => {

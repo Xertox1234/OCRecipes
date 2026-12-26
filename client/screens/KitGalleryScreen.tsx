@@ -40,6 +40,7 @@ import {
   CountStepper,
   Heart,
   LineDrawing,
+  ExpandCard,
   SlideToLog,
   WaitingLine,
   type SlideToLogState,
@@ -350,6 +351,61 @@ const WAITS: { words: string; shape: LineShape }[] = [
   { words: "Finding recipes", shape: "pan" },
   { words: "Adding up the day", shape: "receipt" },
 ];
+
+const DAL = ["1 cup red lentils", "1 lemon", "2 cloves garlic", "1 tsp cumin"];
+const LONG_LIST = Array.from({ length: 15 }, (_, i) => `Item ${i + 1}`);
+
+/** The card that opens a part at a time, and what it does when things go wrong. */
+function ExpandLab() {
+  const [notes, setNotes] = useState<"failed" | "loading" | "ready">("failed");
+  const lines = (items: string[]) => (
+    <>
+      {items.map((item, i) => (
+        <ListRow key={item} title={item} first={i === 0} />
+      ))}
+    </>
+  );
+  return (
+    <Section title="The expanding card">
+      <ExpandCard
+        title="Lemon dal with spinach and toasted cumin seeds"
+        detail="35 min, 420 cal"
+        picture={<Picture url={null} size="thumb" />}
+        parts={[
+          { id: "food", title: "Ingredients", count: "4", content: lines(DAL) },
+          {
+            id: "long",
+            title: "A long list",
+            count: "15",
+            content: lines(LONG_LIST),
+          },
+          {
+            id: "notes",
+            title: "Notes",
+            content: <ThemedText type="small">Better the next day.</ThemedText>,
+            state: notes,
+            onRetry: () => {
+              setNotes("loading");
+              setTimeout(() => setNotes("ready"), 1200);
+            },
+          },
+        ]}
+        actions={<Button size="compact">Cook this</Button>}
+      />
+      <ExpandCard
+        title="Your new goals"
+        detail="Open both to save"
+        startsOpenAt="now"
+        needsSeen={["now", "next"]}
+        parts={[
+          { id: "now", title: "Protein", content: lines(["90 g to 110 g"]) },
+          { id: "next", title: "Calories", content: lines(["1,900 to 1,950"]) },
+        ]}
+        actions={<Button size="compact">Save goals</Button>}
+      />
+    </Section>
+  );
+}
 
 /** Logging by sliding, and what waiting looks like. */
 function SlideLab() {
@@ -789,6 +845,7 @@ export default function KitGalleryScreen() {
       <SolidControlsLab />
       <LineLab />
       <SlideLab />
+      <ExpandLab />
       <InputsLab />
 
       <FeedbackLab />

@@ -120,3 +120,25 @@ const DROP_FULL = {
 export function dropTransitions(reducedMotion: boolean) {
   return reducedMotion ? DOCK_REDUCED : DROP_FULL;
 }
+
+const ROW_GAP_MS = 34;
+/** Past this many, rows land together: a long list must not keep you waiting. */
+const MAX_LANDING_ROWS = 12;
+
+const { damping, stiffness, mass } = KIT_SPRINGS.settle as Required<
+  Pick<WithSpringConfig, "damping" | "stiffness" | "mass">
+>;
+const LANDING_ROWS = Array.from({ length: MAX_LANDING_ROWS }, (_, i) =>
+  FadeInDown.springify()
+    .damping(damping)
+    .stiffness(stiffness)
+    .mass(mass)
+    .delay(i * ROW_GAP_MS),
+);
+
+/** A row of a part that just opened (`ExpandCard`), each after the last. */
+export function rowLanding(index: number, reducedMotion: boolean) {
+  return reducedMotion
+    ? undefined
+    : LANDING_ROWS[Math.min(index, MAX_LANDING_ROWS - 1)];
+}

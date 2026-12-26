@@ -40,3 +40,4 @@ export { SkeletonCard } from "./Skeleton";
 // Today's Button already has the press spring, loading state and the 44pt
 // "compact" size every Coach card uses.
 export { Button } from "@/components/Button";
+export { ExpandCard, type ExpandCardPart } from "./ExpandCard";
