@@ -315,7 +315,8 @@ the right choice here): `docs/cowork/coach-mini-apps.md` on the owner's machine
 - [ ] **M4. Cook mode on the Lock Screen.** The current step and its timer
       as a Live Activity, so the timer keeps going with the phone locked
       (V1's "left for later"). Adds `expo-widgets`, a new native target that
-      ships in a build, not an OTA; after M1 to M3 (owner, 2026-12-09). The
+      ships in a build, not an OTA. In launch scope, no longer after M1 to M3
+      (owner, 2026-12-26; spec 2026-12-26-coach-v2-phase6-finish-design.md). The
       same work can put the day card on the home screen. Value: high.
       Size: M.
 - [ ] **M5. Picked items become chips in the message box.** Lists get
