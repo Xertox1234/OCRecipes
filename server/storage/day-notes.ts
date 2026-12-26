@@ -1,6 +1,16 @@
-import { eq } from "drizzle-orm";
-import { chatDaySummaries } from "@shared/schema";
+import { and, desc, eq, gt, gte, inArray, lt, sql } from "drizzle-orm";
+import {
+  chatConversations,
+  chatDaySummaries,
+  chatMessages,
+  userProfiles,
+} from "@shared/schema";
 import { db } from "../db";
+import {
+  addCivilDays,
+  civilDateString,
+  civilDateToInstant,
+} from "../lib/civil-date";
 
 /**
  * Deletes the words of every day note, also of one being written now. The
@@ -14,4 +24,185 @@ export async function forgetDayNotes(
     .update(chatDaySummaries)
     .set({ state: "deleted", text: null, updatedAt: new Date() })
     .where(eq(chatDaySummaries.userId, userId));
+}
+
+/** A note is written for one of the newest chat days only, never all history. */
+export const DAY_NOTE_DAYS = 3;
+/** Chat older than this many days gets no note. */
+const LOOK_BACK_DAYS = 30;
+/** A claim this old belongs to a writer that failed or was cut off. */
+const CLAIM_STALE_MS = 60 * 60_000;
+/** Read before the turns about safety are left out. */
+const MESSAGES_READ_MAX = 120;
+
+export interface DayNoteClaim {
+  /** `YYYY-MM-DD` in the user's time zone. */
+  day: string;
+  /** That day's Coach chat, oldest first. */
+  messages: {
+    conversationId: number;
+    role: "user" | "assistant";
+    content: string;
+  }[];
+}
+
+/**
+ * Takes the newest chat day before today that has no note yet, among the last
+ * `DAY_NOTE_DAYS` of them, and returns its chat. Null when there is none, or
+ * without the health-data consent, or with the notes switched off.
+ *
+ * The row is there before the AI is asked, so two phones don't pay for one
+ * day, and "Forget" finds it while the note is being written. A stale claim is
+ * taken over once; then the day stays without a note.
+ *
+ * Only messages since the current consent and the last "Clear everything" are
+ * read: a day that had no row at that moment isn't written from older ones.
+ * The profile row is locked first, as those two do, so neither can slip in
+ * between.
+ */
+export async function claimNextDayNote(
+  userId: string,
+  { tz, now }: { tz: string; now: Date },
+): Promise<DayNoteClaim | null> {
+  const today = civilDateString(now, tz);
+  // Oldest first, and today's start as the end of the last.
+  const dates = Array.from({ length: LOOK_BACK_DAYS + 1 }, (_, i) =>
+    addCivilDays(today, i - LOOK_BACK_DAYS),
+  );
+  const starts = dates.map((date) => civilDateToInstant(date, tz));
+
+  return db.transaction(async (tx) => {
+    const [profile] = await tx
+      .select({
+        enabled: userProfiles.dayNotesEnabled,
+        consentAt: userProfiles.healthDataConsentAt,
+        clearedAt: userProfiles.notebookClearedAt,
+      })
+      .from(userProfiles)
+      .where(eq(userProfiles.userId, userId))
+      .for("update");
+    if (!profile?.enabled || !profile.consentAt) return null;
+
+    const chat = and(
+      eq(chatConversations.userId, userId),
+      eq(chatConversations.type, "coach"),
+      gt(chatMessages.createdAt, profile.consentAt),
+      profile.clearedAt
+        ? gt(chatMessages.createdAt, profile.clearedAt)
+        : undefined,
+    );
+    const bounds = sql`${`{${starts.map((s) => s.toISOString()).join(",")}}`}::timestamptz[]`;
+    const bucket = sql<number>`width_bucket(${chatMessages.createdAt}, ${bounds})`;
+    const chatDays = await tx
+      .selectDistinct({ bucket })
+      .from(chatMessages)
+      .innerJoin(
+        chatConversations,
+        eq(chatConversations.id, chatMessages.conversationId),
+      )
+      .where(
+        and(
+          chat,
+          eq(chatMessages.role, "user"),
+          gte(chatMessages.createdAt, starts[0]),
+          lt(chatMessages.createdAt, starts[LOOK_BACK_DAYS]),
+        ),
+      )
+      .orderBy(sql`1 DESC`)
+      .limit(DAY_NOTE_DAYS);
+
+    for (const { bucket: n } of chatDays) {
+      const [claimed] = await tx
+        .insert(chatDaySummaries)
+        .values({
+          userId,
+          day: dates[n - 1],
+          state: "writing",
+          createdAt: now,
+          updatedAt: now,
+        })
+        .onConflictDoUpdate({
+          target: [chatDaySummaries.userId, chatDaySummaries.day],
+          set: { updatedAt: now },
+          setWhere: and(
+            eq(chatDaySummaries.state, "writing"),
+            // Never taken over before.
+            eq(chatDaySummaries.updatedAt, chatDaySummaries.createdAt),
+            lt(
+              chatDaySummaries.updatedAt,
+              new Date(now.getTime() - CLAIM_STALE_MS),
+            ),
+          ),
+        })
+        .returning({ day: chatDaySummaries.day });
+      if (!claimed) continue;
+
+      const newest = await tx
+        .select({
+          conversationId: chatMessages.conversationId,
+          role: chatMessages.role,
+          content: chatMessages.content,
+        })
+        .from(chatMessages)
+        .innerJoin(
+          chatConversations,
+          eq(chatConversations.id, chatMessages.conversationId),
+        )
+        .where(
+          and(
+            chat,
+            inArray(chatMessages.role, ["user", "assistant"]),
+            gte(chatMessages.createdAt, starts[n - 1]),
+            lt(chatMessages.createdAt, starts[n]),
+          ),
+        )
+        .orderBy(desc(chatMessages.createdAt), desc(chatMessages.id))
+        .limit(MESSAGES_READ_MAX);
+      return {
+        day: claimed.day,
+        messages: newest.reverse().map((m) => ({
+          ...m,
+          role: m.role === "user" ? ("user" as const) : ("assistant" as const),
+        })),
+      };
+    }
+    return null;
+  });
+}
+
+/**
+ * Ends a claim: with the note, or with none for good. Does nothing when the
+ * day was forgotten meanwhile, and keeps no words when the consent was
+ * withdrawn or the notes were switched off.
+ */
+export async function finishDayNote(
+  userId: string,
+  day: string,
+  text: string | null,
+): Promise<void> {
+  await db.transaction(async (tx) => {
+    const [profile] = await tx
+      .select({
+        enabled: userProfiles.dayNotesEnabled,
+        consentAt: userProfiles.healthDataConsentAt,
+      })
+      .from(userProfiles)
+      .where(eq(userProfiles.userId, userId))
+      .for("update");
+    const kept = profile?.enabled && profile.consentAt ? text : null;
+    await tx
+      .update(chatDaySummaries)
+      .set({
+        state: kept === null ? "none" : "ready",
+        text: kept,
+        updatedAt: new Date(),
+      })
+      .where(
+        and(
+          eq(chatDaySummaries.userId, userId),
+          eq(chatDaySummaries.day, day),
+          eq(chatDaySummaries.state, "writing"),
+        ),
+      );
+  });
 }
