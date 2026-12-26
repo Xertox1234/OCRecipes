@@ -26,8 +26,9 @@ vi.mock("@/hooks/useTheme", async () => {
     }),
   };
 });
-const { api, toast } = vi.hoisted(() => ({
+const { api, impact, toast } = vi.hoisted(() => ({
   api: vi.fn(),
+  impact: vi.fn(),
   toast: { error: vi.fn(), info: vi.fn(), success: vi.fn() },
 }));
 vi.mock("@/lib/query-client", () => ({
@@ -40,7 +41,7 @@ vi.mock("@/hooks/useLocalToday", () => ({
 vi.mock("@/hooks/useHaptics", () => ({
   useHaptics: () => ({
     selection: vi.fn(),
-    impact: vi.fn(),
+    impact,
     notification: vi.fn(),
   }),
 }));
@@ -263,6 +264,13 @@ describe("DayLog", () => {
         "Couldn't log Lemon salmon. Try again.",
       ),
     );
+  });
+
+  it("buzzes once for a press on Log it", async () => {
+    draw();
+    await waitFor(() => expect(isOff("Log Lemon salmon")).toBe(false));
+    fireEvent.click(screen.getByLabelText("Log Lemon salmon"));
+    expect(impact).toHaveBeenCalledExactlyOnceWith("medium");
   });
 
   it("has no Log it on another day, or on a card that only shows", () => {

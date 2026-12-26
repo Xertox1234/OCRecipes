@@ -82,6 +82,13 @@ beforeEach(() => {
 });
 
 describe("useFamilySwitch", () => {
+  it("says when the switch is locked, so its press stays quiet", () => {
+    server({ switchOn: false });
+    expect(setup().result.current.locked).toBe(false);
+    mockState.flag = false;
+    expect(setup().result.current.locked).toBe(true);
+  });
+
   it("hides the row and the Family link while the plan is unknown", async () => {
     mockState.planUnknown = true;
     server({ switchOn: true });

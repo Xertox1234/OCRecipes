@@ -5,6 +5,11 @@ import { AccessibilityInfo, Platform } from "react-native";
 import { renderComponent } from "../../../../test/utils/render-component";
 import { InlineSettings } from "../InlineSettings";
 
+const { impact } = vi.hoisted(() => ({ impact: vi.fn() }));
+vi.mock("@/hooks/useHaptics", () => ({
+  useHaptics: () => ({ impact, selection: vi.fn(), notification: vi.fn() }),
+}));
+
 // Accessibility audit 2026-11-06 M2: the appearance row has no live region,
 // so its change must be announced on Android too, not only iOS.
 describe("InlineSettings — appearance toggle announcement", () => {
@@ -79,6 +84,7 @@ describe("InlineSettings — family planning rows", () => {
     visible: true,
     value: false,
     disabled: false,
+    locked: false,
     onToggle: vi.fn(),
     showFamilyRow: false,
     onOpenProfiles: vi.fn(),
@@ -108,6 +114,27 @@ describe("InlineSettings — family planning rows", () => {
     fireEvent.click(toggle);
     expect(onToggle).toHaveBeenCalledWith(true);
   });
+
+  it.each([
+    { locked: true, buzzes: 0 },
+    { locked: false, buzzes: 1 },
+  ])(
+    "leaves the buzz to the upgrade page while locked ($locked)",
+    ({ locked, buzzes }) => {
+      const onToggle = vi.fn();
+      renderComponent(
+        <InlineSettings
+          {...baseProps}
+          family={{ ...family, locked, onToggle }}
+        />,
+      );
+      fireEvent.click(
+        screen.getByRole("switch", { name: "Plan for my family" }),
+      );
+      expect(onToggle).toHaveBeenCalledExactlyOnceWith(true);
+      expect(impact).toHaveBeenCalledTimes(buzzes);
+    },
+  );
 
   // The row is the switch, so its label needs no hiding. A hidden wrapper
   // View around it (#2202) left the receipt camera screen with

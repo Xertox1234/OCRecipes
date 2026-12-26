@@ -78,6 +78,7 @@ export function useFamilySwitch({ onLocked }: { onLocked: () => void }) {
     visible: !planUnknown,
     value,
     disabled: mutation.isPending,
+    locked: !premium,
     onToggle,
     showFamilyRow: !planUnknown && serverOn,
     onOpenProfiles: () => navigation.navigate("FamilyProfiles"),

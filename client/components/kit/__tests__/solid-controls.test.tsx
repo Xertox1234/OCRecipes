@@ -92,6 +92,13 @@ describe("Toggle", () => {
     expect(impact).toHaveBeenLastCalledWith("light");
   });
 
+  it("leaves the buzz to its caller when quiet", () => {
+    const { onChange } = draw({ quiet: true });
+    fireEvent.click(screen.getByRole("switch"));
+    expect(onChange).toHaveBeenCalledExactlyOnceWith(true);
+    expect(impact).not.toHaveBeenCalled();
+  });
+
   it("does nothing while disabled", () => {
     const { onChange } = draw({ disabled: true });
     fireEvent.click(screen.getByRole("switch"));

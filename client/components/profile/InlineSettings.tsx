@@ -30,6 +30,8 @@ export interface FamilySettings {
   value: boolean;
   /** True while a change is saving. */
   disabled: boolean;
+  /** Free plan: a press opens the upgrade page, which gives its own buzz. */
+  locked: boolean;
   onToggle: (next: boolean) => void;
   showFamilyRow: boolean;
   onOpenProfiles: () => void;
@@ -109,6 +111,7 @@ export const InlineSettings = React.memo(function InlineSettings({
                 value={family.value}
                 onChange={family.onToggle}
                 busy={family.disabled}
+                quiet={family.locked}
               />
             </View>
             <View style={[styles.divider, { backgroundColor: theme.border }]} />

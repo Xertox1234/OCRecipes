@@ -39,6 +39,8 @@ export const BottomSheetScrollView = React.forwardRef<
     {
       ref,
       "data-testid": testID,
+      // Tells it from BottomSheetView, which draws the same div.
+      "data-scrolls": "true",
       ...ariaModalProps(accessibilityViewIsModal),
       ...rest,
       style: flattenStyle(rest.style),
