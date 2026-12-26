@@ -70,4 +70,38 @@ describe("SkeletonBox colours", () => {
       }
     },
   );
+
+  it.each([
+    { scheme: "light", shared: false },
+    { scheme: "light", shared: true },
+    { scheme: "dark", shared: false },
+    { scheme: "dark", shared: true },
+  ] as const)(
+    "can be seen when it stands still ($scheme, shared: $shared)",
+    ({ scheme, shared }) => {
+      look.scheme = scheme;
+      const theme = themeFor(scheme, "orange");
+      vi.spyOn(Reanimated, "useReducedMotion").mockReturnValue(true);
+      const { container } = renderComponent(
+        shared ? (
+          <SkeletonProvider>
+            <SkeletonBox />
+          </SkeletonProvider>
+        ) : (
+          <SkeletonBox />
+        ),
+      );
+      const box = container.firstElementChild as HTMLElement;
+      const style = StyleSheet.flatten(
+        reactProps(box).style as StyleProp<ViewStyle>,
+      );
+      const backgroundColor = style?.backgroundColor as string;
+      const opacity = style?.opacity as number;
+      for (const under of [theme.backgroundRoot, theme.backgroundSecondary]) {
+        expect(
+          contrastRatio(blend(backgroundColor, under, opacity), under),
+        ).toBeGreaterThan(1.15);
+      }
+    },
+  );
 });
