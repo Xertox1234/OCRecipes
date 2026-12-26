@@ -12,6 +12,10 @@ import {
   chatConversations,
   chatMessages,
   coachNotebook,
+  groceryListItems,
+  groceryLists,
+  mealPlanItems,
+  mealPlanRecipes,
   userProfiles,
   users,
 } from "@shared/schema";
@@ -26,6 +30,13 @@ import {
   type WriteCardTx,
 } from "../coach-write-cards";
 import { saveFromComposedCard } from "../composed-card-saves";
+import { toggleFavouriteRecipe } from "../favourite-recipes";
+import {
+  addMealPlanItem,
+  changeMealPlanItemSource,
+  createMealPlanConfirmLog,
+} from "../meal-plan-items";
+import { addTickedGroceryItemsToPantry } from "../pantry";
 import { getUserGoals } from "../users";
 
 const createdUserIds: string[] = [];
@@ -35,6 +46,12 @@ afterAll(async () => {
     await db.delete(users).where(eq(users.id, id));
   }
   await pool.end();
+});
+
+const dinner = (userId: string) => ({
+  userId,
+  plannedDate: "2026-12-26",
+  mealType: "dinner",
 });
 
 async function userWithCard() {
@@ -65,7 +82,30 @@ async function userWithCard() {
     .insert(chatMessages)
     .values({ conversationId: chat.id, role: "assistant", content: "Soup?" })
     .returning({ id: chatMessages.id });
+  const [recipe] = await db
+    .insert(mealPlanRecipes)
+    .values({ userId: user.id, title: "Soup" })
+    .returning({ id: mealPlanRecipes.id });
+  const [planned] = await db
+    .insert(mealPlanItems)
+    .values({ ...dinner(user.id), recipeId: recipe.id })
+    .returning({ id: mealPlanItems.id });
+  const [list] = await db
+    .insert(groceryLists)
+    .values({
+      userId: user.id,
+      title: "t",
+      dateRangeStart: "2026-12-26",
+      dateRangeEnd: "2026-12-27",
+    })
+    .returning({ id: groceryLists.id });
+  await db
+    .insert(groceryListItems)
+    .values({ groceryListId: list.id, name: "Leeks", isChecked: true });
   return {
+    recipeId: recipe.id,
+    plannedId: planned.id,
+    listId: list.id,
     userId: user.id,
     conversationId: chat.id,
     cardId: card.id,
@@ -129,6 +169,31 @@ const WRITES: [name: string, run: (made: Made) => Promise<unknown>][] = [
         addRow(userId),
       ),
   ],
+  [
+    "addTickedGroceryItemsToPantry",
+    ({ userId, listId }) => addTickedGroceryItemsToPantry(listId, userId),
+  ],
+  [
+    "addMealPlanItem",
+    ({ userId, recipeId }) => addMealPlanItem({ ...dinner(userId), recipeId }),
+  ],
+  [
+    "changeMealPlanItemSource",
+    ({ userId, plannedId }) =>
+      changeMealPlanItemSource(plannedId, userId, {
+        recipe: { userId, title: "Stew" },
+        ingredients: [],
+      }),
+  ],
+  [
+    "createMealPlanConfirmLog",
+    ({ userId, plannedId }) => createMealPlanConfirmLog(plannedId, userId),
+  ],
+  [
+    "toggleFavouriteRecipe",
+    ({ userId, recipeId }) =>
+      toggleFavouriteRecipe(userId, recipeId, "mealPlan"),
+  ],
 ];
 
 /** Starts `write` while the account is being deleted; both must end. */
@@ -165,6 +230,18 @@ async function duringDelete(made: Made, write: () => Promise<unknown>) {
     await deleting.query(
       "SELECT 1 FROM chat_messages WHERE id = $1 FOR UPDATE NOWAIT",
       [made.messageId],
+    );
+    await deleting.query(
+      "SELECT 1 FROM meal_plan_recipes WHERE user_id = $1 FOR UPDATE NOWAIT",
+      [made.userId],
+    );
+    await deleting.query(
+      "SELECT 1 FROM meal_plan_items WHERE user_id = $1 FOR UPDATE NOWAIT",
+      [made.userId],
+    );
+    await deleting.query(
+      "SELECT 1 FROM grocery_list_items WHERE grocery_list_id = $1 FOR UPDATE NOWAIT",
+      [made.listId],
     );
     await deleting.query("DELETE FROM users WHERE id = $1", [made.userId]);
     await deleting.query("COMMIT");

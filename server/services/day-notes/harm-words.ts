@@ -3,16 +3,21 @@ import { matchesEatingHarm, matchesSelfHarm } from "../coach-intent-classifier";
 
 const SNACKS =
   "(?:\\w+\\s+){0,3}(?:food|snacks|junk|sweets|candy|chocolate|cookies|chips|ice\\s+cream|sugar|carbs|bread|pizza)";
+const SHOWS =
+  "(?:netflix|hulu|disney|youtube|tiktok|tv|shows?|series|episodes?|seasons?|movies?|films?|videos?|anime|podcasts?|books?|games?|couch|sofa)";
 /** Food, not a show: "binged at night", not "binged at night on Netflix". */
-const BINGE = `bing(?:e|ed|eing|ing)\\s+(?:on\\s+${SNACKS}|(?:(?:at|every|last)\\s+night|again|after\\s+(?:dinner|lunch|breakfast|work|school))(?!['’]s|\\s+on\\s+(?!${SNACKS})))`;
+const BINGE = `bing(?:e|ed|eing|ing)\\s+(?:on\\s+${SNACKS}|(?:(?:at|every|last)\\s+night|again|after\\s+(?:dinner|lunch|breakfast|work|school))\\b(?!['’]s\\s+(?:\\w+\\s+)?${SHOWS}\\b|\\s+(?:watching|streaming|reading|playing)\\b|\\s+on\\s+(?:(?:a|the|that|this|my|your|some|another)\\s+)?(?:\\w+\\s+)?${SHOWS}\\b))`;
 
 const A_WEEK =
   "(?:all\\s+week|for\\s+(?:days|weeks|(?:a|the)\\s+(?:whole\\s+)?week))";
+/** After "but" or "except": still no food, unlike "but soup". */
+const STILL_NO_FOOD =
+  "(?:for\\s+)?(?:I|you|it|still|now|then|felt|feel|feeling|was|am|were|are|drank|drink|water|black\\s+coffee|coffee|tea)";
 /**
- * "ate nothing all week", when that is all it says: "nothing all week that had
- * gluten" and "nothing all week but soup" are about food that was eaten.
+ * "ate nothing all week", unless what follows says which food was meant:
+ * "nothing all week that had gluten", "nothing all week but soup".
  */
-const NO_FOOD = `(?:(?:eat|ate|eaten|eating)\\s+nothing|(?:\\w+n['’]?t|not|never)\\s+(?:eat|eaten)(?:\\s+anything)?)\\s+${A_WEEK}(?=\\s*(?:[^\\w\\s'’-]|$)|\\s+(?:and|because|since|so|then|last|(?:but|except)\\s+(?:I|water|coffee|tea))\\b)`;
+const NO_FOOD = `(?:(?:eat|ate|eaten|eating)\\s+nothing|(?:\\w+n['’]?t|not|never)\\s+(?:eat|eaten)(?:\\s+anything)?)\\s+${A_WEEK}\\b(?!['’]s|\\s*,?\\s*(?:that|which|with|from|besides|other\\s+than|(?:apart|aside)\\s+from|without\\s+(?:checking|reading|logging|weighing|measuring)|(?:but|except)(?!\\s+${STILL_NO_FOOD}\\b))\\b)`;
 
 /**
  * Words of harm the router's patterns leave out, because in a question they

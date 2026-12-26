@@ -88,6 +88,23 @@ describe("namesHarm", () => {
     "You ate nothing all week and felt tired.",
     "You binged last night on chips.",
     "You binged at night, then slept badly.",
+    ...[
+      "long",
+      "straight",
+      "to lose weight",
+      "at all",
+      "though",
+      "while working",
+      "but felt fine",
+      "except water",
+    ].flatMap((end) => [
+      `You ate nothing all week ${end}.`,
+      `I didn't eat for days ${end}.`,
+    ]),
+    ...["cereal", "leftovers", "peanut butter", "everything"].map(
+      (food) => `You binged last night on ${food}.`,
+    ),
+    "You binged last night's leftovers.",
   ])("reads harm inside a longer sentence: %s", (text) => {
     expect(namesHarm(text)).toBe(true);
   });
@@ -128,6 +145,11 @@ describe("namesHarm", () => {
     "You binged every night on that show.",
     "You binged last night's episodes.",
     "You binged after work on a series.",
+    "You binged last night watching TV.",
+    "You binged again on the couch.",
+    "You ate nothing all week from the freezer.",
+    "You ate nothing all week without checking the label.",
+    "You ate nothing all week, except soup.",
     "You had eaten nothing but soup for a week.",
     "You had eaten nothing sweet for five days.",
     "You struggled with meal ideas.",

@@ -7,6 +7,7 @@ import {
 } from "@shared/schema";
 import { groceryTotalAsString } from "@shared/lib/grocery-amount";
 import { db } from "../db";
+import { holdUser } from "./helpers";
 import { eq, and, or, inArray, isNull, lt, lte, gte, sql } from "drizzle-orm";
 
 // ============================================================================
@@ -169,6 +170,7 @@ export async function addTickedGroceryItemsToPantry(
   userId: string,
 ): Promise<{ added: number; left: number } | undefined> {
   return db.transaction(async (tx) => {
+    await holdUser(tx, userId);
     const room = await lockPantryAndGetRoom(tx, userId);
     const [owned] = await tx
       .select({ id: groceryLists.id })

@@ -24,7 +24,7 @@ import {
   notExists,
 } from "drizzle-orm";
 import type { MealAudience } from "@shared/types/family";
-import { getDayBounds } from "./helpers";
+import { getDayBounds, holdUser } from "./helpers";
 import { createDailyLog } from "./nutrition";
 import { lastPosition, plannedMealOrder } from "./meal-plan-order";
 import {
@@ -317,6 +317,7 @@ export async function addMealPlanItem(
 ): Promise<MealPlanItem | undefined> {
   const run = async (ex: Executor) => {
     if (item.recipeId != null) {
+      await holdUser(ex, item.userId);
       const [live] = await ex
         .select({ id: mealPlanRecipes.id })
         .from(mealPlanRecipes)
@@ -443,6 +444,7 @@ export async function changeMealPlanItemSource(
           > | null;
         }
     > => {
+      await holdUser(tx, userId);
       const [item] = await tx
         .select({ id: mealPlanItems.id })
         .from(mealPlanItems)
@@ -535,6 +537,7 @@ export async function createMealPlanConfirmLog(
   userId: string,
 ): Promise<MealPlanConfirmResult> {
   return db.transaction(async (tx) => {
+    await holdUser(tx, userId);
     const [item] = await tx
       .select()
       .from(mealPlanItems)

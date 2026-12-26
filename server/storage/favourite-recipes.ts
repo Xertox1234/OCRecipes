@@ -11,6 +11,7 @@ import { toTotalTimeMinutes } from "@shared/lib/recipe-time";
 import { fireAndForget } from "../lib/fire-and-forget";
 import { isUniqueViolation } from "../lib/db-errors";
 import { incrementRecipePopularity } from "./canonical-recipes";
+import { holdUser } from "./helpers";
 import { getEffectiveTierForUser } from "./subscription-status";
 
 export async function toggleFavouriteRecipe(
@@ -19,6 +20,7 @@ export async function toggleFavouriteRecipe(
   recipeType: "mealPlan" | "community",
 ): Promise<boolean | null> {
   const result = await db.transaction(async (tx) => {
+    await holdUser(tx, userId);
     // Serialize concurrent toggles for the same user to prevent limit bypass.
     // hashtextextended returns a 64-bit bigint, eliminating the ~65k-user
     // birthday-collision risk of the 32-bit hashtext() form (L31).
