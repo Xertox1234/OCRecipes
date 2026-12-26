@@ -510,6 +510,7 @@ export const storage = {
   listAiSends: aiSendsStorage.listAiSends,
   claimNextDayNote: dayNotes.claimNextDayNote,
   finishDayNote: dayNotes.finishDayNote,
+  getDayNotesForCoach: dayNotes.getDayNotesForCoach,
 
   // Notification governance ledger
   recordNotificationSend: notificationSendsStorage.recordNotificationSend,

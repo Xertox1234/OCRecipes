@@ -3,6 +3,7 @@ import { storage } from "../../storage";
 import type { CoachContext } from "../coach-prompt";
 import { assembleCoachContext } from "../coach-context-builder";
 import { consumeWarmUp } from "../coach-warm-up";
+import { dayNotesPrompt } from "../day-notes/day-notes-prompt";
 import {
   getDayBucketInTz,
   hashCoachCacheContext,
@@ -135,6 +136,7 @@ export async function loadTurnContext(
     dueCommitments,
     frequentFoods,
     todayLogItems,
+    dayNotes,
   ] = await Promise.all([
     storage.getUserProfile(userId),
     storage.getDailySummary(userId, today, tz),
@@ -157,6 +159,12 @@ export async function loadTurnContext(
     ),
     // Both tiers: the names behind today's totals.
     storage.getDailyLogItems(userId, today, tz),
+    // The new Coach's one chat, with a permission that names these notes.
+    proOnly(
+      isCoachPro && !!params.mainConversation && !!params.historySearch,
+      () => readDayNotes(userId),
+      undefined,
+    ),
   ]);
 
   const context = assembleCoachContext({
@@ -172,6 +180,8 @@ export async function loadTurnContext(
     frequentFoods,
     todayLogItems,
   });
+
+  if (dayNotes) context.dayNotes = dayNotes;
 
   if (a.writeCards) {
     await applyWriteCardContext(context, {
@@ -307,6 +317,16 @@ export async function loadTurnContext(
     questionHash,
     cachedResponse,
   };
+}
+
+/** An extra: a failed read must not cost the user their reply. */
+async function readDayNotes(userId: string): Promise<string | undefined> {
+  try {
+    return dayNotesPrompt(await storage.getDayNotesForCoach(userId));
+  } catch (err) {
+    log.warn({ err: toError(err) }, "coach turn: day notes read failed");
+    return undefined;
+  }
 }
 
 /**

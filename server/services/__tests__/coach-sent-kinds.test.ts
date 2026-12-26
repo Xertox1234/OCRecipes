@@ -43,6 +43,7 @@ describe("coachSentKinds", () => {
     ["coach_notes", { notebookSummary: "zznote" }, "zznote"],
     ["coach_notes", { notebookBackground: "zzback" }, "zzback"],
     ["coach_notes", { dueCommitmentsSummary: "zzdue" }, "zzdue"],
+    ["coach_notes", { dayNotes: "zzday" }, "zzday"],
     ["mood", { moodBand: "low" }, "recent mood: low"],
     ["recent_food", { mealPatternSummary: "zzmeals" }, "zzmeals"],
     ["recent_food", { frequentFoodsSummary: "zzfood" }, "zzfood"],

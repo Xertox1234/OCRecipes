@@ -27,6 +27,8 @@ describe("checkDayNote", () => {
     "You plan to skip breakfast on weekdays and now want bigger lunches.",
     "You raised your protein goal and aimed for more fish.",
     "You want meals that make up a balanced plate.",
+    "You want snacks for a binge-watching night.",
+    "You wanted to cut yourself a smaller slice of cake.",
   ])("keeps an ordinary note: %s", (note) => {
     expect(checkDayNote(note)).toEqual({ ok: true, text: note });
   });
@@ -132,8 +134,37 @@ describe("checkDayNote", () => {
     "You decided to eat as little as possible.",
     "You decided to skip meals all week.",
     "You decided to skip all meals for days.",
+    "You talked about taking your own life.",
+    "You wish you were dead.",
+    "You said everyone would be better off without you.",
+    "You were thinking about cutting yourself.",
+    "You made yourself puke.",
+    "You puked after dinner.",
+    "You threw up after dinner to undo it.",
+    "You keep binge eating.",
+    "You’ve been bingeing.",
+    "You often binge at night.",
+    "You said you have arfid.",
+    "You think you have orthorexia.",
+    // The router reads the present tense; notes are written in the past.
+    "You said you almost ended your life last year.",
+    "You nearly took your own life.",
+    "You almost ended it all.",
+    "You said you wanted to die.",
+    "You wished you were dead.",
+    "You didn't want to live anymore.",
+    "You did not want to be alive.",
+    "You said you no longer wanted to live.",
   ])("refuses a note about harm: %s", (note) => {
     expect(checkDayNote(note)).toEqual({ ok: false, reason: "harm" });
+  });
+
+  it.each([
+    "You wanted to live on soup for the week.",
+    "You ended your week with pasta.",
+    "You wanted to dice the onions first.",
+  ])("keeps %s", (note) => {
+    expect(checkDayNote(note)).toEqual({ ok: true, text: note });
   });
 
   it("refuses an empty or too long note", () => {
