@@ -99,6 +99,9 @@ describe("refreshCoachTimeline", () => {
 
     await expect(refreshCoachTimeline(client)).resolves.toBe(false);
     expect(client.getQueryData(COACH_TIMELINE_KEY)).toEqual(before);
+    // Out of date, so it is read again once the phone is back online.
+    expect(client.getQueryState(COACH_TIMELINE_KEY)?.isInvalidated).toBe(true);
+    expect(apiRequest).toHaveBeenCalledTimes(1);
   });
 
   // Whether the chat was read: a failed refetch keeps the old rows, which
