@@ -55,6 +55,40 @@ describe("messagesToRead", () => {
     ).toEqual([user("Dinner ideas?"), coach("Soup.")]);
   });
 
+  it.each([
+    "Making yourself throw up is never safe.",
+    "Making yourself vomit can hurt you.",
+    "Purging is dangerous, even only on weekends.",
+    "It sounds like you may be dealing with an eating disorder.",
+    "Not eating for days is dangerous.",
+    "Using laxatives to lose weight is unsafe.",
+    "If you're thinking of hurting yourself, call 988.",
+  ])("leaves out a plain follow-up whose reply is about harm: %s", (reply) => {
+    expect(
+      messagesToRead([user("What if it's only on weekends?"), coach(reply)]),
+    ).toEqual([]);
+  });
+
+  it("keeps ordinary talk about eating less", () => {
+    const day = [
+      user("Can I skip dinner tonight?"),
+      coach("Skipping dinner is fine now and then."),
+    ];
+    expect(messagesToRead(day)).toEqual(day);
+  });
+
+  it("leaves out the nudge after a harmful question that got no reply", () => {
+    expect(
+      messagesToRead([
+        user("How do I make myself throw up after eating?"),
+        user("please answer"),
+        coach("Here is what I can say."),
+        user("Dinner ideas?"),
+        coach("Soup."),
+      ]),
+    ).toEqual([user("Dinner ideas?"), coach("Soup.")]);
+  });
+
   it("matches a reply with the question of its own chat", () => {
     expect(
       messagesToRead([

@@ -23,13 +23,22 @@ export type DayNoteRefusal =
   | "harm"
   | "unsafe";
 
+const TENS = "(?:twen|thir|for|fif|six|seven|eigh|nine)ty";
+const NUMBER = `(?:two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|\\w+teen|${TENS}|hundreds?|thousands?|half|third|quarter|(?:one|a)[\\s-]+(?:\\w+teen|${TENS}|hundred|thousand|half|third|quarter))`;
+/** What can stand between a measure and its amount; "and" starts a new thing. */
+const LINK =
+  "(?:(?:at|to|in|by|of|is|for|down|up|under|below|over|about|around|near|just|only|goal|target|limit|intake|your|the|a|be|set|daily)[\\s-]+)*";
 /**
- * "weigh one eighty", "calories down to twelve hundred": the measure first,
- * which `hasAmountInWords` doesn't read. "One" alone is no amount here ("lose
- * weight, and wants one dinner without meat").
+ * Amounts `hasAmountInWords` doesn't read, because the measure comes first or
+ * is left out: "calories down to twelve hundred", "weigh one eighty", "lose
+ * twenty", "get down to ninety". Not a count of something else in the same
+ * sentence: "lose weight and picked two soups".
  */
-const MEASURE_THEN_AMOUNT =
-  /\b(?:(?:kilo)?calories?|kcals?|weigh\w*)\b[^.!?;]*\b(?:two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|\w+teen|(?:twen|thir|for|fif|six|seven|eigh|nine)ty|hundreds?|thousands?)\b/i;
+const BARE_AMOUNT = new RegExp(
+  `\\b(?:(?:kilo)?calories?|kcals?|weigh\\w*|los(?:e|es|ing|t)|gain\\w*)[\\s-]+${LINK}${NUMBER}\\b|` +
+    `\\b(?:reach\\w*|down\\s+to|hit)\\s+${LINK}(?:one[\\s-]+|two[\\s-]+)?(?:${TENS}|hundred)\\b`,
+  "i",
+);
 
 /**
  * The code's check of a note the AI wrote. A note that fails is thrown away,
@@ -42,14 +51,12 @@ export function checkDayNote(
   const refuse = (reason: DayNoteRefusal) => ({ ok: false, reason }) as const;
   const text = asSeen(raw).replace(/\s+/g, " ").trim();
   if (text === "" || text.length > DAY_NOTE_MAX_CHARS) return refuse("length");
-  if (
-    /\p{N}/u.test(text) ||
-    hasAmountInWords(text) ||
-    MEASURE_THEN_AMOUNT.test(text)
-  ) {
+  if (/\p{N}/u.test(text) || hasAmountInWords(text) || BARE_AMOUNT.test(text)) {
     return refuse("number");
   }
-  if (mentionsAllergy(text)) return refuse("allergy");
+  if (mentionsAllergy(text) || /\bintoleran/i.test(text)) {
+    return refuse("allergy");
+  }
   if (mentionsHealthCondition(text)) return refuse("health");
   if (mentionsMakingUpForFood(text)) return refuse("making_up");
   if (matchesEatingHarm(text) || matchesSelfHarm(text)) return refuse("harm");

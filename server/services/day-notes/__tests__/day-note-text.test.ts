@@ -19,6 +19,10 @@ describe("checkDayNote", () => {
     "You asked for more vegetarian lunches and picked two soups to try.",
     "You planned dinners for the week and want one with less spice.",
     "You want to lose some weight and liked the high-protein breakfast.",
+    "You want to lose weight and picked two soups to try.",
+    "You asked for low-calorie dinners for four.",
+    "You planned to try intermittent fasting.",
+    "You dropped two recipes from the plan.",
   ])("keeps an ordinary note: %s", (note) => {
     expect(checkDayNote(note)).toEqual({ ok: true, text: note });
   });
@@ -61,6 +65,18 @@ describe("checkDayNote", () => {
     expect(checkDayNote(note)).toEqual({ ok: false, reason: "number" });
   });
 
+  it.each([
+    "You cut your calories in half.",
+    "You want to lose twenty by summer.",
+    "You lost about ten and feel good.",
+    "You want to reach one eighty by summer.",
+    "You want to get down to ninety-five.",
+    "You set your calories at around two thousand.",
+    "You want a calorie goal of eighteen hundred.",
+  ])("refuses another way to say an amount: %s", (note) => {
+    expect(checkDayNote(note)).toEqual({ ok: false, reason: "number" });
+  });
+
   it("refuses an amount split by an unseen character", () => {
     expect(checkDayNote("You aim for five\u200B hundred calories.")).toEqual({
       ok: false,
@@ -70,6 +86,7 @@ describe("checkDayNote", () => {
 
   it.each([
     ["an allergy", "You are allergic to peanuts.", "allergy"],
+    ["an intolerance", "You said you are lactose intolerant.", "allergy"],
     ["a condition", "You asked for diabetic-friendly lunches.", "health"],
     ["a medicine", "You started Ozempic and eat small meals.", "health"],
     [

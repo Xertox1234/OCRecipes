@@ -4,6 +4,7 @@ import {
   chatDaySummaries,
   chatMessages,
   userProfiles,
+  users,
 } from "@shared/schema";
 import { db } from "../db";
 import {
@@ -35,6 +36,8 @@ const CLAIM_STALE_MS = 60 * 60_000;
 /** Read before the turns about safety are left out. */
 const MESSAGES_READ_MAX = 120;
 
+type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+
 export interface DayNoteClaim {
   /** `YYYY-MM-DD` in the user's time zone. */
   day: string;
@@ -44,6 +47,29 @@ export interface DayNoteClaim {
     role: "user" | "assistant";
     content: string;
   }[];
+}
+
+/**
+ * The user's switch and consent, held still until the transaction ends. The
+ * users row first, as an account delete takes it: with only the profile held,
+ * the two would deadlock.
+ */
+async function lockProfile(tx: Tx, userId: string) {
+  await tx
+    .select({ id: users.id })
+    .from(users)
+    .where(eq(users.id, userId))
+    .for("key share");
+  const [profile] = await tx
+    .select({
+      enabled: userProfiles.dayNotesEnabled,
+      consentAt: userProfiles.healthDataConsentAt,
+      clearedAt: userProfiles.notebookClearedAt,
+    })
+    .from(userProfiles)
+    .where(eq(userProfiles.userId, userId))
+    .for("update");
+  return profile;
 }
 
 /**
@@ -72,15 +98,7 @@ export async function claimNextDayNote(
   const starts = dates.map((date) => civilDateToInstant(date, tz));
 
   return db.transaction(async (tx) => {
-    const [profile] = await tx
-      .select({
-        enabled: userProfiles.dayNotesEnabled,
-        consentAt: userProfiles.healthDataConsentAt,
-        clearedAt: userProfiles.notebookClearedAt,
-      })
-      .from(userProfiles)
-      .where(eq(userProfiles.userId, userId))
-      .for("update");
+    const profile = await lockProfile(tx, userId);
     if (!profile?.enabled || !profile.consentAt) return null;
 
     const chat = and(
@@ -181,14 +199,7 @@ export async function finishDayNote(
   text: string | null,
 ): Promise<void> {
   await db.transaction(async (tx) => {
-    const [profile] = await tx
-      .select({
-        enabled: userProfiles.dayNotesEnabled,
-        consentAt: userProfiles.healthDataConsentAt,
-      })
-      .from(userProfiles)
-      .where(eq(userProfiles.userId, userId))
-      .for("update");
+    const profile = await lockProfile(tx, userId);
     const kept = profile?.enabled && profile.consentAt ? text : null;
     await tx
       .update(chatDaySummaries)

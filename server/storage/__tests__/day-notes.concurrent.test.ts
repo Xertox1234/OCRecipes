@@ -5,7 +5,7 @@
  * from the user).
  */
 import crypto from "node:crypto";
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it, vi } from "vitest";
 import { eq } from "drizzle-orm";
 import {
   chatConversations,
@@ -25,40 +25,78 @@ afterAll(async () => {
   await pool.end();
 });
 
-describe("claimNextDayNote: concurrent multi-connection safety", () => {
-  it("gives one day to one writer", async () => {
-    const tag = crypto.randomUUID();
-    const [user] = await db
-      .insert(users)
-      .values({
-        username: `day_notes_${tag}`,
-        email: `day_notes_${tag}@test.invalid`,
-        password: "hashed_password_placeholder",
-      })
-      .returning({ id: users.id });
-    createdUserIds.push(user.id);
-    await db.insert(userProfiles).values({
-      userId: user.id,
-      healthDataConsentAt: new Date("2026-01-01T00:00:00Z"),
-    });
-    const [chat] = await db
-      .insert(chatConversations)
-      .values({ userId: user.id, title: "t", type: "coach" })
-      .returning({ id: chatConversations.id });
-    await db.insert(chatMessages).values({
-      conversationId: chat.id,
-      role: "user",
-      content: "Dinner ideas?",
-      createdAt: new Date("2026-12-23T17:00:00Z"),
-    });
+async function userWithChat(): Promise<string> {
+  const tag = crypto.randomUUID();
+  const [user] = await db
+    .insert(users)
+    .values({
+      username: `day_notes_${tag}`,
+      email: `day_notes_${tag}@test.invalid`,
+      password: "hashed_password_placeholder",
+    })
+    .returning({ id: users.id });
+  createdUserIds.push(user.id);
+  await db.insert(userProfiles).values({
+    userId: user.id,
+    healthDataConsentAt: new Date("2026-01-01T00:00:00Z"),
+  });
+  const [chat] = await db
+    .insert(chatConversations)
+    .values({ userId: user.id, title: "t", type: "coach" })
+    .returning({ id: chatConversations.id });
+  await db.insert(chatMessages).values({
+    conversationId: chat.id,
+    role: "user",
+    content: "Dinner ideas?",
+    createdAt: new Date("2026-12-23T17:00:00Z"),
+  });
+  return user.id;
+}
+const claim = (userId: string) =>
+  claimNextDayNote(userId, {
+    tz: "America/Phoenix",
+    now: new Date("2026-12-24T18:00:00Z"),
+  });
 
+describe("claimNextDayNote: concurrent multi-connection safety", () => {
+  // An account delete takes the users row, then the rows that hang on it. A
+  // claim that held the profile and then needed the users row would deadlock.
+  it("waits for an account being deleted before it locks anything", async () => {
+    const userId = await userWithChat();
+    const deleting = await pool.connect();
+    try {
+      await deleting.query("BEGIN");
+      await deleting.query("SELECT 1 FROM users WHERE id = $1 FOR UPDATE", [
+        userId,
+      ]);
+      const claimed = claim(userId);
+      claimed.catch(() => undefined);
+      await vi.waitFor(
+        async () => {
+          const { rows } = await pool.query(
+            "SELECT 1 FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND query ILIKE '%users%'",
+          );
+          expect(rows.length).toBeGreaterThan(0);
+        },
+        { timeout: 5_000 },
+      );
+      // Fails at once if the waiting claim holds the profile.
+      await deleting.query(
+        "SELECT 1 FROM user_profiles WHERE user_id = $1 FOR UPDATE NOWAIT",
+        [userId],
+      );
+      await deleting.query("DELETE FROM users WHERE id = $1", [userId]);
+      await deleting.query("COMMIT");
+      expect(await claimed).toBeNull();
+    } finally {
+      deleting.release();
+    }
+  });
+
+  it("gives one day to one writer", async () => {
+    const userId = await userWithChat();
     const claims = await Promise.all(
-      Array.from({ length: 5 }, () =>
-        claimNextDayNote(user.id, {
-          tz: "America/Phoenix",
-          now: new Date("2026-12-24T18:00:00Z"),
-        }),
-      ),
+      Array.from({ length: 5 }, () => claim(userId)),
     );
     expect(claims.filter(Boolean).map((c) => c?.day)).toEqual(["2026-12-23"]);
   });
