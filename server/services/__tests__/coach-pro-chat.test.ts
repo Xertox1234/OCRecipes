@@ -671,6 +671,38 @@ describe("handleCoachChat", () => {
       });
     });
 
+    it("keeps an answer being replaced out of the look-back search", async () => {
+      const row = (id: number, role: "user" | "assistant") => ({
+        ...createMockChatMessage({ role, content: "What about dinner?" }),
+        id,
+      });
+      vi.mocked(storage.getChatMessages).mockImplementation(
+        async (_id, _limit, _user, replaced) =>
+          [
+            row(20, "user"),
+            row(21, "assistant"),
+            row(41, "user"),
+            row(42, "assistant"),
+            row(43, "user"),
+          ].filter(({ id }) => !replaced || id < 41 || id > 42),
+      );
+      await collectEvents(
+        handleCoachChat(
+          makeParams({
+            content: "What about dinner?",
+            isCoachPro: true,
+            mainConversation: true,
+            historySearch: true,
+            replaced: { from: 41, before: 43 },
+          }),
+        ),
+      );
+      const call = vi.mocked(generateCoachProResponse).mock.calls[0];
+      expect(call[0]).toHaveLength(3);
+      const seen = call[7]?.seenMessageIds;
+      expect(seen).toEqual([20, 21, 43, 41, 42]);
+    });
+
     // Notes about past days: the new Coach's one chat only, with Pro and an AI
     // permission that names them (`historySearch`).
     describe("notes about past days", () => {

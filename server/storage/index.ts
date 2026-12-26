@@ -31,6 +31,7 @@ import * as coachTimeline from "./coach-timeline";
 import * as coachDays from "./coach-days";
 import * as chatSearch from "./chat-search";
 import * as chatQuota from "./chat-quota";
+import * as chatUndelivered from "./chat-undelivered";
 import * as cache from "./cache";
 import * as community from "./community";
 import * as menu from "./menu";
@@ -311,8 +312,8 @@ export const storage = {
   createChatMessageWithLimitCheck: chat.createChatMessageWithLimitCheck,
   createFinderUserMessage: chatQuota.createFinderUserMessage,
   claimRecipeGeneration: chatQuota.claimRecipeGeneration,
-  refundUndeliveredMessage: chatQuota.refundUndeliveredMessage,
-  settleRegenerate: chatQuota.settleRegenerate,
+  refundUndeliveredMessage: chatUndelivered.refundUndeliveredMessage,
+  settleRegenerate: chatUndelivered.settleRegenerate,
   claimSpoonacularSearch: chatQuota.claimSpoonacularSearch,
   saveRecipeFromChat: recipeFromChat.saveRecipeFromChat,
   getCoachCachedResponse: chat.getCoachCachedResponse,

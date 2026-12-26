@@ -265,6 +265,7 @@ async function settleReplaced(ctx: TurnContext): Promise<void> {
       ctx.req.userId,
       ctx.conversationId,
       replaced,
+      ctx.coachTurnKey,
     );
   } catch (err) {
     logger.error(

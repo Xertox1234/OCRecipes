@@ -1430,8 +1430,8 @@ export default function CoachChat({
     setStartingTurn(true);
     // Both rows leave the screen: a cached copy left here would show the
     // question twice while the reply regenerates. The server removes them
-    // itself, in the same step that admits the resend (regenerateOf), so a
-    // refused resend (the daily limit, a lost connection) leaves the
+    // itself, once the new answer is saved (regenerateOf), so a refused or
+    // failed resend (the daily limit, a lost connection) leaves the
     // exchange saved and the error path's re-read brings it back. For a free
     // user the redo is free: their last message of the day keeps its reply
     // (owner decision 2026-11-30).

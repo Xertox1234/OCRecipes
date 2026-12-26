@@ -110,7 +110,7 @@ async function* streamProReply(
       ...(params.familyRead && { familyRead: true }),
       ...(params.historySearch && {
         historySearch: true,
-        seenMessageIds: turn.replyMessageIds,
+        seenMessageIds: turn.searchExceptIds,
       }),
       // Only in write-card mode, so the options are unchanged without it.
       ...(cards.enabled && {

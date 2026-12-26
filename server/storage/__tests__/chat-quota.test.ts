@@ -36,8 +36,10 @@ const {
   createFinderUserMessage,
   claimRecipeGeneration,
   claimSpoonacularSearch,
-  settleRegenerate,
 } = quotaModule;
+const { refundUndeliveredMessage, settleRegenerate } = await import(
+  "../chat-undelivered"
+);
 
 let tx: NodePgDatabase<typeof schema>;
 let testUser: schema.User;
@@ -484,8 +486,7 @@ describe("chat quota — recipe finder generation quota and Spoonacular cap", ()
 // handed the slot back. Each quota-checked message now records a claim, as
 // the finder's Generate already did.
 describe("chat quota — a deleted message does not hand its slot back", () => {
-  const { refundUndeliveredMessage, REMIX_REFINEMENTS_PER_GENERATION } =
-    quotaModule;
+  const { REMIX_REFINEMENTS_PER_GENERATION } = quotaModule;
 
   beforeEach(async () => {
     tx = await setupTestTransaction();
@@ -654,8 +655,6 @@ describe("chat quota — a deleted Coach tap does not hand its slot back", () =>
 // the server — the user's own, latest, same-text row that holds today's
 // Coach claim — so it is never a way to get a fresh message.
 describe("chat quota — a free Regenerate", () => {
-  const { refundUndeliveredMessage } = quotaModule;
-
   beforeEach(async () => {
     tx = await setupTestTransaction();
     testUser = await createTestUser(tx);
@@ -723,6 +722,24 @@ describe("chat quota — a free Regenerate", () => {
     );
   const before = ["one", "re one", "two", "re two"];
 
+  const KEY = "33333333-3333-4333-8333-333333333333";
+  const answer = (conversationId: number) =>
+    createChatMessage(
+      conversationId,
+      testUser.id,
+      "assistant",
+      "re three b",
+      null,
+      KEY,
+    );
+  /** Ends the redo of `from`, asked again as `before`. */
+  const settle = (
+    conversationId: number,
+    from: number,
+    before: number,
+    userId = testUser.id,
+  ) => settleRegenerate(userId, conversationId, { from, before }, KEY);
+
   it("replaces the old exchange once the new answer is saved, not before", async () => {
     const { conv, last } = await dayUsedUp();
     const redo = await regenerate(conv.id, last.id, "three", 3);
@@ -732,12 +749,11 @@ describe("chat quota — a free Regenerate", () => {
       "re three",
       "three",
     ]);
-    await createChatMessage(conv.id, testUser.id, "assistant", "re three b");
-    const swap = { from: last.id, before: redo!.id };
-    await settleRegenerate(testUser.id, conv.id, swap);
+    await answer(conv.id);
+    await settle(conv.id, last.id, redo!.id);
     expect(await contents(conv.id)).toEqual([...before, "three", "re three b"]);
     // Settled twice: nothing more goes.
-    await settleRegenerate(testUser.id, conv.id, swap);
+    await settle(conv.id, last.id, redo!.id);
     expect(await contents(conv.id)).toEqual([...before, "three", "re three b"]);
     expect(await send(conv.id, "four", 3)).toBeNull();
   });
@@ -745,27 +761,54 @@ describe("chat quota — a free Regenerate", () => {
   it("keeps the old exchange when no answer came, and it can be redone", async () => {
     const { conv, last } = await dayUsedUp();
     const redo = await regenerate(conv.id, last.id, "three", 3);
-    await settleRegenerate(testUser.id, conv.id, {
-      from: last.id,
-      before: redo!.id,
-    });
+    await settle(conv.id, last.id, redo!.id);
     expect(await contents(conv.id)).toEqual([...before, "three", "re three"]);
     expect(await send(conv.id, "four", 3)).toBeNull();
     // Still its one free redo: the first gave them nothing.
     expect(await regenerate(conv.id, last.id, "three", 3)).not.toBeNull();
   });
 
-  it("leaves another user's chat alone (IDOR)", async () => {
+  // A stopped turn still saves its answer while the next message, or a line
+  // of a voice call, is written to the same chat.
+  it("finds its own answer behind a message saved before it", async () => {
     const { conv, last } = await dayUsedUp();
     const redo = await regenerate(conv.id, last.id, "three", 3);
-    const other = await createTestUser(tx);
-    const all = await contents(conv.id);
-    await settleRegenerate(other.id, conv.id, {
-      from: last.id,
-      before: redo!.id,
-    });
-    expect(await contents(conv.id)).toEqual(all);
+    await createChatMessage(conv.id, testUser.id, "user", "next");
+    await answer(conv.id);
+    await settle(conv.id, last.id, redo!.id);
+    expect(await contents(conv.id)).toEqual([
+      ...before,
+      "three",
+      "next",
+      "re three b",
+    ]);
   });
+
+  it("does not take another reply for its answer", async () => {
+    const { conv, last } = await dayUsedUp();
+    const redo = await regenerate(conv.id, last.id, "three", 3);
+    await createChatMessage(conv.id, testUser.id, "assistant", "spoken");
+    await settle(conv.id, last.id, redo!.id);
+    expect(await contents(conv.id)).toEqual([
+      ...before,
+      "three",
+      "re three",
+      "spoken",
+    ]);
+  });
+
+  it.each([true, false])(
+    "leaves another user's chat alone (IDOR, answered: %s)",
+    async (answered) => {
+      const { conv, last } = await dayUsedUp();
+      const redo = await regenerate(conv.id, last.id, "three", 3);
+      if (answered) await answer(conv.id);
+      const other = await createTestUser(tx);
+      const all = await contents(conv.id);
+      await settle(conv.id, last.id, redo!.id, other.id);
+      expect(await contents(conv.id)).toEqual(all);
+    },
+  );
 
   it("the Coach reads the chat without the exchange being replaced", async () => {
     const { conv, last } = await dayUsedUp();
