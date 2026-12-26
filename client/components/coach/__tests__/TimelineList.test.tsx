@@ -158,6 +158,68 @@ describe("TimelineList", () => {
     expect(onAway.mock.calls).toEqual([[true], [false]]);
   });
 
+  // The reply above loses its buttons when a newer one comes: the chat gets
+  // shorter with no scroll to report it.
+  it("is back at the newest once the chat shrank to it, and never leaves by growing", () => {
+    const onAway = vi.fn();
+    renderComponent(
+      <TimelineList
+        rows={rows}
+        renderMessage={() => null}
+        onLoadOlder={vi.fn()}
+        onAwayFromEndChange={onAway}
+        onTopDayChange={vi.fn()}
+      />,
+    );
+    const onScroll = listProps.current.onScroll as (e: unknown) => void;
+    const onSize = listProps.current.onContentSizeChange as (
+      width: number,
+      height: number,
+    ) => void;
+    onSize(400, 2000);
+    onScroll({
+      nativeEvent: {
+        contentOffset: { y: 900 },
+        contentSize: { height: 2000 },
+        layoutMeasurement: { height: 800 },
+      },
+    });
+    onSize(400, 1990);
+    expect(onAway.mock.calls).toEqual([[true]]);
+    onSize(400, 1700);
+    onSize(400, 2600);
+    expect(onAway.mock.calls).toEqual([[true], [false]]);
+  });
+
+  // Measured on Android: the scroll that follows still carries the old height.
+  it("goes by the newest height, not the one a late scroll carries", () => {
+    const onAway = vi.fn();
+    renderComponent(
+      <TimelineList
+        rows={rows}
+        renderMessage={() => null}
+        onLoadOlder={vi.fn()}
+        onAwayFromEndChange={onAway}
+        onTopDayChange={vi.fn()}
+      />,
+    );
+    const onScroll = listProps.current.onScroll as (e: unknown) => void;
+    const onSize = listProps.current.onContentSizeChange as (
+      width: number,
+      height: number,
+    ) => void;
+    onSize(400, 6350);
+    onSize(400, 5943);
+    onScroll({
+      nativeEvent: {
+        contentOffset: { y: 5260 },
+        contentSize: { height: 6350 },
+        layoutMeasurement: { height: 682 },
+      },
+    });
+    expect(onAway).not.toHaveBeenCalled();
+  });
+
   it("reports whether the watched message is on screen, once per change", () => {
     const onWatched = vi.fn();
     const list = (watchedId: number | null) => (

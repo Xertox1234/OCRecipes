@@ -39,9 +39,16 @@ interface Props {
   snapshot?: DayLogBlock["snapshot"];
   /** May log and undo; even then only on today's card. */
   canAct?: boolean;
+  /** "Log it" was tapped. */
+  onLog?: () => void;
 }
 
-export default function DayLog({ date, snapshot, canAct = false }: Props) {
+export default function DayLog({
+  date,
+  snapshot,
+  canAct = false,
+  onLog,
+}: Props) {
   const { theme } = useTheme();
   const today = useLocalToday();
   const haptic = useKitHaptics();
@@ -86,6 +93,7 @@ export default function DayLog({ date, snapshot, canAct = false }: Props) {
 
   const act = (row: DayLogRow, id: number) => {
     const logging = row.action === "log";
+    if (logging) onLog?.();
     (logging ? log : undo).mutate(id, {
       onSuccess: () => {
         haptic("success");

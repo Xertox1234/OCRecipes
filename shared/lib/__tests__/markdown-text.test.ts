@@ -3,6 +3,7 @@ import {
   BULLET_REGEX,
   NUMBERED_REGEX,
   spokenMarkdown,
+  copiedMarkdown,
 } from "../markdown-text";
 
 describe("parseInline", () => {
@@ -174,6 +175,16 @@ describe("NUMBERED_REGEX", () => {
   it("does not match period without space after", () => {
     const match = "1.item".match(NUMBERED_REGEX);
     expect(match).toBeNull();
+  });
+});
+
+describe("copiedMarkdown", () => {
+  it("keeps steps numbered and lists listed, without the other markup", () => {
+    expect(
+      copiedMarkdown(
+        "**Method**\n1. Boil the *oats*\n2. Add [milk](https://b.test)\n  * salt\n- ![pic](https://a.test/p.png)\n\nEnjoy.",
+      ),
+    ).toBe("Method\n1. Boil the oats\n2. Add milk\n  - salt\n\nEnjoy.");
   });
 });
 

@@ -62,15 +62,21 @@ vi.mock("@/hooks/useCoachTimeline", () => ({
   useMainCoachConversation: () => main,
 }));
 
-function setup(screenContext?: string) {
+type OpenCard = Parameters<typeof useCoachHomeTurn>[0]["openCard"];
+
+function setup(
+  screenContext?: string,
+  openCard: OpenCard = null,
+  pages: Parameters<typeof useCoachHomeTurn>[0]["pages"] = [],
+) {
   const client = new QueryClient();
   const scrollToEnd = vi.fn();
   const onHandoffResend = vi.fn();
   const hook = renderHook(
     () =>
       useCoachHomeTurn({
-        pages: [],
-        openCard: null,
+        pages,
+        openCard,
         scrollToEnd,
         openScanner: vi.fn(),
         onPickFailure: vi.fn(),
@@ -373,6 +379,126 @@ describe("useCoachHomeTurn", () => {
 
       expect(onHandoffResend).not.toHaveBeenCalled();
       expect(result.current.inputText).toBe("hello");
+    });
+  });
+
+  describe("Try again", () => {
+    const retry = { content: "what can I make?", messageId: 41 };
+
+    it("replaces the saved question, and leaves the message box alone", async () => {
+      const { result } = setup();
+      act(() => result.current.setInputText("my draft"));
+      let sent = false;
+      await act(async () => {
+        sent = await result.current.sendAgain(retry);
+      });
+      expect(sent).toBe(true);
+      expect(stream.startStream).toHaveBeenCalledWith(7, "what can I make?", {
+        writeCards: true,
+        homeCards: true,
+        regenerateOf: 41,
+      });
+      expect(result.current.sentText).toBe("what can I make?");
+      expect(result.current.inputText).toBe("my draft");
+    });
+
+    it("sends the open card's edits only while that card stays", async () => {
+      const liveCard = { cardId: "c1", edits: { severity: "mild" as const } };
+      const { result } = setup(undefined, liveCard);
+      await act(async () => {
+        await result.current.sendAgain({ ...retry, cardGoes: true });
+      });
+      expect(stream.startStream.mock.lastCall?.[2]).not.toHaveProperty(
+        "liveCard",
+      );
+      act(() => stream.options?.onError("boom", "INTERNAL_ERROR"));
+      await act(async () => {
+        await result.current.sendAgain({ ...retry, cardGoes: false });
+      });
+      expect(stream.startStream).toHaveBeenCalledTimes(2);
+      expect(stream.startStream.mock.lastCall?.[2]).toMatchObject({ liveCard });
+    });
+
+    const failWith = async (messages: object[]) => {
+      const view = setup();
+      view.client.setQueryData(["/api/chat/timeline"], {
+        pages: [{ messages, hasMore: false }],
+      });
+      await act(async () => {
+        await view.result.current.sendAgain(retry);
+      });
+      await act(async () => stream.options?.onError("boom", "INTERNAL_ERROR"));
+      return view.result;
+    };
+
+    it("says so when it fails, and keeps a question still in the chat out of the box", async () => {
+      const result = await failWith([
+        { id: 42, role: "assistant", content: "A bowl." },
+        { id: 41, role: "user", content: "what can I make?" },
+      ]);
+      expect(result.current.sentText).toBeNull();
+      expect(result.current.error).toBeTruthy();
+      expect(result.current.inputText).toBe("");
+    });
+
+    it("gives the question back when the server let go of it", async () => {
+      const result = await failWith([
+        { id: 40, role: "assistant", content: "Hello." },
+      ]);
+      expect(result.current.inputText).toBe("what can I make?");
+    });
+
+    it("holds the question until the chat can be read, then gives it back if it is gone", async () => {
+      const { result, client } = setup(undefined, null, [
+        [
+          {
+            id: 42,
+            conversationId: 7,
+            role: "assistant",
+            content: "A bowl.",
+            createdAt: "2026-12-26T12:00:00Z",
+          },
+        ],
+      ]);
+      const read = (ids: number[]) => ({
+        pages: [
+          {
+            messages: ids.map((id) => ({
+              id,
+              role: id % 2 ? "user" : "assistant",
+              content: "x",
+            })),
+            hasMore: false,
+          },
+        ],
+      });
+      const key = ["/api/chat/timeline"];
+      client.setQueryData(key, read([42, 41]));
+      await act(async () => void (await result.current.sendAgain(retry)));
+      vi.mocked(refreshCoachTimeline).mockResolvedValueOnce(false);
+      await act(async () => stream.options?.onError("boom", "INTERNAL_ERROR"));
+      // The old copy still shows the exchange: it can't be asked again yet.
+      expect(result.current.inputText).toBe("");
+      expect(result.current.unsureQuestion).toBe(41);
+      // A change made on this phone is not a read of the chat.
+      await act(async () => void client.setQueryData(key, read([42, 41])));
+      expect(result.current.unsureQuestion).toBe(41);
+      await act(
+        async () =>
+          void (await client.fetchQuery({
+            queryKey: key,
+            queryFn: async () => read([40]),
+          })),
+      );
+      expect(result.current.unsureQuestion).toBeNull();
+      expect(result.current.inputText).toBe("what can I make?");
+    });
+
+    it("lets the question be asked again once the chat shows it is still there", async () => {
+      const result = await failWith([
+        { id: 41, role: "user", content: "what can I make?" },
+      ]);
+      expect(result.current.unsureQuestion).toBeNull();
     });
   });
 

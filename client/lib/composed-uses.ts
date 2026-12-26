@@ -115,6 +115,16 @@ export function useTappedPlaces(messageId: number): ReadonlySet<number> {
   return new Set(places ? places.split(",").map(Number) : []);
 }
 
+/** A card of this reply saved something on this phone, or is saving it. */
+export const useComposedKept = (messageId: number): boolean =>
+  useSyncExternalStore(subscribe, () =>
+    [...state.uses].some(
+      ([key, use]) =>
+        key.startsWith(`${messageId}:`) &&
+        (use.used !== null || use.busy !== null),
+    ),
+  );
+
 /** The save a button still stands for, of the server's word and this phone's. */
 export function usedNow(
   block: ComposedCardBlock,

@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+import type { CoachBlock } from "@shared/schemas/coach-blocks";
 import type { WriteCardStatus } from "@shared/schemas/coach-write-cards";
 
 /**
@@ -105,6 +106,31 @@ export function effectiveCardStatus(
     return session.status;
   }
   return blockStatus;
+}
+
+/** Saved, being saved or undone, or nobody knows how the save ended. */
+function isKept(block: CoachBlock): boolean {
+  if (block.type !== "write_card") return false;
+  const session = getWriteCardSession(block.cardId);
+  return (
+    session.busy ||
+    session.saving ||
+    session.unsure !== null ||
+    effectiveCardStatus(block.status, session) === "saved"
+  );
+}
+
+/** Whether something was saved from one of these cards, kept up to date. */
+export function useSaveCardKept(blocks: readonly CoachBlock[]): boolean {
+  return useSyncExternalStore(
+    (notify) => {
+      const stops = blocks.flatMap((b) =>
+        b.type === "write_card" ? [subscribe(b.cardId, notify)] : [],
+      );
+      return () => stops.forEach((stop) => stop());
+    },
+    () => blocks.some(isKept),
+  );
 }
 
 /**

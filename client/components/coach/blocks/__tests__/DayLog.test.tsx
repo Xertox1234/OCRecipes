@@ -212,7 +212,8 @@ describe("DayLog", () => {
   });
 
   it("logs a planned meal and can take it back", async () => {
-    draw();
+    const onLog = vi.fn();
+    draw({ onLog });
     await waitFor(() => expect(screen.getByText("1,155")).toBeTruthy());
     fireEvent.click(screen.getByLabelText("Log Lemon salmon"));
     await waitFor(() =>
@@ -223,6 +224,7 @@ describe("DayLog", () => {
     );
     const undo = await screen.findByLabelText("Undo logging Lemon salmon");
     fireEvent.click(undo);
+    expect(onLog).toHaveBeenCalledTimes(1);
     await waitFor(() =>
       expect(write).toHaveBeenCalledWith(
         "DELETE",

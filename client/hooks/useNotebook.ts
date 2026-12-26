@@ -1,7 +1,14 @@
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import {
+  useMutation,
+  useMutationState,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { DAY_NOTES_KEY } from "@/hooks/useDayNotes";
 import { apiRequest } from "@/lib/query-client";
 import { getDeviceTimezone } from "@/lib/timezone";
+import { insightKey, sameTip } from "@shared/lib/coach-stats";
+import type { CoachBlock } from "@shared/schemas/coach-blocks";
 
 export interface NotebookEntry {
   id: number;
@@ -21,12 +28,16 @@ export interface NotebookEntry {
   updatedAt: string;
 }
 
-export function useNotebookEntries(opts?: {
-  type?: string;
-  status?: string;
-  page?: number;
-}) {
+export function useNotebookEntries(
+  opts?: {
+    type?: string;
+    status?: string;
+    page?: number;
+  },
+  enabled = true,
+) {
   return useQuery<NotebookEntry[]>({
+    enabled,
     queryKey: ["/api/coach/notebook", opts],
     queryFn: async () => {
       const params = new URLSearchParams();
@@ -41,6 +52,45 @@ export function useNotebookEntries(opts?: {
       return res.json();
     },
   });
+}
+
+/** A commitment the user accepted, matched the way the server does. */
+export function isCommitmentAccepted(
+  notes: readonly NotebookEntry[] | undefined,
+  title: string,
+): boolean {
+  const key = insightKey(title);
+  return !!notes?.some(
+    (n) =>
+      n.type === "commitment" &&
+      (n.status === "active" || n.status === "completed") &&
+      n.confirmedAt !== null &&
+      sameTip(insightKey(n.content), key),
+  );
+}
+
+const ACCEPT_COMMITMENT_KEY = ["accept-commitment"] as const;
+
+/**
+ * Whether a commitment among these cards was accepted, or is being accepted.
+ * Also true until the notes are read: only they tell.
+ */
+export function useCommitmentKept(blocks: readonly CoachBlock[]): boolean {
+  const titles = blocks.flatMap((b) =>
+    b.type === "commitment_card" ? [b.title] : [],
+  );
+  const { data: notes } = useNotebookEntries(undefined, titles.length > 0);
+  const accepting = useMutationState({
+    filters: { mutationKey: ACCEPT_COMMITMENT_KEY },
+    select: ({ state }) =>
+      state.status === "pending" || state.status === "success"
+        ? (state.variables as { title: string }).title
+        : null,
+  });
+  return titles.some(
+    (title) =>
+      !notes || accepting.includes(title) || isCommitmentAccepted(notes, title),
+  );
 }
 
 export function useCreateNotebookEntry() {
@@ -77,6 +127,7 @@ export function useCreateNotebookEntry() {
 export function useAcceptCommitment(options: { onError?: () => void } = {}) {
   const queryClient = useQueryClient();
   return useMutation({
+    mutationKey: ACCEPT_COMMITMENT_KEY,
     mutationFn: async (card: { title: string; followUpDate: string }) => {
       // Same reason for the header as useCreateNotebookEntry.
       await apiRequest("POST", "/api/chat/commitments", card, {

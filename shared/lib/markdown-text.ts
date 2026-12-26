@@ -97,15 +97,30 @@ export function stripImageLines(text: string): string[] {
  * list markers or bold/italic markers read aloud.
  */
 export function spokenMarkdown(text: string): string {
+  return plainLines(text, false);
+}
+
+/**
+ * The text to copy from a message: no markup, but a method keeps its step
+ * numbers and a list its dashes.
+ */
+export function copiedMarkdown(text: string): string {
+  return plainLines(text, true);
+}
+
+function plainLines(text: string, keepMarkers: boolean): string {
   return stripImageLines(text)
     .map((line) => {
       const bullet = line.match(BULLET_REGEX);
       const numbered = line.match(NUMBERED_REGEX);
       const body = bullet ? bullet[2] : numbered ? numbered[3] : line;
-      return parseInline(body.trim())
+      const words = parseInline(body.trim())
         .map((segment) => segment.text)
         .join("")
         .trim();
+      if (!keepMarkers) return words;
+      if (bullet) return `${bullet[1]}- ${words}`;
+      return numbered ? `${numbered[1]}${numbered[2]}. ${words}` : words;
     })
     .join("\n")
     .trim();

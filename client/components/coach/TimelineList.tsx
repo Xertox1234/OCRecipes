@@ -112,13 +112,37 @@ export function TimelineList({
 
   // Report only changes, not every scroll event.
   const awayRef = useRef(false);
+  const lastScroll = useRef<NativeScrollEvent | null>(null);
+  const contentHeight = useRef<number | null>(null);
   const onScroll = useCallback(
     (e: NativeSyntheticEvent<NativeScrollEvent>) => {
-      const away = isAwayFromEnd(e.nativeEvent);
+      lastScroll.current = e.nativeEvent;
+      const away = isAwayFromEnd({
+        ...e.nativeEvent,
+        // Android's scroll after the chat shrank still carries the old height.
+        contentSize: {
+          height: contentHeight.current ?? e.nativeEvent.contentSize.height,
+        },
+      });
       if (away !== awayRef.current) {
         awayRef.current = away;
         onAwayFromEndChange(away);
       }
+    },
+    [onAwayFromEndChange],
+  );
+
+  // The chat can shrink to its end with no scroll to say so: the reply above
+  // loses its buttons when a newer one comes. Growing is left to the scroll
+  // that follows it, or every long answer would count as leaving.
+  const onContentSizeChange = useCallback(
+    (width: number, height: number) => {
+      contentHeight.current = height;
+      const last = lastScroll.current;
+      if (!last || !awayRef.current) return;
+      if (isAwayFromEnd({ ...last, contentSize: { height } })) return;
+      awayRef.current = false;
+      onAwayFromEndChange(false);
     },
     [onAwayFromEndChange],
   );
@@ -184,6 +208,7 @@ export function TimelineList({
       onStartReachedThreshold={0.5}
       onEndReached={past?.onLoadNewer}
       onScroll={onScroll}
+      onContentSizeChange={onContentSizeChange}
       onScrollEndDrag={onScrollStop}
       onMomentumScrollEnd={onScrollStop}
       viewabilityConfig={ON_SCREEN}

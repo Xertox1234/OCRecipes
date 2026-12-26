@@ -28,6 +28,7 @@ import type { WriteCardEdits } from "@shared/schemas/coach-write-cards";
 import { RecipeFinderMessage } from "@/components/recipe-finder/RecipeFinderMessage";
 import type { AdjustChoicesStore } from "@/components/recipe-finder/recipe-offer-utils";
 import { useAccessibility } from "@/hooks/useAccessibility";
+import { keepReply } from "@/lib/kept-replies";
 import { chatBlockRiseEntrance } from "@/constants/animations";
 import type {
   FinderAction,
@@ -190,6 +191,7 @@ function renderBlock(
           date={block.date}
           snapshot={block.snapshot}
           canAct={!!isActive}
+          onLog={place && (() => keepReply(place.messageId))}
         />
       ) : (
         <DayProgress
