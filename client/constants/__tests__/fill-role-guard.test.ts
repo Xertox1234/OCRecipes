@@ -43,6 +43,7 @@ const FIXED_WHITE_ALLOWED = new Set([
 
 /** Files that read a theme directly instead of through a hook. */
 const DIRECT_THEME_ALLOWED = new Set([
+  "App.tsx", // the page behind the opening, above `ThemeProvider`
   "camera/shell/ExampleCard.tsx", // ink on the fixed white button
   "camera/shell/example-art.tsx", // a drawing with its own colours
   "components/ScanFlagBadge.tsx", // a fixed scheme over the camera; no accent colours

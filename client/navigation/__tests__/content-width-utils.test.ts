@@ -144,9 +144,11 @@ describe("every stack navigator uses the shared width cap", () => {
 });
 
 describe("content sizes from the column, not the window", () => {
-  // Only full-bleed camera code and the hook that does the capping may size from the
-  // window's width. Heights and fontScale are fine anywhere.
+  // Only full-bleed camera code, the opening (it covers the window) and the hook that
+  // does the capping may size from the window's width. Heights and fontScale are fine
+  // anywhere.
   const ALLOWED = new Set([
+    "components/Opening.tsx",
     "camera/shell/TipsCarousel.tsx",
     "camera/components/ScanReticle.tsx",
     "screens/CoachBarcodeScanScreen.tsx",

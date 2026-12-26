@@ -1,5 +1,6 @@
-import React, { useEffect } from "react";
-import { StyleSheet, ActivityIndicator, View } from "react-native";
+import React, { useEffect, useState } from "react";
+import { StyleSheet, useColorScheme } from "react-native";
+import * as SplashScreen from "expo-splash-screen";
 import { NavigationContainer } from "@react-navigation/native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { KeyboardProvider } from "react-native-keyboard-controller";
@@ -32,6 +33,9 @@ import { linking, flushPendingNotificationUrl } from "@/navigation/linking";
 import { navigationRef } from "@/navigation/navigationRef";
 import { navigationThemeFor } from "@/navigation/navigation-theme";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
+import { OpeningGate } from "@/components/OpeningGate";
+import { OpeningShell } from "@/components/OpeningShell";
+import { Colors } from "@/constants/theme";
 import { AuthProvider } from "@/context/AuthContext";
 import { PremiumProvider } from "@/context/PremiumContext";
 import { ThemeProvider, useThemePreference } from "@/context/ThemeContext";
@@ -50,6 +54,11 @@ import {
 } from "@/lib/notifications";
 import { initReporter, reportError } from "@/lib/reporter";
 import { logger } from "@/lib/logger";
+
+// The still picture stays until the moving opening is on screen in its place.
+SplashScreen.preventAutoHideAsync().catch(() => {});
+// Android would fade it out over the opening, which has already begun to move.
+SplashScreen.setOptions({ duration: 0 });
 
 initReporter();
 installForegroundNotificationHandler();
@@ -150,64 +159,66 @@ export default function App() {
     if (fontError) logger.error("Font loading failed:", fontError);
   }, [fontError]);
 
-  // A failed font load must not leave the spinner up forever — continue with
-  // the system fonts.
-  if (!fontsLoaded && !fontError) {
-    return (
-      <View style={styles.loadingContainer}>
-        <ActivityIndicator size="large" />
-      </View>
-    );
-  }
+  const systemPage =
+    Colors[useColorScheme() === "dark" ? "dark" : "light"].backgroundRoot;
+  const [page, setPage] = useState<string | null>(null);
 
   return (
-    <SafeAreaProvider>
-      <ErrorBoundary onError={(err) => reportError(err, "ErrorBoundary")}>
-        <PersistQueryClientProvider
-          client={queryClient}
-          persistOptions={{
-            persister: asyncStoragePersister,
-            maxAge: 24 * 60 * 60 * 1000,
-            buster: PERSIST_BUSTER,
-            dehydrateOptions: {
-              shouldDehydrateQuery: (query) =>
-                defaultShouldDehydrateQuery(query) &&
-                PERSISTED_QUERY_KEYS.has(query.queryKey[0]),
-              // Only paused mutations that can resume after a restart (a
-              // default mutationFn is registered for their key) — see N4.
-              shouldDehydrateMutation: shouldDehydrateResumableMutation,
-            },
+    <OpeningShell
+      fontsSettled={fontsLoaded || fontError !== null}
+      page={page}
+      fallbackColour={systemPage}
+    >
+      <SafeAreaProvider>
+        <ErrorBoundary
+          onError={(err) => {
+            reportError(err, "ErrorBoundary");
+            // The error screen is what there is to show.
+            setPage(systemPage);
           }}
-          // Release the durable-sweep restore gate once the persisted cache has
-          // settled — on BOTH success and failure. A session teardown awaits this
-          // before queryClient.clear() so an in-flight restore can't rehydrate the
-          // prior user's data after the clear (cross-user leak on a shared device).
-          // onError covers a corrupt/oversized blob so a failed restore can't wedge
-          // teardown. (These are provider props, NOT persistOptions fields.)
-          // onSuccess also resumes the restored paused mutations (N4).
-          onSuccess={handleQueryCacheRestored}
-          onError={handleQueryCacheRestoreFailed}
         >
-          <AuthProvider>
-            <PremiumProvider>
-              <ThemeProvider>
-                <AppContent />
-              </ThemeProvider>
-            </PremiumProvider>
-          </AuthProvider>
-        </PersistQueryClientProvider>
-      </ErrorBoundary>
-    </SafeAreaProvider>
+          <PersistQueryClientProvider
+            client={queryClient}
+            persistOptions={{
+              persister: asyncStoragePersister,
+              maxAge: 24 * 60 * 60 * 1000,
+              buster: PERSIST_BUSTER,
+              dehydrateOptions: {
+                shouldDehydrateQuery: (query) =>
+                  defaultShouldDehydrateQuery(query) &&
+                  PERSISTED_QUERY_KEYS.has(query.queryKey[0]),
+                // Only paused mutations that can resume after a restart (a
+                // default mutationFn is registered for their key) — see N4.
+                shouldDehydrateMutation: shouldDehydrateResumableMutation,
+              },
+            }}
+            // Release the durable-sweep restore gate once the persisted cache has
+            // settled — on BOTH success and failure. A session teardown awaits this
+            // before queryClient.clear() so an in-flight restore can't rehydrate the
+            // prior user's data after the clear (cross-user leak on a shared device).
+            // onError covers a corrupt/oversized blob so a failed restore can't wedge
+            // teardown. (These are provider props, NOT persistOptions fields.)
+            // onSuccess also resumes the restored paused mutations (N4).
+            onSuccess={handleQueryCacheRestored}
+            onError={handleQueryCacheRestoreFailed}
+          >
+            <AuthProvider>
+              <PremiumProvider>
+                <ThemeProvider>
+                  <AppContent />
+                  <OpeningGate onReady={setPage} />
+                </ThemeProvider>
+              </PremiumProvider>
+            </AuthProvider>
+          </PersistQueryClientProvider>
+        </ErrorBoundary>
+      </SafeAreaProvider>
+    </OpeningShell>
   );
 }
 
 const styles = StyleSheet.create({
   root: {
     flex: 1,
-  },
-  loadingContainer: {
-    flex: 1,
-    justifyContent: "center",
-    alignItems: "center",
   },
 });

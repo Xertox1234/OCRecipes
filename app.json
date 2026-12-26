@@ -9,6 +9,11 @@
     "userInterfaceStyle": "automatic",
     "ios": {
       "supportsTablet": true,
+      "icon": {
+        "light": "./assets/images/icon.png",
+        "dark": "./assets/images/icon-dark.png",
+        "tinted": "./assets/images/icon-tinted.png"
+      },
       "bundleIdentifier": "com.williamtower.ocrecipes",
       "appleTeamId": "3442937R38",
       "infoPlist": {
@@ -151,7 +156,7 @@
     },
     "android": {
       "adaptiveIcon": {
-        "backgroundColor": "#FAF6F0",
+        "backgroundColor": "#B5451C",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
@@ -173,9 +178,10 @@
           "image": "./assets/images/splash-icon.png",
           "imageWidth": 200,
           "resizeMode": "contain",
-          "backgroundColor": "#FAF6F0",
+          "backgroundColor": "#B5451C",
           "dark": {
-            "backgroundColor": "#1E1814"
+            "image": "./assets/images/splash-icon-dark.png",
+            "backgroundColor": "#141312"
           }
         }
       ],
@@ -234,7 +240,7 @@
       }
     },
     "owner": "xertox1234",
-    "runtimeVersion": "5.3.0",
+    "runtimeVersion": "5.4.0",
     "updates": {
       "url": "https://u.expo.dev/94fa8c8a-5f2e-4a4e-a781-25985a8c7bf5"
     }
