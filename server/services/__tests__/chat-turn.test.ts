@@ -5,6 +5,7 @@ import type { Response } from "express";
 import { storage } from "../../storage";
 import { handleCoachChat } from "../coach-pro-chat";
 import { runTurn, type TurnInput } from "../chat-turn";
+import { CoachProviderFailureError } from "../coach-pro-chat/empty-reply";
 import { SSE_TIMEOUT_MS } from "@shared/constants/sse";
 import { createMockCoachNotebookEntry } from "../../__tests__/factories/chat";
 import { createMockUserProfile } from "../../__tests__/factories/user";
@@ -242,6 +243,47 @@ describe("runTurn (coach path)", () => {
       });
       await runTurn(again(res));
       expect(storage.settleRegenerate).toHaveBeenCalledTimes(1);
+      expect(storage.createChatMessage).not.toHaveBeenCalled();
+      expect(res.end).toHaveBeenCalled();
+    });
+
+    // The reply broke off after some words: its refund comes first, and the
+    // app can leave during that too, or while settling fails.
+    it.each(["refundUndeliveredMessage", "settleRegenerate"] as const)(
+      "saves no partial answer when the app leaves during a failed redo's %s",
+      async (step) => {
+        const res = makeRes();
+        vi.mocked(handleCoachChat).mockImplementation(async function* () {
+          yield { type: "content", content: "partial answer" };
+          throw new CoachProviderFailureError();
+        } as unknown as typeof handleCoachChat);
+        vi.mocked(storage.getChatMessageByTurnKey).mockResolvedValue(undefined);
+        vi.mocked(storage[step]).mockImplementationOnce(async () => {
+          res.emit("close");
+          throw new Error("db");
+        });
+        await runTurn(again(res));
+        expect(storage.refundUndeliveredMessage).toHaveBeenCalledTimes(1);
+        expect(storage.settleRegenerate).toHaveBeenCalledTimes(1);
+        expect(storage.createChatMessage).not.toHaveBeenCalled();
+        expect(res.end).toHaveBeenCalled();
+      },
+    );
+
+    it("saves no partial answer to a refunded question when the app leaves", async () => {
+      const res = makeRes();
+      vi.mocked(handleCoachChat).mockImplementation(async function* () {
+        yield { type: "content", content: "partial answer" };
+        throw new CoachProviderFailureError();
+      } as unknown as typeof handleCoachChat);
+      vi.mocked(storage.getChatMessageByTurnKey).mockResolvedValue(undefined);
+      vi.mocked(storage.refundUndeliveredMessage).mockImplementationOnce(
+        async () => {
+          res.emit("close");
+          return true;
+        },
+      );
+      await runTurn(makeInput(res));
       expect(storage.createChatMessage).not.toHaveBeenCalled();
       expect(res.end).toHaveBeenCalled();
     });
