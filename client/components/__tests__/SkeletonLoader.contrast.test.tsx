@@ -3,17 +3,20 @@ import React from "react";
 import { StyleSheet, type StyleProp, type ViewStyle } from "react-native";
 import * as Reanimated from "react-native-reanimated";
 
-import { themeFor } from "@/constants/accents";
+import { ACCENT_IDS, themeFor, type AccentId } from "@/constants/accents";
 import { renderComponent } from "../../../test/utils/render-component";
 import { reactProps } from "../../../test/utils/react-props";
 import { contrastRatio } from "../../../test/utils/wcag-contrast";
 import { SkeletonBox, SkeletonProvider } from "../SkeletonLoader";
 
 const { look } = vi.hoisted(() => ({
-  look: { scheme: "light" as "light" | "dark" },
+  look: { scheme: "light", accent: "orange" } as {
+    scheme: "light" | "dark";
+    accent: AccentId;
+  },
 }));
 vi.mock("@/hooks/useTheme", () => ({
-  useTheme: () => ({ theme: themeFor(look.scheme, "orange") }),
+  useTheme: () => ({ theme: themeFor(look.scheme, look.accent) }),
 }));
 
 /** `top` at `opacity` over `under`, as a hex colour. */
@@ -28,19 +31,21 @@ function blend(top: string, under: string, opacity: number): string {
     .join("")}`;
 }
 
+const LOOKS = ACCENT_IDS.flatMap((accent) =>
+  (["light", "dark"] as const).flatMap((scheme) =>
+    [false, true].map((shared) => ({ accent, scheme, shared })),
+  ),
+);
+
 describe("SkeletonBox colours", () => {
   afterEach(() => vi.restoreAllMocks());
 
-  it.each([
-    { scheme: "light", shared: false },
-    { scheme: "light", shared: true },
-    { scheme: "dark", shared: false },
-    { scheme: "dark", shared: true },
-  ] as const)(
-    "can be seen on the page and on a card ($scheme, shared: $shared)",
-    ({ scheme, shared }) => {
+  it.each(LOOKS)(
+    "can be seen on the page and on a card ($accent $scheme, shared: $shared)",
+    ({ accent, scheme, shared }) => {
       look.scheme = scheme;
-      const theme = themeFor(scheme, "orange");
+      look.accent = accent;
+      const theme = themeFor(scheme, accent);
       // Every opacity the pulse passes through.
       const pulse: number[] = [];
       vi.spyOn(Reanimated, "interpolate").mockImplementation((_x, _in, out) => {
@@ -71,16 +76,12 @@ describe("SkeletonBox colours", () => {
     },
   );
 
-  it.each([
-    { scheme: "light", shared: false },
-    { scheme: "light", shared: true },
-    { scheme: "dark", shared: false },
-    { scheme: "dark", shared: true },
-  ] as const)(
-    "can be seen when it stands still ($scheme, shared: $shared)",
-    ({ scheme, shared }) => {
+  it.each(LOOKS)(
+    "can be seen when it stands still ($accent $scheme, shared: $shared)",
+    ({ accent, scheme, shared }) => {
       look.scheme = scheme;
-      const theme = themeFor(scheme, "orange");
+      look.accent = accent;
+      const theme = themeFor(scheme, accent);
       vi.spyOn(Reanimated, "useReducedMotion").mockReturnValue(true);
       const { container } = renderComponent(
         shared ? (
