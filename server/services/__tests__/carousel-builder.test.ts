@@ -34,6 +34,7 @@ const mockProfile: UserProfile = {
   healthDataConsentWithdrawnAt: null,
   healthDataConsentHistory: [],
   familyPlanningEnabled: false,
+  dayNotesEnabled: true,
   reminderMutes: {},
   notificationPrefs: {
     categories: {},

@@ -1,7 +1,12 @@
 // @vitest-environment jsdom
 import React from "react";
 import { act, fireEvent, screen } from "@testing-library/react";
-import { AccessibilityInfo, Platform } from "react-native";
+import {
+  AccessibilityInfo,
+  Platform,
+  StyleSheet,
+  type ViewStyle,
+} from "react-native";
 
 import { renderComponent } from "../../../../test/utils/render-component";
 import { reactProps } from "../../../../test/utils/react-props";
@@ -203,6 +208,27 @@ describe("SlideToLog", () => {
     expect(onLog).toHaveBeenCalledTimes(2);
   });
 
+  it("sends the handle home when the parent turns the slide down", () => {
+    const { onLog, change } = draw();
+    const handleAt = () => {
+      // The animated style is read again on the next draw.
+      change({ label: `Slide ${Math.random()}` });
+      const handle = rail().querySelector("svg")!.parentElement!.parentElement!;
+      const style = StyleSheet.flatten(
+        reactProps(handle).style as ViewStyle[],
+      ) as { transform: { translateX: number }[] };
+      return style.transform[0].translateX;
+    };
+    act(() => {
+      gesture().onActivate({ translationX: 0 });
+      gesture().onUpdate({ translationX: 150 });
+    });
+    expect(handleAt()).toBe(150);
+    act(() => gesture().onDeactivate({ canceled: false, velocityX: 0 }));
+    expect(onLog).toHaveBeenCalledTimes(1);
+    expect(handleAt()).toBe(0);
+  });
+
   it("says that it is saving, then that it is logged", () => {
     const say = vi.spyOn(AccessibilityInfo, "announceForAccessibility");
     const { change } = draw();
@@ -275,5 +301,9 @@ describe("WaitingLine", () => {
     view.rerender(<WaitingLine words="Two" shape="pan" />);
     expect(say).toHaveBeenCalledExactlyOnceWith("Two", { queue: true });
     expect(screen.getByText("Two")).toBeDefined();
+    // Android reads the live region by itself, and would say it twice.
+    Platform.OS = "android";
+    view.rerender(<WaitingLine words="Three" shape="pan" />);
+    expect(say).toHaveBeenCalledTimes(1);
   });
 });
