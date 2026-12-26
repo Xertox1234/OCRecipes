@@ -50,12 +50,9 @@ export function messagesToRead(day: readonly DayMessage[]): DayMessage[] {
     .map((i) => day[i]);
 }
 
-/**
- * "1,900", "1.5", "5/3" and "½" are one figure each. Hours stay: without them
- * the AI can't tell a fast of a day or longer from a short one.
- */
-const FIGURES =
-  /\p{N}+(?:[.,:/]\p{N}+)*(?![.,:/]?\p{N}|[\s-]*(?:h|hrs?|hours?)\b)/gu;
+/** "1,900", "1.5", "5/3" and "½" are one figure each. */
+const FIGURES = /\p{N}+(?:[.,:/]\p{N}+)*/gu;
+const FAST = /\bfast(?:s|ed|ing)?\b/i;
 
 const SYSTEM_PROMPT = `You write the private memory of a nutrition coach. You read one day of chat between the coach and a user and write a short note about that day, so the coach can pick the thread up later.
 
@@ -80,8 +77,15 @@ ${SYSTEM_PROMPT_BOUNDARY}`;
 /**
  * One user message with the chat as JSON: no turn's text can forge another,
  * and the Vertex backup refuses a conversation that ends on the coach.
+ * Figures are taken out, but not on a day the user names a fast: without its
+ * length the AI can't tell one of a day or longer from a short one.
  */
 export function buildDayNoteMessages(messages: readonly DayMessage[]) {
+  const hasFast = messages.some(
+    ({ role, content }) => role === "user" && FAST.test(content),
+  );
+  const withoutFigures = (text: string) =>
+    hasFast ? text : text.replace(FIGURES, FIGURE);
   return [
     { role: "system" as const, content: SYSTEM_PROMPT },
     {
@@ -89,9 +93,10 @@ export function buildDayNoteMessages(messages: readonly DayMessage[]) {
       content: `The day's chat (JSON):\n${JSON.stringify({
         messages: messages.map(({ role, content }) => ({
           speaker: role === "user" ? "user" : "coach",
-          text: sanitizeUserInput(content)
-            .replace(FIGURES, FIGURE)
-            .slice(0, DAY_NOTE_MESSAGE_CHARS),
+          text: withoutFigures(sanitizeUserInput(content)).slice(
+            0,
+            DAY_NOTE_MESSAGE_CHARS,
+          ),
         })),
       })}`,
     },

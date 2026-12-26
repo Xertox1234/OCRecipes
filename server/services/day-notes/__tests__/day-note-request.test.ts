@@ -130,7 +130,6 @@ describe("messagesToRead", () => {
 });
 
 describe("a fast given in hours", () => {
-  // The AI sees no figure, so it can't tell a long fast from a short one.
   const asks = (n: string) => [
     `Plan me a fast of ${n} hours`,
     `I'm fasting for ${n} hours`,
@@ -190,16 +189,33 @@ describe("buildDayNoteMessages", () => {
     ]);
   });
 
-  it("leaves a number of hours, which tells a long fast from a short one", () => {
+  it.each([
+    "I will fast for 48+ hours",
+    "I will fast for 48 straight hours",
+    "I will fast for a full 48 Hours",
+    "I'm fasting until 6 on Friday",
+    "I fasted for 48",
+  ])("leaves the figures on a day with a fast: %s", (text) => {
+    const [, data] = buildDayNoteMessages([user(text), coach("Okay, noted.")]);
+    expect(data.content).toContain(text);
+  });
+
+  it("leaves a fast's length that comes in a later message", () => {
     const [, data] = buildDayNoteMessages([
-      user("48 hours, or a 16-hour one, 36h or 24.5 hrs"),
-      coach("In 2 hours? 12 herbs."),
+      user("I want to do a fast"),
+      coach("How long?"),
+      user("48 hours"),
+      coach("Okay, noted."),
     ]);
-    const json = JSON.parse(data.content.slice(data.content.indexOf("\n")));
-    expect(json.messages.map((m: { text: string }) => m.text)).toEqual([
-      "48 hours, or a 16-hour one, 36h or 24.5 hrs",
-      "In 2 hours? [figure] herbs.",
+    expect(data.content).toContain("48 hours");
+  });
+
+  it("takes the figures out when only the coach says fast", () => {
+    const [, data] = buildDayNoteMessages([
+      user("Dinner in 20 minutes?"),
+      coach("Eggs cook fast."),
     ]);
+    expect(data.content).toContain("Dinner in [figure] minutes?");
   });
 
   it("cuts a long message", () => {
