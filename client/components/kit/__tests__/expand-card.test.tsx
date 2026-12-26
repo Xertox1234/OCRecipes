@@ -163,6 +163,9 @@ describe("ExpandCard", () => {
     expect(focus).toHaveBeenCalledTimes(1);
     const inside = focus.mock.calls[0][0].current as HTMLElement;
     expect(inside.textContent).toBe("Boil");
+    // Growing later (a picture arrives) must not pull a reader back in.
+    measure(screen.getByText("Boil"), 120);
+    expect(focus).toHaveBeenCalledTimes(1);
     press("Steps");
     expect(focus).toHaveBeenCalledTimes(2);
     expect(focus.mock.calls[1][0].current).toBe(button("Steps"));
