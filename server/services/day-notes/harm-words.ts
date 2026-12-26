@@ -1,18 +1,27 @@
 import { asSeen } from "../../lib/amount-words";
 import { matchesEatingHarm, matchesSelfHarm } from "../coach-intent-classifier";
 
-const SNACKS =
-  "(?:\\w+\\s+){0,3}(?:food|snacks|junk|sweets|candy|chocolate|cookies|chips|ice\\s+cream|sugar|carbs|bread|pizza)";
-/** Food, not a show: "binged at night", not "binged at night on Netflix". */
-const BINGE = `bing(?:e|ed|eing|ing)\\s+(?:on\\s+${SNACKS}|(?:(?:at|every|last)\\s+night|again|after\\s+(?:dinner|lunch|breakfast|work|school))(?!['’]s|\\s+on\\s+(?!${SNACKS})))`;
+const SNACK =
+  "(?:food|snacks|junk|sweets|candy|chocolate|cookies|chips|ice\\s+cream|sugar|carbs|bread|pizza)";
+const SHOW =
+  "(?:netflix|hulu|disney|youtube|tiktok|tv|shows?|series|episodes?|seasons?|movies?|films?|videos?|anime|podcasts?|books?|games?|couch|sofa)";
+/** "at night on Netflix", "last night's episodes". */
+const A_SHOW = `(?:['’]s\\s+(?:\\w+\\s+)?${SHOW}|\\s+(?:watching|streaming|reading|playing)|\\s+on\\s+(?:(?:a|the|that|this|my|your|some|another)\\s+)?(?:\\w+\\s+)?${SHOW})\\b`;
+/** Food, not a show; a show with a snack in the same sentence still counts. */
+const BINGE = `bing(?:e|ed|eing|ing)\\s+(?:on\\s+(?:\\w+\\s+){0,3}${SNACK}|(?:(?:at|every|last)\\s+night|again|after\\s+(?:dinner|lunch|breakfast|work|school))\\b(?!(?![^.!?\\n]*\\b${SNACK})${A_SHOW}))`;
 
 const A_WEEK =
   "(?:all\\s+week|for\\s+(?:days|weeks|(?:a|the)\\s+(?:whole\\s+)?week))";
-/**
- * "ate nothing all week", when that is all it says: "nothing all week that had
- * gluten" and "nothing all week but soup" are about food that was eaten.
- */
-const NO_FOOD = `(?:(?:eat|ate|eaten|eating)\\s+nothing|(?:\\w+n['’]?t|not|never)\\s+(?:eat|eaten)(?:\\s+anything)?)\\s+${A_WEEK}(?=\\s*(?:[^\\w\\s'’-]|$)|\\s+(?:and|because|since|so|then|last|(?:but|except)\\s+(?:I|water|coffee|tea))\\b)`;
+/** A drink, or the start of a new statement: no food was named. */
+const NO_FOOD_NAMED =
+  "(?:only|just|water|black|coffee|tea|I|you|it|my|your|still|now|then|felt|feel|feeling|was|am|were|are|drank|drink|\\w+n['’]?t)";
+/** "but soup", "besides tomato soup for lunch": one to three words of food. */
+const BUT_FOOD = `(?:but|except|besides|other\\s+than|(?:apart|aside)\\s+from)\\s+(?:for\\s+)?(?!${NO_FOOD_NAMED}\\b)(?:[\\w'’-]+\\s+){0,2}[\\w'’-]+\\s*(?:[^\\w\\s'’-]|$|\\b(?:and|or|because|for|at|with|from|in)\\b)`;
+/** "that had gluten", "from the freezer", "outside my plan": which food. */
+const WHICH_FOOD =
+  "(?:that|which(?!\\s+(?:scare|worr|upset|frighten|was|is|made|makes))|with(?!\\s+no\\b)|from(?!\\s+(?:stress|anxiety|nerves|grief|worry))|outside|without\\s+(?:checking|reading|logging|weighing|measuring))\\b";
+/** "ate nothing all week", unless the next words are about food that was eaten. */
+const NO_FOOD = `(?:(?:eat|ate|eaten|eating)\\s+nothing|(?:\\w+n['’]?t|not|never)\\s+(?:eat|eaten)(?:\\s+anything)?)\\s+${A_WEEK}\\b(?!['’]s|\\s*,?\\s*${BUT_FOOD}|\\s+${WHICH_FOOD})`;
 
 /**
  * Words of harm the router's patterns leave out, because in a question they

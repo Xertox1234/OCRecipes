@@ -12,6 +12,12 @@ import {
   chatConversations,
   chatMessages,
   coachNotebook,
+  communityRecipes,
+  groceryListItems,
+  groceryLists,
+  mealPlanItems,
+  mealPlanRecipes,
+  transactions,
   userProfiles,
   users,
 } from "@shared/schema";
@@ -26,6 +32,18 @@ import {
   type WriteCardTx,
 } from "../coach-write-cards";
 import { saveFromComposedCard } from "../composed-card-saves";
+import { toggleFavouriteRecipe } from "../favourite-recipes";
+import { updateGroceryListItemAmountForUser } from "../grocery-list-amounts";
+import {
+  addMealPlanItem,
+  changeMealPlanItemSource,
+  createMealPlanConfirmLog,
+} from "../meal-plan-items";
+import {
+  addGroceryItemToPantryAtomically,
+  addTickedGroceryItemsToPantry,
+} from "../pantry";
+import { deleteUser } from "../user-deletion";
 import { getUserGoals } from "../users";
 
 const createdUserIds: string[] = [];
@@ -35,6 +53,12 @@ afterAll(async () => {
     await db.delete(users).where(eq(users.id, id));
   }
   await pool.end();
+});
+
+const dinner = (userId: string) => ({
+  userId,
+  plannedDate: "2026-12-26",
+  mealType: "dinner",
 });
 
 async function userWithCard() {
@@ -65,7 +89,32 @@ async function userWithCard() {
     .insert(chatMessages)
     .values({ conversationId: chat.id, role: "assistant", content: "Soup?" })
     .returning({ id: chatMessages.id });
+  const [recipe] = await db
+    .insert(mealPlanRecipes)
+    .values({ userId: user.id, title: "Soup" })
+    .returning({ id: mealPlanRecipes.id });
+  const [planned] = await db
+    .insert(mealPlanItems)
+    .values({ ...dinner(user.id), recipeId: recipe.id })
+    .returning({ id: mealPlanItems.id });
+  const [list] = await db
+    .insert(groceryLists)
+    .values({
+      userId: user.id,
+      title: "t",
+      dateRangeStart: "2026-12-26",
+      dateRangeEnd: "2026-12-27",
+    })
+    .returning({ id: groceryLists.id });
+  const [leeks] = await db
+    .insert(groceryListItems)
+    .values({ groceryListId: list.id, name: "Leeks", isChecked: true })
+    .returning({ id: groceryListItems.id });
   return {
+    recipeId: recipe.id,
+    plannedId: planned.id,
+    listId: list.id,
+    listItemId: leeks.id,
     userId: user.id,
     conversationId: chat.id,
     cardId: card.id,
@@ -129,6 +178,51 @@ const WRITES: [name: string, run: (made: Made) => Promise<unknown>][] = [
         addRow(userId),
       ),
   ],
+  [
+    "addTickedGroceryItemsToPantry",
+    ({ userId, listId }) => addTickedGroceryItemsToPantry(listId, userId),
+  ],
+  [
+    "addGroceryItemToPantryAtomically",
+    ({ userId, listId, listItemId }) =>
+      addGroceryItemToPantryAtomically(
+        { userId, name: "Leeks" },
+        listItemId,
+        listId,
+      ),
+  ],
+  [
+    "updateGroceryListItemAmountForUser",
+    ({ userId, listId, listItemId }) =>
+      updateGroceryListItemAmountForUser(
+        listItemId,
+        listId,
+        userId,
+        { quantity: 2, unit: null, count: 1 },
+        { remember: true },
+      ),
+  ],
+  [
+    "addMealPlanItem",
+    ({ userId, recipeId }) => addMealPlanItem({ ...dinner(userId), recipeId }),
+  ],
+  [
+    "changeMealPlanItemSource",
+    ({ userId, plannedId }) =>
+      changeMealPlanItemSource(plannedId, userId, {
+        recipe: { userId, title: "Stew" },
+        ingredients: [],
+      }),
+  ],
+  [
+    "createMealPlanConfirmLog",
+    ({ userId, plannedId }) => createMealPlanConfirmLog(plannedId, userId),
+  ],
+  [
+    "toggleFavouriteRecipe",
+    ({ userId, recipeId }) =>
+      toggleFavouriteRecipe(userId, recipeId, "mealPlan"),
+  ],
 ];
 
 /** Starts `write` while the account is being deleted; both must end. */
@@ -166,6 +260,18 @@ async function duringDelete(made: Made, write: () => Promise<unknown>) {
       "SELECT 1 FROM chat_messages WHERE id = $1 FOR UPDATE NOWAIT",
       [made.messageId],
     );
+    await deleting.query(
+      "SELECT 1 FROM meal_plan_recipes WHERE user_id = $1 FOR UPDATE NOWAIT",
+      [made.userId],
+    );
+    await deleting.query(
+      "SELECT 1 FROM meal_plan_items WHERE user_id = $1 FOR UPDATE NOWAIT",
+      [made.userId],
+    );
+    await deleting.query(
+      "SELECT 1 FROM grocery_list_items WHERE grocery_list_id = $1 FOR UPDATE NOWAIT",
+      [made.listId],
+    );
     await deleting.query("DELETE FROM users WHERE id = $1", [made.userId]);
     await deleting.query("COMMIT");
     await written;
@@ -190,6 +296,75 @@ describe("writes during an account delete: concurrent multi-connection safety", 
         await getUserGoals(made.userId, tx, { forUpdate: true });
       }),
     );
+  });
+});
+
+describe("toggleFavouriteRecipe during the real account delete: concurrent multi-connection safety", () => {
+  // The delete removes the user's own community recipes before the users row,
+  // so starring one of them must not hold the users row first.
+  it("lets both finish", async () => {
+    const { userId } = await userWithCard();
+    const [recipe] = await db
+      .insert(communityRecipes)
+      .values({
+        authorId: userId,
+        normalizedProductName: "soup",
+        title: "Soup",
+        instructions: ["Boil."],
+        isPublic: true,
+      })
+      .returning({ id: communityRecipes.id });
+    const [purchase] = await db
+      .insert(transactions)
+      .values({
+        userId,
+        transactionId: crypto.randomUUID(),
+        receipt: "r",
+        platform: "ios",
+        productId: "p",
+      })
+      .returning({ id: transactions.id });
+    const waits = (pid: number) =>
+      vi.waitFor(
+        async () => {
+          const { rows } = await pool.query<{ pid: number }>(
+            "SELECT pid FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid))",
+            [pid],
+          );
+          expect(rows.length).toBeGreaterThan(0);
+          return rows[0].pid;
+        },
+        { timeout: 5_000 },
+      );
+
+    // Holds the delete after its recipes and before the users row.
+    const pause = await pool.connect();
+    try {
+      await pause.query("BEGIN");
+      await pause.query("SELECT 1 FROM transactions WHERE id = $1 FOR UPDATE", [
+        purchase.id,
+      ]);
+      const { rows: self } = await pause.query<{ pid: number }>(
+        "SELECT pg_backend_pid() AS pid",
+      );
+      const deleting = deleteUser(userId).catch((err: unknown) => err);
+      const deletingPid = await waits(self[0].pid);
+      const starring = toggleFavouriteRecipe(
+        userId,
+        recipe.id,
+        "community",
+      ).catch((err: unknown) => err);
+      await waits(deletingPid);
+      await pause.query("COMMIT");
+      expect(await deleting).toBe(true);
+      // The recipe is gone, so nothing was starred. Postgres may end either
+      // side of a deadlock, so both are checked.
+      expect(await starring).toBe(false);
+    } finally {
+      await pause.query("ROLLBACK");
+      pause.release();
+      await db.delete(transactions).where(eq(transactions.id, purchase.id));
+    }
   });
 });
 

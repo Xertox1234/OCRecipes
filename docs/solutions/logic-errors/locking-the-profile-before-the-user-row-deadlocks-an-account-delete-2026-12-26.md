@@ -37,8 +37,13 @@ The order to use is `users`, then the row that is locked, then the inserts. The 
 
 `FOR KEY SHARE` can be held by two transactions at once, so nothing later in them may ask for `FOR UPDATE` on the users row: in a double tap each would wait for the other. `getUserGoals` takes `FOR NO KEY UPDATE`, which is enough to change columns that are no key.
 
+The order is not the same for every row. `deleteUser` changes some rows before the users row: the user's own community recipes and their store purchases. A write to those must not hold the users row first. Starring one's own community recipe did, for one review round, and then the account delete could be the side Postgres ended.
+
 ## Prevention
 
+- Read the real delete from the top before choosing an order, and test against it. A test that only does `SELECT … FROM users FOR UPDATE` misses the rows it takes earlier.
+- Postgres may end either side of a deadlock, so a race test must check that both finish.
+- A change of a row takes a lock too: search for an update followed by an insert, not only for `FOR UPDATE`.
 - Before adding a row lock, list the locks taken by foreign keys on the later inserts too.
 - An update that must see a claim made by another transaction takes the claim's lock. Without it, "forget all" missed a row that was not committed yet.
 - Tie a lock-wait test to its own connection with `pg_blocking_pids`, then swap the order and watch the test fail.

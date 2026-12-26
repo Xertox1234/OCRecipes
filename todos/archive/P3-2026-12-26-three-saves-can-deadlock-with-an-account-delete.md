@@ -1,6 +1,6 @@
 ---
 title: "Three saves can deadlock with an account delete at the same moment"
-status: backlog
+status: done
 priority: low
 created: 2026-12-26
 updated: 2026-12-26
@@ -21,8 +21,8 @@ The Coach's saves had this fault and now take the user's row first with `holdUse
 
 ## Acceptance Criteria
 
-- [ ] `addTickedGroceryItemsToPantry` (`server/storage/pantry.ts`), the change of a planned meal's source (`server/storage/meal-plan-items.ts`) and `createMealPlanConfirmLog` call `holdUser` first.
-- [ ] Each has a row in `WRITES` in `server/storage/__tests__/user-lock-order.concurrent.test.ts` that failed before the change.
+- [x] `addTickedGroceryItemsToPantry` (`server/storage/pantry.ts`), the change of a planned meal's source (`server/storage/meal-plan-items.ts`) and `createMealPlanConfirmLog` call `holdUser` first.
+- [x] Each has a row in `WRITES` in `server/storage/__tests__/user-lock-order.concurrent.test.ts` that failed before the change.
 
 ## Implementation Notes
 
@@ -33,3 +33,4 @@ The Coach's saves had this fault and now take the user's row first with `holdUse
 ### 2026-12-26
 
 - Filed from the review of PR 2589.
+- Done, with four more saves that had the same order: `addMealPlanItem`, `addGroceryItemToPantryAtomically`, `updateGroceryListItemAmountForUser` and starring a personal recipe.
