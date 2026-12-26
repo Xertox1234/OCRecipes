@@ -1,4 +1,14 @@
-import { and, desc, eq, gt, gte, inArray, lt, sql } from "drizzle-orm";
+import {
+  and,
+  desc,
+  eq,
+  gt,
+  gte,
+  inArray,
+  isNotNull,
+  lt,
+  sql,
+} from "drizzle-orm";
 import {
   chatConversations,
   chatDaySummaries,
@@ -25,6 +35,34 @@ export async function forgetDayNotes(
     .update(chatDaySummaries)
     .set({ state: "deleted", text: null, updatedAt: new Date() })
     .where(eq(chatDaySummaries.userId, userId));
+}
+
+/** How many notes the Coach gets with a message. */
+const DAY_NOTES_IN_PROMPT = 7;
+
+/**
+ * The newest written notes, newest first, for the Coach's prompt. None without
+ * the health-data consent or with the notes switched off. The user's own
+ * "What Coach knows" screen must not read through this.
+ */
+export async function getDayNotesForCoach(
+  userId: string,
+): Promise<{ day: string; text: string }[]> {
+  const rows = await db
+    .select({ day: chatDaySummaries.day, text: chatDaySummaries.text })
+    .from(chatDaySummaries)
+    .innerJoin(userProfiles, eq(userProfiles.userId, chatDaySummaries.userId))
+    .where(
+      and(
+        eq(chatDaySummaries.userId, userId),
+        eq(chatDaySummaries.state, "ready"),
+        eq(userProfiles.dayNotesEnabled, true),
+        isNotNull(userProfiles.healthDataConsentAt),
+      ),
+    )
+    .orderBy(desc(chatDaySummaries.day))
+    .limit(DAY_NOTES_IN_PROMPT);
+  return rows.flatMap(({ day, text }) => (text ? [{ day, text }] : []));
 }
 
 /** A note is written for one of the newest chat days only, never all history. */

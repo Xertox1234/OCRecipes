@@ -30,9 +30,8 @@ vi.mock("../../db", () => ({
   },
 }));
 
-const { claimNextDayNote, finishDayNote, forgetDayNotes } = await import(
-  "../day-notes"
-);
+const { claimNextDayNote, finishDayNote, forgetDayNotes, getDayNotesForCoach } =
+  await import("../day-notes");
 
 // Midnight in Phoenix is 07:00 UTC, all year.
 const tz = "America/Phoenix";
@@ -229,5 +228,47 @@ describe("finishDayNote", () => {
     const other = await createTestUser(tx);
     await finishDayNote(other.id, "2026-12-23", "You liked soup.");
     expect(await row("2026-12-23")).toEqual({ state: "writing", text: null });
+  });
+});
+
+describe("getDayNotesForCoach", () => {
+  const save = (day: string, userId = user.id) =>
+    tx
+      .insert(chatDaySummaries)
+      .values({ userId, day, state: "ready", text: `note ${day}` });
+  const days = async (userId = user.id) =>
+    (await getDayNotesForCoach(userId)).map((n) => n.day);
+
+  it("returns the last seven written notes, newest first", async () => {
+    for (let d = 10; d <= 18; d++) await save(`2026-12-${d}`);
+    await tx.insert(chatDaySummaries).values([
+      { userId: user.id, day: "2026-12-19", state: "none" },
+      { userId: user.id, day: "2026-12-20", state: "writing" },
+      { userId: user.id, day: "2026-12-21", state: "deleted" },
+    ]);
+    const notes = await getDayNotesForCoach(user.id);
+    expect(notes.map((n) => n.day)).toEqual(
+      [18, 17, 16, 15, 14, 13, 12].map((d) => `2026-12-${d}`),
+    );
+    expect(notes[0]).toEqual({ day: "2026-12-18", text: "note 2026-12-18" });
+  });
+
+  it.each([
+    ["the health-data consent", { healthDataConsentAt: null }],
+    ["the switch", { dayNotesEnabled: false }],
+  ])("returns none without %s", async (_, values) => {
+    await save("2026-12-18");
+    expect(await days()).toEqual(["2026-12-18"]);
+    await setProfile(values);
+    expect(await days()).toEqual([]);
+  });
+
+  it("never returns another user's note", async () => {
+    await save("2026-12-18");
+    const other = await createTestUser(tx);
+    await tx
+      .insert(userProfiles)
+      .values({ userId: other.id, healthDataConsentAt: NOW });
+    expect(await days(other.id)).toEqual([]);
   });
 });

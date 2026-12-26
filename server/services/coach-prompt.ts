@@ -44,6 +44,8 @@ export interface CoachContext {
   notebookSummary?: string;
   /** Everything else from the notebook: may shape advice, never said out loud. */
   notebookBackground?: string;
+  /** The section about earlier days, whole (day-notes-prompt.ts). */
+  dayNotes?: string;
   /** Coarse mood band (shared/lib/mood.ts); shapes approach, never spoken. */
   moodBand?: "low" | "neutral" | "good";
   /**
@@ -585,6 +587,10 @@ export function buildUserContextLines(
     );
   }
 
+  if (context.dayNotes) {
+    parts.push("", context.dayNotes);
+  }
+
   if (context.moodBand) {
     parts.push(
       "",
@@ -620,6 +626,7 @@ const CONTEXT_KINDS: Record<
   dueCommitmentsSummary: "coach_notes",
   notebookSummary: "coach_notes",
   notebookBackground: "coach_notes",
+  dayNotes: "coach_notes",
   moodBand: "mood",
   liveWriteCard: "earlier_messages",
   blocksPrompt: null,
@@ -742,7 +749,7 @@ export const TEMPLATE_FINGERPRINT_CONTEXTS: readonly CoachContext[] = [
  * Returns a stable hex hash of the system prompt template.
  * Memoized for the process lifetime — automatically changes when the
  * prompt prose is edited, eliminating the manual COACH_CACHE_VERSION bump.
- * Sections built outside this file (blocksPrompt, liveWriteCard) are Pro
+ * Sections built outside this file (blocksPrompt, liveWriteCard, dayNotes) are Pro
  * only, and the cache is free only, so they are not part of the hash.
  */
 export function getSystemPromptTemplateVersion(): string {

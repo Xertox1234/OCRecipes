@@ -91,6 +91,7 @@ vi.mock("../../storage", () => ({
     getMostEatenFoods: vi.fn(),
     getDailyLogItems: vi.fn(),
     getActiveNotebookEntries: vi.fn(),
+    getDayNotesForCoach: vi.fn().mockResolvedValue([]),
     getCommitmentsWithDueFollowUp: vi.fn(),
     getCoachCachedResponse: vi.fn(),
     setCoachCachedResponse: vi.fn(),
@@ -662,6 +663,50 @@ describe("handleCoachChat", () => {
       expect(call[7]).toMatchObject({
         historySearch: true,
         seenMessageIds: [12, 14],
+      });
+    });
+
+    // Notes about past days: the new Coach's one chat only, with Pro and an AI
+    // permission that names them (`historySearch`).
+    describe("notes about past days", () => {
+      const ALL = {
+        isCoachPro: true,
+        mainConversation: true,
+        historySearch: true,
+      };
+      const promptNotes = async (over: Partial<typeof ALL> = {}) => {
+        vi.mocked(storage.getChatMessages).mockResolvedValue(sitting());
+        await collectEvents(
+          handleCoachChat(
+            makeParams({ content: "What about dinner?", ...ALL, ...over }),
+          ),
+        );
+        return vi.mocked(generateCoachProResponse).mock.calls[0]?.[1].dayNotes;
+      };
+
+      it("reach the prompt", async () => {
+        vi.mocked(storage.getDayNotesForCoach).mockResolvedValueOnce([
+          { day: "2026-12-15", text: "You liked the lemon soup." },
+        ]);
+        expect(await promptNotes()).toContain("You liked the lemon soup.");
+      });
+
+      it.each([
+        ["Pro", { isCoachPro: false }],
+        ["the main chat", { mainConversation: false }],
+        ["the permission", { historySearch: false }],
+      ])("are not read without %s", async (_, over) => {
+        vi.mocked(storage.getDayNotesForCoach).mockClear();
+        await promptNotes(over);
+        expect(storage.getDayNotesForCoach).not.toHaveBeenCalled();
+      });
+
+      it("don't cost the user their reply when the read fails", async () => {
+        vi.mocked(storage.getDayNotesForCoach).mockRejectedValueOnce(
+          new Error("db"),
+        );
+        expect(await promptNotes()).toBeUndefined();
+        expect(generateCoachProResponse).toHaveBeenCalled();
       });
     });
 
