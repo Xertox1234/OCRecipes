@@ -9,7 +9,7 @@ import {
   recipeFinderClaims,
 } from "@shared/schema";
 import { db } from "../db";
-import { eq, and, gte, lt, sql, inArray, desc } from "drizzle-orm";
+import { eq, and, asc, gt, gte, lt, sql, inArray, desc } from "drizzle-orm";
 import { quotaDayBounds } from "./quota-day";
 import { RegenerateTargetError } from "./chat-errors";
 import { insertChatMessage } from "./chat-search-lines";
@@ -282,32 +282,51 @@ export async function checkRegenerateTarget(
   return claim !== undefined;
 }
 
+/** The exchange a Regenerate replaces: from its question up to the new one. */
+export interface ReplacedExchange {
+  from: number;
+  /** The question asked again; not part of it. */
+  before: number;
+}
+
 /**
- * Removes the regenerated question and everything after it (its reply), in
- * the caller's transaction, after `checkRegenerateTarget` has passed. Earlier
- * rows, the opening brief included, stay. Claims on the removed rows stay too
- * (`message_id` goes null), so no slot is handed back.
+ * Ends a Regenerate. Until here the chat holds the old exchange and the new
+ * question. With an answer saved the old exchange goes; its claims stay
+ * (`message_id` goes null), so no slot is handed back. Without one the new
+ * question goes instead, so a failed redo costs the user nothing they had.
+ * Safe to run again, and for a chat that is not the user's.
  */
-export async function removeRegeneratedTurn(
-  tx: ChatTx,
+export async function settleRegenerate(
   userId: string,
   conversationId: number,
-  messageId: number,
+  { from, before }: ReplacedExchange,
 ): Promise<void> {
-  await tx.delete(chatMessages).where(
-    and(
-      eq(chatMessages.conversationId, conversationId),
-      gte(chatMessages.id, messageId),
-      // Ownership again, in this statement too (defense in depth).
-      inArray(
-        chatMessages.conversationId,
-        tx
-          .select({ id: chatConversations.id })
-          .from(chatConversations)
-          .where(eq(chatConversations.userId, userId)),
-      ),
-    ),
-  );
+  await db.transaction(async (tx) => {
+    await lockUser(tx, userId);
+    const owned = inArray(
+      chatMessages.conversationId,
+      tx
+        .select({ id: chatConversations.id })
+        .from(chatConversations)
+        .where(eq(chatConversations.userId, userId)),
+    );
+    const inChat = and(eq(chatMessages.conversationId, conversationId), owned);
+    const [next] = await tx
+      .select({ role: chatMessages.role })
+      .from(chatMessages)
+      .where(and(inChat, gt(chatMessages.id, before)))
+      .orderBy(asc(chatMessages.id))
+      .limit(1);
+    if (next?.role !== "assistant") {
+      await removeUndelivered(tx, before, userId);
+      return;
+    }
+    await tx
+      .delete(chatMessages)
+      .where(
+        and(inChat, gte(chatMessages.id, from), lt(chatMessages.id, before)),
+      );
+  });
 }
 
 /**
@@ -412,35 +431,42 @@ export async function refundUndeliveredMessage(
 ): Promise<boolean> {
   return db.transaction(async (tx) => {
     await lockUser(tx, userId);
-    // The claim first, while it still points at the row: deleting the row
-    // sets message_id to null. Scoped to the user and to message claims.
-    await tx
-      .delete(recipeFinderClaims)
-      .where(
-        and(
-          eq(recipeFinderClaims.userId, userId),
-          eq(recipeFinderClaims.messageId, messageId),
-          inArray(recipeFinderClaims.kind, MESSAGE_CLAIM_KINDS),
-        ),
-      );
-    const deleted = await tx
-      .delete(chatMessages)
-      .where(
-        and(
-          eq(chatMessages.id, messageId),
-          inArray(
-            chatMessages.conversationId,
-            tx
-              .select({ id: chatConversations.id })
-              .from(chatConversations)
-              .where(eq(chatConversations.userId, userId)),
-          ),
-        ),
-      )
-      .returning({ id: chatMessages.id });
-    if (deleted.length === 0) return false;
-    return true;
+    return removeUndelivered(tx, messageId, userId);
   });
+}
+
+async function removeUndelivered(
+  tx: ChatTx,
+  messageId: number,
+  userId: string,
+): Promise<boolean> {
+  // The claim first, while it still points at the row: deleting the row
+  // sets message_id to null. Scoped to the user and to message claims.
+  await tx
+    .delete(recipeFinderClaims)
+    .where(
+      and(
+        eq(recipeFinderClaims.userId, userId),
+        eq(recipeFinderClaims.messageId, messageId),
+        inArray(recipeFinderClaims.kind, MESSAGE_CLAIM_KINDS),
+      ),
+    );
+  const deleted = await tx
+    .delete(chatMessages)
+    .where(
+      and(
+        eq(chatMessages.id, messageId),
+        inArray(
+          chatMessages.conversationId,
+          tx
+            .select({ id: chatConversations.id })
+            .from(chatConversations)
+            .where(eq(chatConversations.userId, userId)),
+        ),
+      ),
+    )
+    .returning({ id: chatMessages.id });
+  return deleted.length > 0;
 }
 
 async function countClaimsToday(

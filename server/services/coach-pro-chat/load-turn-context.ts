@@ -140,7 +140,8 @@ export async function loadTurnContext(
   ] = await Promise.all([
     storage.getUserProfile(userId),
     storage.getDailySummary(userId, today, tz),
-    a.finderHistory ?? storage.getChatMessages(conversationId, 20, userId),
+    a.finderHistory ??
+      storage.getChatMessages(conversationId, 20, userId, params.replaced),
     proOnly(
       isCoachPro,
       () => storage.getDailyLogsInRange(userId, sevenDaysAgo, today),
@@ -290,8 +291,8 @@ export async function loadTurnContext(
     : null;
 
   let cachedResponse: string | null = null;
-  // The new answer then takes its place.
-  if (questionHash && !params.askedAgain) {
+  // Asked again: they have that answer. The new one then takes its place.
+  if (questionHash && !params.replaced) {
     cachedResponse = await storage.getCoachCachedResponse(userId, questionHash);
   }
 

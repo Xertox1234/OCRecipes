@@ -561,7 +561,12 @@ describe("handleCoachChat", () => {
 
       await collectEvents(handleCoachChat(params));
 
-      expect(storage.getChatMessages).toHaveBeenCalledWith(1, 20, "user-42");
+      expect(storage.getChatMessages).toHaveBeenCalledWith(
+        1,
+        20,
+        "user-42",
+        undefined,
+      );
 
       const passedHistory = vi.mocked(generateCoachProResponse).mock
         .calls[0][0];
@@ -1982,12 +1987,19 @@ describe("handleCoachChat", () => {
           makeParams({
             isCoachPro: false,
             screenContext: undefined,
-            askedAgain: true,
+            replaced: { from: 41, before: 43 },
           }),
         ),
       );
       expect(generateCoachResponse).toHaveBeenCalled();
       expect(storage.setCoachCachedResponse).toHaveBeenCalled();
+      // The answer being replaced is not shown to it.
+      expect(storage.getChatMessages).toHaveBeenCalledWith(
+        expect.any(Number),
+        20,
+        expect.any(String),
+        { from: 41, before: 43 },
+      );
     });
 
     it("yields cached response in chunks when cache hit", async () => {

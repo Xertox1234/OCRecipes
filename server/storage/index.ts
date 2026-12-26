@@ -312,6 +312,7 @@ export const storage = {
   createFinderUserMessage: chatQuota.createFinderUserMessage,
   claimRecipeGeneration: chatQuota.claimRecipeGeneration,
   refundUndeliveredMessage: chatQuota.refundUndeliveredMessage,
+  settleRegenerate: chatQuota.settleRegenerate,
   claimSpoonacularSearch: chatQuota.claimSpoonacularSearch,
   saveRecipeFromChat: recipeFromChat.saveRecipeFromChat,
   getCoachCachedResponse: chat.getCoachCachedResponse,
