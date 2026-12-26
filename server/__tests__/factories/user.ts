@@ -66,6 +66,7 @@ const userProfileDefaults: UserProfile = {
   healthDataConsentWithdrawnAt: null,
   healthDataConsentHistory: [],
   familyPlanningEnabled: false,
+  dayNotesEnabled: true,
   reminderMutes: {},
   notificationPrefs: {
     categories: {},

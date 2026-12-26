@@ -23,6 +23,7 @@ import {
 } from "drizzle-orm";
 import { db } from "../db";
 import { deleteCommitmentReminders } from "./reminders";
+import { forgetDayNotes } from "./day-notes";
 import { insightKey, sameTip } from "@shared/lib/coach-stats";
 import { MAX_NOTEBOOK_ENTRIES } from "@shared/schemas/coach-notebook";
 import { applyMoodDelta } from "@shared/lib/mood";
@@ -219,6 +220,7 @@ export async function clearNotebook(userId: string): Promise<void> {
       .set({ moodScore: 0, moodUpdatedAt: null, notebookClearedAt: new Date() })
       .where(eq(userProfiles.userId, userId));
     await tx.delete(coachNotebook).where(eq(coachNotebook.userId, userId));
+    await forgetDayNotes(userId, tx);
     // Reminder rows hold a copy of the commitment's text.
     await tx
       .delete(pendingReminders)
