@@ -24,8 +24,16 @@ import { CHAT_MESSAGE_FEEDBACK_REASONS } from "@shared/constants/chat-message-fe
  * of reasons in place, the way the report menu opens; a reason is optional.
  * Tapping the chosen thumb again takes the rating back. The state lives in
  * `useReplyRating`, shared with the reply row's screen-reader actions.
+ * `part`: a row with buttons after the thumbs draws the reasons last, so they
+ * open under the whole row.
  */
-export default function ThumbsButtons({ state }: { state: ReplyRating }) {
+export default function ThumbsButtons({
+  state,
+  part = "all",
+}: {
+  state: ReplyRating;
+  part?: "all" | "thumbs" | "reasons";
+}) {
   const { theme } = useTheme();
   const haptics = useHaptics();
   const { reducedMotion } = useAccessibility();
@@ -60,9 +68,13 @@ export default function ThumbsButtons({ state }: { state: ReplyRating }) {
 
   return (
     <>
-      {thumb("up", "Helpful")}
-      {thumb("down", "Not helpful")}
-      {reasonsOpen ? (
+      {part === "reasons" ? null : (
+        <>
+          {thumb("up", "Helpful")}
+          {thumb("down", "Not helpful")}
+        </>
+      )}
+      {part !== "thumbs" && reasonsOpen ? (
         <Animated.View entering={entering} style={styles.menu}>
           <ThemedText type="small" style={{ color: theme.text }}>
             What went wrong? (optional)
@@ -109,7 +121,7 @@ export default function ThumbsButtons({ state }: { state: ReplyRating }) {
           </View>
         </Animated.View>
       ) : null}
-      {error ? (
+      {part !== "thumbs" && error ? (
         <View style={styles.errorLine}>
           <InlineError message={error} />
         </View>

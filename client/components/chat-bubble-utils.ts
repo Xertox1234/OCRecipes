@@ -60,15 +60,19 @@ export function handleRateAccessibilityAction(
   else if (actionName === RATE_DOWN_ACTION) onRate?.("down");
 }
 
-/** The reply row's actions: Read aloud first, then the thumbs; none → undefined. */
+export const COPY_ACTION = "copy";
+
+/** The reply row's actions: Read aloud, the thumbs, Copy; none → undefined. */
 export function getReplyAccessibilityActions(
   canSpeak: boolean,
   isSpeaking: boolean,
   rating: "up" | "down" | null | undefined,
+  canCopy = false,
 ): { name: string; label: string }[] | undefined {
   const actions = [
     ...(getSpeakAccessibilityActions(canSpeak, isSpeaking) ?? []),
     ...getRateAccessibilityActions(rating),
+    ...(canCopy ? [{ name: COPY_ACTION, label: "Copy" }] : []),
   ];
   return actions.length > 0 ? actions : undefined;
 }

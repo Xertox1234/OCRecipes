@@ -12,6 +12,7 @@ import { useAccessibility } from "@/hooks/useAccessibility";
 import { Spacing, FontFamily, BorderRadius } from "@/constants/theme";
 import { chatReplyTextFadeMs, chatSentEntrance } from "@/constants/animations";
 import {
+  COPY_ACTION,
   getReplyAccessibilityActions,
   handleRateAccessibilityAction,
   handleSpeakAccessibilityAction,
@@ -35,6 +36,8 @@ interface ChatBubbleProps {
    *  the chosen one, or null. Left out, the reply cannot be rated. */
   rating?: "up" | "down" | null;
   onRate?: (rating: "up" | "down") => void;
+  /** Copies the reply; an action on the row, for a screen reader. */
+  onCopy?: () => void;
 }
 
 /**
@@ -51,6 +54,7 @@ export const ChatBubble = React.memo(function ChatBubble({
   animateEntry = false,
   rating,
   onRate,
+  onCopy,
 }: ChatBubbleProps) {
   const { theme } = useTheme();
   const { reducedMotion } = useAccessibility();
@@ -110,10 +114,12 @@ export const ChatBubble = React.memo(function ChatBubble({
         !!onSpeak,
         !!isSpeaking,
         onRate ? rating : undefined,
+        !!onCopy,
       )}
       onAccessibilityAction={(e) => {
         handleSpeakAccessibilityAction(e.nativeEvent.actionName, onSpeak);
         handleRateAccessibilityAction(e.nativeEvent.actionName, onRate);
+        if (e.nativeEvent.actionName === COPY_ACTION) onCopy?.();
       }}
     >
       <View style={styles.markSlot}>

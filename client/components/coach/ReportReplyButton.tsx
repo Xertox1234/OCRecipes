@@ -39,17 +39,20 @@ const OPEN_TEXT = "What is wrong with this reply? Choose a reason.";
 export default function ReportReplyButton({
   messageId,
   inline = false,
+  startOpen = false,
 }: {
   messageId: number;
   /** Sits in a reply's action row (ReplyActions): no own indent, and an
    *  opened menu takes a full line below the row. */
   inline?: boolean;
+  /** Opened from a menu that already said "Report". */
+  startOpen?: boolean;
 }) {
   const { theme } = useTheme();
   const haptics = useHaptics();
   const { reducedMotion } = useAccessibility();
   const { mutateAsync } = useReportChatMessage();
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(startOpen);
   const [done, setDone] = useState(false);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);

@@ -40,6 +40,12 @@ import {
 } from "@/components/coach/HoldToTalk";
 import { CoachDrawer } from "@/components/coach/CoachDrawer";
 import { CoachCardHost } from "@/components/coach/CoachCardHost";
+import { CoachHomeReply } from "@/components/coach/CoachHomeReply";
+import {
+  type Replaced,
+  retryQuestion,
+  withoutReplaced,
+} from "@/components/coach/reply-retry-utils";
 import {
   askAgainTexts,
   replyText,
@@ -77,6 +83,7 @@ import { useAccessibility } from "@/hooks/useAccessibility";
 import { useSpokenWords } from "@/hooks/useSpokenWords";
 import { messageSent } from "@/lib/composed-uses";
 import { useSpeaking } from "@/lib/speaking";
+import { useTTS } from "@/hooks/useTTS";
 import { offerSpeechFiles } from "@/lib/speech-files";
 import { useTheme } from "@/hooks/useTheme";
 import { usePremiumFeature } from "@/hooks/usePremiumFeatures";
@@ -282,9 +289,11 @@ export default function CoachHomeScreen() {
     () => timeline.data?.pages.map((p) => p.messages) ?? [],
     [timeline.data],
   );
+  // "Try again": the old question and reply are out of sight while it runs.
+  const [replaced, setReplaced] = useState<Replaced | null>(null);
   const rows = useMemo(
-    () => buildTimelineRows(pages, labelDay, tz),
-    [pages, labelDay, tz],
+    () => buildTimelineRows(withoutReplaced(pages, replaced), labelDay, tz),
+    [pages, replaced, labelDay, tz],
   );
   const listRef = useRef<TimelineListHandle>(null);
   const [awayFromEnd, setAwayFromEnd] = useState(false);
@@ -427,6 +436,7 @@ export default function CoachHomeScreen() {
     isStreaming,
     textStore,
     send,
+    sendAgain,
     sendHandoff,
     sendFinderAction,
     sendFrom,
@@ -493,6 +503,8 @@ export default function CoachHomeScreen() {
   const [dockFocus, setDockFocus] = useState(false);
   const [wasSending, setWasSending] = useState(false);
   const sending = sentText !== null;
+  // Over: the new answer is in the chat, or the old one is still there.
+  if (replaced && !sending) setReplaced(null);
   if (sending !== wasSending) {
     setWasSending(sending);
     if (sending) setDockFocus(false);
@@ -694,6 +706,45 @@ export default function CoachHomeScreen() {
   });
   // Nothing is read aloud into it.
   const micOn = talk.mode !== "off" || voice.active;
+
+  // Read aloud under a reply: the phone's own voice, so Free has it too. It
+  // stops for the mic, a new question, and when the chat is left.
+  const { speak, stop: stopReading, speakingMessageId } = useTTS();
+  const readAloudOff = micOn || sending || !isFocused;
+  useEffect(() => {
+    if (readAloudOff) stopReading();
+  }, [readAloudOff, stopReading]);
+  const onSpeak = useCallback(
+    (id: number, words: string) => {
+      speak(id, words);
+    },
+    [speak],
+  );
+
+  // Try again, under the newest reply only.
+  const question = useMemo(
+    () => retryQuestion(rows, conversationId),
+    [rows, conversationId],
+  );
+  const canRetry =
+    question !== null && past === null && !composerBusy && !photoUnderWay;
+  const retry = () => {
+    if (!question) return;
+    const { messageId, content, replyId } = question;
+    setReplaced({ from: messageId, to: replyId });
+    void sendAgain({
+      messageId,
+      content,
+      cardGoes: (blocksByMessage.get(replyId) ?? NO_BLOCKS).some(
+        (b) => b.type === "write_card" && b.cardId === liveCardId,
+      ),
+    });
+  };
+  const retryRef = useRef(retry);
+  useEffect(() => {
+    retryRef.current = retry;
+  });
+  const onRetry = useCallback(() => retryRef.current(), []);
 
   // Only the list draws the notices: everything else reads the plain rows.
   const pastStretch = useMemo(
@@ -909,10 +960,16 @@ export default function CoachHomeScreen() {
       const made = recipesByMessage.get(m.id);
       const savedId = savedIds.get(m.id) ?? made?.savedRecipeId ?? null;
       return (
-        <View>
-          {text.bubble.trim().length > 0 ? (
-            <ChatBubble role="assistant" content={text.bubble} />
-          ) : null}
+        <CoachHomeReply
+          message={m}
+          text={text.bubble}
+          blocks={blocks}
+          live={m.id === liveReplyId}
+          recipeKept={savedId !== null || savingIds.has(m.id)}
+          onSpeak={readAloudOff ? undefined : onSpeak}
+          isSpeaking={speakingMessageId === m.id}
+          onRetry={canRetry ? onRetry : undefined}
+        >
           <CoachCardHost
             messageId={m.id}
             blocks={blocks}
@@ -949,7 +1006,7 @@ export default function CoachHomeScreen() {
               onOpen={onOpenRecipe}
             />
           ) : null}
-        </View>
+        </CoachHomeReply>
       );
     },
     [
@@ -973,6 +1030,11 @@ export default function CoachHomeScreen() {
       onSaveRecipe,
       onFavouriteRecipe,
       onOpenRecipe,
+      readAloudOff,
+      onSpeak,
+      speakingMessageId,
+      canRetry,
+      onRetry,
     ],
   );
   const renderMessage = useCallback(
@@ -1010,6 +1072,9 @@ export default function CoachHomeScreen() {
       savingIds,
       favouriteIds,
       dayLines,
+      readAloudOff,
+      speakingMessageId,
+      canRetry,
     }),
     [
       foundId,
@@ -1028,6 +1093,9 @@ export default function CoachHomeScreen() {
       savingIds,
       favouriteIds,
       dayLines,
+      readAloudOff,
+      speakingMessageId,
+      canRetry,
     ],
   );
 

@@ -376,6 +376,56 @@ describe("useCoachHomeTurn", () => {
     });
   });
 
+  describe("Try again", () => {
+    const retry = { content: "what can I make?", messageId: 41 };
+
+    it("replaces the saved question, and leaves the message box alone", async () => {
+      const { result } = setup();
+      act(() => result.current.setInputText("my draft"));
+      let sent = false;
+      await act(async () => {
+        sent = await result.current.sendAgain(retry);
+      });
+      expect(sent).toBe(true);
+      expect(stream.startStream).toHaveBeenCalledWith(7, "what can I make?", {
+        writeCards: true,
+        homeCards: true,
+        regenerateOf: 41,
+      });
+      expect(result.current.sentText).toBe("what can I make?");
+      expect(result.current.inputText).toBe("my draft");
+    });
+
+    const failWith = async (messages: object[]) => {
+      const view = setup();
+      view.client.setQueryData(["/api/chat/timeline"], {
+        pages: [{ messages, hasMore: false }],
+      });
+      await act(async () => {
+        await view.result.current.sendAgain(retry);
+      });
+      await act(async () => stream.options?.onError("boom", "INTERNAL_ERROR"));
+      return view.result;
+    };
+
+    it("says so when it fails, and keeps a question still in the chat out of the box", async () => {
+      const result = await failWith([
+        { id: 42, role: "assistant", content: "A bowl." },
+        { id: 41, role: "user", content: "what can I make?" },
+      ]);
+      expect(result.current.sentText).toBeNull();
+      expect(result.current.error).toBeTruthy();
+      expect(result.current.inputText).toBe("");
+    });
+
+    it("gives the question back when the server let go of it", async () => {
+      const result = await failWith([
+        { id: 40, role: "assistant", content: "Hello." },
+      ]);
+      expect(result.current.inputText).toBe("what can I make?");
+    });
+  });
+
   describe("recipe search taps", () => {
     const action = {
       type: "none_of_these" as const,

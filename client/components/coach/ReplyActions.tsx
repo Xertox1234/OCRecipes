@@ -19,6 +19,10 @@ interface ReplyActionsProps {
   /** Thumbs (Coach v2 step 1); left out on a reply that cannot be rated —
    *  held, still streaming, or a fixed safety reply. */
   rating?: ReplyRating;
+  /** The new home (Phase 6): the thumbs first, and "Try again" as an icon. */
+  home?: boolean;
+  /** Opens on the report reasons. */
+  reportOpen?: boolean;
 }
 
 /**
@@ -33,11 +37,23 @@ export default function ReplyActions({
   onRetry,
   showReport = true,
   rating,
+  home = false,
+  reportOpen = false,
 }: ReplyActionsProps) {
   const { theme } = useTheme();
   if (!onSpeak && !onRetry && !showReport && !rating) return null;
+  const report = showReport ? (
+    // A new one when the menu asks for the reasons: it opens as it mounts.
+    <ReportReplyButton
+      key={reportOpen ? "open" : "closed"}
+      messageId={messageId}
+      inline
+      startOpen={reportOpen}
+    />
+  ) : null;
   return (
     <View style={styles.row} testID={`reply-actions-${messageId}`}>
+      {home && rating ? <ThumbsButtons state={rating} part="thumbs" /> : null}
       {onSpeak ? (
         <Pressable
           onPress={onSpeak}
@@ -57,9 +73,22 @@ export default function ReplyActions({
           />
         </Pressable>
       ) : null}
-      {rating ? <ThumbsButtons state={rating} /> : null}
-      {showReport ? <ReportReplyButton messageId={messageId} inline /> : null}
-      {onRetry ? (
+      {!home && rating ? <ThumbsButtons state={rating} /> : null}
+      {home ? null : report}
+      {onRetry && home ? (
+        <Pressable
+          onPress={onRetry}
+          style={({ pressed }) => [styles.icon, pressed && styles.pressed]}
+          accessibilityRole="button"
+          accessibilityLabel="Try again"
+          accessibilityHint="Asks your question again and replaces this reply"
+        >
+          <Feather name="rotate-ccw" size={15} color={theme.textSecondary} />
+        </Pressable>
+      ) : null}
+      {home ? report : null}
+      {home && rating ? <ThumbsButtons state={rating} part="reasons" /> : null}
+      {onRetry && !home ? (
         <Pressable
           onPress={onRetry}
           style={({ pressed }) => [styles.retry, pressed && styles.pressed]}

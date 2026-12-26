@@ -6,7 +6,11 @@
  */
 import { useEffect, useRef, useState } from "react";
 import { AccessibilityInfo, Platform } from "react-native";
-import { type QueryKey, useQueryClient } from "@tanstack/react-query";
+import {
+  type QueryClient,
+  type QueryKey,
+  useQueryClient,
+} from "@tanstack/react-query";
 
 import type { CoachSendKind } from "@/components/coach/coach-photo-utils";
 import {
@@ -58,6 +62,16 @@ const REPLY_NOT_LOADED = "Couldn't load the reply. Check your connection.";
 /** What a fresh read of the chat found of the turn. */
 type RefreshOutcome = "saved" | "question" | "nothing" | "unread";
 
+/** A question no older than this one is in the chat as last read. */
+function timelineHasQuestion(client: QueryClient, messageId: number): boolean {
+  const read = client.getQueryData<{ pages: TimelinePage[] }>(
+    COACH_TIMELINE_KEY,
+  );
+  return !!read?.pages.some((p) =>
+    p.messages.some((m) => m.role === "user" && m.id >= messageId),
+  );
+}
+
 export function useCoachHomeTurn({
   pages,
   openCard,
@@ -103,6 +117,8 @@ export function useCoachHomeTurn({
   const handoffRef = useRef<HandoffSend | null>(null);
   // The turn in flight is a tap on a recipe search card, not typed words.
   const finderTapRef = useRef(false);
+  // "Try again": the saved question the turn in flight replaces.
+  const retryRef = useRef<number | null>(null);
   // The streamed reply, held on screen until the saved copy is fetched.
   const [pendingReply, setPendingReply] = useState<string | null>(null);
   // The photo or barcode on its way: its named steps stand in for the stream.
@@ -211,7 +227,9 @@ export function useCoachHomeTurn({
       // Give the question back so the user can retry without retyping. A
       // voice hand-off never goes into the message box, nor do a search
       // card's button words: the button is still there to tap.
-      if (plan.restoreDraft && !finderTapRef.current)
+      const retryOf = retryRef.current;
+      retryRef.current = null;
+      if (plan.restoreDraft && !finderTapRef.current && retryOf === null)
         setInputText((prev) => keepUnsent(prev, sentText));
       setSentText(null);
       if (plan.resend) onHandoffResend?.(plan.resend);
@@ -220,7 +238,12 @@ export function useCoachHomeTurn({
       if (mainChatIsGone(code)) {
         void queryClient.invalidateQueries({ queryKey: MAIN_COACH_KEY });
       }
-      void refreshTurn();
+      void refreshTurn().then(() => {
+        // A question asked again is still in the chat, the old one or the new,
+        // unless the server let go of both.
+        if (retryOf !== null && !timelineHasQuestion(queryClient, retryOf))
+          setInputText((prev) => keepUnsent(prev, sentText));
+      });
       const failure = coachStreamFailure(code);
       if (failure.atDailyLimit) reachedDailyLimit();
       else if (plan.showError) setError(failure.message);
@@ -381,6 +404,7 @@ export function useCoachHomeTurn({
     typed: string | undefined,
     handoff: HandoffSend | null,
     finderAction?: FinderAction,
+    retryOf?: { messageId: number; cardGoes: boolean },
   ): Promise<boolean> => {
     const fromComposer = typed === undefined;
     const text = (typed ?? inputText).trim();
@@ -414,14 +438,16 @@ export function useCoachHomeTurn({
     if (fromComposer) setInputText("");
     handoffRef.current = handoff;
     finderTapRef.current = finderAction !== undefined;
+    retryRef.current = retryOf?.messageId ?? null;
     setIdAtSend(newestId);
     setLoadedAtSend(pages.length > 0);
     setSentText(text);
     // Offer write cards, and tell the Coach how the live card stands now.
-    const liveCardEdits = openCard?.edits && {
-      cardId: openCard.cardId,
-      edits: openCard.edits,
-    };
+    const liveCardEdits = openCard?.edits &&
+      !retryOf?.cardGoes && {
+        cardId: openCard.cardId,
+        edits: openCard.edits,
+      };
     startStream(id, text, {
       writeCards: true,
       homeCards: true,
@@ -432,6 +458,7 @@ export function useCoachHomeTurn({
       ...(handoff?.regenerateOf !== undefined && {
         regenerateOf: handoff.regenerateOf,
       }),
+      ...(retryOf && { regenerateOf: retryOf.messageId }),
     });
     scrollToEnd();
     return true;
@@ -441,6 +468,20 @@ export function useCoachHomeTurn({
   /** A voice call's written turn (V3), through the same send as a typed one. */
   const sendHandoff = (handoff: HandoffSend): Promise<boolean> =>
     startTurn(handoff.content, handoff);
+  /**
+   * Try again: the newest question asked anew. The server takes the old one
+   * and its reply out of the chat in the same step that admits this one.
+   */
+  const sendAgain = (question: {
+    messageId: number;
+    content: string;
+    /** The open save card is on the reply being replaced. */
+    cardGoes?: boolean;
+  }): Promise<boolean> =>
+    startTurn(question.content, null, undefined, {
+      messageId: question.messageId,
+      cardGoes: question.cardGoes ?? false,
+    });
   /** A tap on a recipe search card: its visible words, with the action. */
   const sendFinderAction = (
     action: FinderAction,
@@ -464,6 +505,7 @@ export function useCoachHomeTurn({
     /** The live reply's text, for a component that subscribes to it. */
     textStore,
     send,
+    sendAgain,
     sendHandoff,
     sendFinderAction,
     sendFrom,

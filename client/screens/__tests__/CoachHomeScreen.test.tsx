@@ -54,7 +54,23 @@ const {
   days,
   chat,
   finding,
+  replies,
+  sendAgain,
+  reading,
 } = vi.hoisted(() => ({
+  /** Each reply's props, by message. */
+  replies: new Map<
+    number,
+    {
+      live: boolean;
+      recipeKept: boolean;
+      isSpeaking: boolean;
+      onSpeak?: (id: number, words: string) => void;
+      onRetry?: () => void;
+    }
+  >(),
+  sendAgain: vi.fn(async (_question: object) => true),
+  reading: { speak: vi.fn(), stop: vi.fn(), id: null as number | null },
   /** The search, and the panel's props while it is open. */
   finding: {
     neighbour: vi.fn(
@@ -351,6 +367,31 @@ vi.mock("@/components/coach/CoachGeneratedRecipe", () => ({
     return <span>recipe card</span>;
   },
 }));
+vi.mock("@/components/coach/CoachHomeReply", () => ({
+  CoachHomeReply: (p: {
+    message: { id: number };
+    text: string;
+    live: boolean;
+    recipeKept: boolean;
+    isSpeaking: boolean;
+    children: React.ReactNode;
+  }) => {
+    replies.set(p.message.id, p);
+    return (
+      <div>
+        {p.text.trim() ? <p>{p.text}</p> : null}
+        {p.children}
+      </div>
+    );
+  },
+}));
+vi.mock("@/hooks/useTTS", () => ({
+  useTTS: () => ({
+    speak: reading.speak,
+    stop: reading.stop,
+    speakingMessageId: reading.id,
+  }),
+}));
 // The same objects each time: new ones would redraw the rows by themselves.
 const { noFinder } = vi.hoisted(() => ({
   noFinder: { finder: {}, adjustChoices: new Map() },
@@ -504,6 +545,7 @@ vi.mock("@/hooks/useCoachHomeTurn", () => ({
       isStreaming: false,
       textStore: {},
       send: mic.send,
+      sendAgain,
       sendHandoff: vi.fn(),
       sendFinderAction,
       sendFrom,
@@ -650,6 +692,102 @@ describe("CoachHomeScreen: the Today line", () => {
     expect(plus.disabled).toBe(true);
     act(() => line.props.onClosed());
     expect(chatHidden()).toBeNull();
+  });
+});
+
+describe("CoachHomeScreen: under a reply", () => {
+  const asked = {
+    id: 5,
+    conversationId: 7,
+    role: "user",
+    content: "what can I make?",
+    createdAt: "2026-12-22T12:01:00Z",
+  };
+  const answer = {
+    ...asked,
+    id: 6,
+    role: "assistant",
+    content: "A warm bowl.",
+  };
+  const draw = () => {
+    const view = render(<CoachHomeScreen />);
+    const drawRows = () => {
+      replies.clear();
+      render(<>{list.props.renderMessage({ message: answer })}</>);
+      return replies.get(6)!;
+    };
+    return { ...view, drawRows };
+  };
+  beforeEach(() => {
+    timeline.value = {
+      ...loaded,
+      data: { pages: [{ messages: [answer, asked, reply] }] },
+    };
+    sendAgain.mockClear();
+    reading.speak.mockClear();
+    reading.stop.mockClear();
+  });
+  afterEach(() => {
+    reading.id = null;
+    mic.mode = "off";
+    phone.focused = true;
+    past.value = null;
+  });
+
+  it("asks again with the exchange out of sight, and shows it again if that fails", () => {
+    const { drawRows, rerender } = draw();
+    const reply6 = drawRows();
+    expect(reply6.live).toBe(true);
+    const keys = () => list.props.rows.map((r) => r.key);
+    sendAgain.mockImplementationOnce(async () => {
+      turn.sentText = "what can I make?";
+      return true;
+    });
+    act(() => reply6.onRetry?.());
+    expect(sendAgain).toHaveBeenCalledWith({
+      messageId: 5,
+      content: "what can I make?",
+      cardGoes: false,
+    });
+    expect(keys()).toEqual(["day-2026-12-22", "msg-4"]);
+    // The turn still counts from the newest message the server had.
+    expect(turn.pages).toEqual([[answer, asked, reply]]);
+    turn.sentText = null;
+    rerender(<CoachHomeScreen />);
+    expect(keys()).toContain("msg-6");
+  });
+
+  it("offers Try again on the newest question only, and not while busy or in the past", () => {
+    const { drawRows, rerender } = draw();
+    expect(drawRows().onRetry).toBeTruthy();
+    turn.sentText = "and now?";
+    rerender(<CoachHomeScreen />);
+    expect(drawRows().onRetry).toBeUndefined();
+    turn.sentText = null;
+    voice.active = true;
+    rerender(<CoachHomeScreen />);
+    expect(drawRows().onRetry).toBeUndefined();
+  });
+
+  it("reads aloud, without Coach Pro too, and stops for the mic or when left", () => {
+    pro.value = false;
+    reading.id = 6;
+    const { drawRows, rerender } = draw();
+    const reply6 = drawRows();
+    expect(reply6.isSpeaking).toBe(true);
+    reply6.onSpeak?.(6, "A warm bowl.");
+    expect(reading.speak).toHaveBeenCalledWith(6, "A warm bowl.");
+    expect(reading.stop).not.toHaveBeenCalled();
+    mic.mode = "holding";
+    rerender(<CoachHomeScreen />);
+    expect(reading.stop).toHaveBeenCalledTimes(1);
+    expect(drawRows().onSpeak).toBeUndefined();
+    mic.mode = "off";
+    rerender(<CoachHomeScreen />);
+    phone.focused = false;
+    rerender(<CoachHomeScreen />);
+    expect(reading.stop).toHaveBeenCalledTimes(2);
+    pro.value = true;
   });
 });
 
