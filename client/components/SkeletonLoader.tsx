@@ -165,8 +165,8 @@ function SharedSkeletonBox({
             width,
             height,
             borderRadius,
-            backgroundColor: theme.backgroundSecondary,
-            opacity: 0.7,
+            backgroundColor: theme.border,
+            opacity: 0.8,
           },
           style,
         ]}
@@ -199,11 +199,7 @@ function AnimatedSharedSkeletonBox({
   const { theme } = useTheme();
 
   const shimmerStyle = useAnimatedStyle(() => {
-    const opacity = interpolate(
-      shimmerValue.value,
-      [0, 0.5, 1],
-      [0.3, 0.7, 0.3],
-    );
+    const opacity = interpolate(shimmerValue.value, [0, 0.5, 1], [0.5, 1, 0.5]);
     return { opacity };
   });
 
@@ -214,7 +210,7 @@ function AnimatedSharedSkeletonBox({
           width,
           height,
           borderRadius,
-          backgroundColor: theme.backgroundSecondary,
+          backgroundColor: theme.border,
         },
         shimmerStyle,
         style,
@@ -244,8 +240,8 @@ function StandaloneSkeletonBox({
             width,
             height,
             borderRadius,
-            backgroundColor: theme.backgroundSecondary,
-            opacity: 0.7,
+            backgroundColor: theme.border,
+            opacity: 0.8,
           },
           style,
         ]}
@@ -286,11 +282,7 @@ function AnimatedStandaloneSkeletonBox({
   }, []);
 
   const shimmerStyle = useAnimatedStyle(() => {
-    const opacity = interpolate(
-      shimmerValue.value,
-      [0, 0.5, 1],
-      [0.3, 0.7, 0.3],
-    );
+    const opacity = interpolate(shimmerValue.value, [0, 0.5, 1], [0.5, 1, 0.5]);
     return { opacity };
   });
 
@@ -301,7 +293,7 @@ function AnimatedStandaloneSkeletonBox({
           width,
           height,
           borderRadius,
-          backgroundColor: theme.backgroundSecondary,
+          backgroundColor: theme.border,
         },
         shimmerStyle,
         style,
