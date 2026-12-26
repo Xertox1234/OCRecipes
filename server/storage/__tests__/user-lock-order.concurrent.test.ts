@@ -10,6 +10,7 @@ import { afterAll, describe, expect, it, vi } from "vitest";
 import { eq } from "drizzle-orm";
 import {
   chatConversations,
+  chatMessages,
   coachNotebook,
   userProfiles,
   users,
@@ -24,6 +25,7 @@ import {
   undoWriteCard,
   type WriteCardTx,
 } from "../coach-write-cards";
+import { saveFromComposedCard } from "../composed-card-saves";
 import { getUserGoals } from "../users";
 
 const createdUserIds: string[] = [];
@@ -59,7 +61,16 @@ async function userWithCard() {
     kind: "food",
     payload: {},
   });
-  return { userId: user.id, conversationId: chat.id, cardId: card.id };
+  const [reply] = await db
+    .insert(chatMessages)
+    .values({ conversationId: chat.id, role: "assistant", content: "Soup?" })
+    .returning({ id: chatMessages.id });
+  return {
+    userId: user.id,
+    conversationId: chat.id,
+    cardId: card.id,
+    messageId: reply.id,
+  };
 }
 type Made = Awaited<ReturnType<typeof userWithCard>>;
 
@@ -104,6 +115,20 @@ const WRITES: [name: string, run: (made: Made) => Promise<unknown>][] = [
     "saveWriteCard",
     ({ userId, cardId }) => saveWriteCard(cardId, userId, addRow(userId)),
   ],
+  [
+    "saveFromComposedCard",
+    ({ userId, conversationId, messageId }) =>
+      saveFromComposedCard(
+        {
+          userId,
+          conversationId,
+          kind: "food",
+          payload: {},
+          key: { messageId, blockIndex: 0, buttonId: "log", choice: 0 },
+        },
+        addRow(userId),
+      ),
+  ],
 ];
 
 /** Starts `write` while the account is being deleted; both must end. */
@@ -136,6 +161,10 @@ async function duringDelete(made: Made, write: () => Promise<unknown>) {
     await deleting.query(
       "SELECT 1 FROM coach_write_cards WHERE user_id = $1 FOR UPDATE NOWAIT",
       [made.userId],
+    );
+    await deleting.query(
+      "SELECT 1 FROM chat_messages WHERE id = $1 FOR UPDATE NOWAIT",
+      [made.messageId],
     );
     await deleting.query("DELETE FROM users WHERE id = $1", [made.userId]);
     await deleting.query("COMMIT");

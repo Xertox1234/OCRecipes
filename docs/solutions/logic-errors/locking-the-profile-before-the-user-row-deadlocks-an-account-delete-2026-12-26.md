@@ -33,7 +33,7 @@ const [profile] = await tx.select({ /* … */ }).from(userProfiles)
   .where(eq(userProfiles.userId, userId)).for("update");
 ```
 
-The order to use is `users`, then the row that is locked, then the inserts. The locked row need not be the profile: the Coach's save cards locked the card row first, and had the same fault.
+The order to use is `users`, then the row that is locked, then the inserts. The locked row need not be the profile: the Coach's save cards locked the card row or the chat message first, and had the same fault.
 
 `FOR KEY SHARE` can be held by two transactions at once, so nothing later in them may ask for `FOR UPDATE` on the users row: in a double tap each would wait for the other. `getUserGoals` takes `FOR NO KEY UPDATE`, which is enough to change columns that are no key.
 

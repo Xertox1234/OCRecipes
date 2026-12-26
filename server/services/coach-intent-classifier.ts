@@ -503,6 +503,9 @@ const INDEFINITE_RECIPE = String.raw`\b(?:a|an|any|another|new|different|some)\s
 const FIRST_INDEFINITE_RECIPE = String.raw`\b(?:a|an|any|another|new|different|some)\s+(?:(?!(?:${REFERENT_DETERMINER}|recipes?)\b)[\w-]+\s+){0,3}recipes?\b`;
 // "this recipe", "my lasagna recipe".
 const REFERENT_RECIPE = String.raw`\b${REFERENT_DETERMINER}\s+(?:[\w-]+\s+){0,2}recipes?\b`;
+// A verb that asks for a new one, not a word in a recipe's name ("my best
+// looking pasta recipe", "my mom's get-together recipes").
+const REQUEST_WORD = String.raw`(?:(?:find|give|show|suggest|recommend|send|share|get|need|want)\b(?!-|\s+together\b)|(?:search|looking)\s+for\b)`;
 
 /**
  * Acting on a meal or a recipe the user already has is a coach action (log,
@@ -527,13 +530,13 @@ const RECIPE_REQUEST_EXCLUSIONS: RegExp[] = [
   // goals suggest a dinner recipe". Singular, because "my chicken masala
   // recipes" reads the same as "find my kids easy lunch recipes", which routes.
   new RegExp(
-    String.raw`^(?:(?!${INDEFINITE_RECIPE})[\s\S])*?\bmy\s+(?:(?!(?:a|an|any|another|new|different|some|find|give|show|suggest|recommend|send|share|get|need|want|(?:search|looking)(?=\s+for))\b)[\w'’-]+\s+){0,6}recipe\b`,
+    String.raw`^(?:(?!${INDEFINITE_RECIPE})[\s\S])*?\bmy\s+(?:(?!(?:a|an|any|another|new|different|some)\b|${REQUEST_WORD})[\w'’-]+\s+){0,6}recipe\b`,
     "i",
   ),
   // "my grandma's recipes", unless a new one comes first or is asked for in
   // between: "based on my doctor's advice suggest recipes".
   new RegExp(
-    String.raw`^(?:(?!${INDEFINITE_RECIPE})[\s\S])*?\bmy\s+[\w-]+['’]s\s+(?:(?!(?:find|give|show|suggest|recommend|send|share|get|need|want|(?:search|looking)(?=\s+for))\b)[\w-]+\s+){0,2}recipes\b`,
+    String.raw`^(?:(?!${INDEFINITE_RECIPE})[\s\S])*?\bmy\s+[\w-]+['’]s\s+(?:(?!${REQUEST_WORD})[\w-]+\s+){0,2}recipes\b`,
     "i",
   ),
   // Picking from the saved ones: "a dinner recipe from the recipes I saved",

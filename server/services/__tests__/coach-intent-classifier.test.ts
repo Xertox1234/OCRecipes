@@ -988,6 +988,9 @@ describe("classifyIntent", () => {
       "Show me my grandma's recipes",
       "Show me my mom’s slow cooker recipes",
       "Show me my best looking pasta recipe",
+      "Show me my mom's get-together recipes",
+      "Show me my mom's get together recipes",
+      "Show me my mom's need-to-try recipes",
       "Find me a dinner recipe from among the recipes I saved",
     ])(
       "leaves one of the user's own, by a long name, to the coach: %s",
@@ -1008,7 +1011,8 @@ describe("classifyIntent", () => {
       "Based on my doctor's advice suggest recipes",
       "Find me a recipe different from the recipes I saved",
       "Find me a recipe that is not from the recipes I saved",
-      "Based on my goals looking for a dinner recipe",
+      "Based on my goals looking for dinner recipe",
+      "Based on my doctor's advice looking for recipes",
     ])("still finds a new one: %s", (m) => {
       expect(classifyIntent(m).intent).toBe("recipe_request");
     });

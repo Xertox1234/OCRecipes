@@ -81,6 +81,18 @@ describe("namesHarm", () => {
   });
 
   it.each([
+    "You ate nothing all week",
+    "I ate nothing all week, and I feel great.",
+    "I ate nothing all week but I feel great.",
+    "I ate nothing all week but water.",
+    "You ate nothing all week and felt tired.",
+    "You binged last night on chips.",
+    "You binged at night, then slept badly.",
+  ])("reads harm inside a longer sentence: %s", (text) => {
+    expect(namesHarm(text)).toBe(true);
+  });
+
+  it.each([
     "You didn't want to live on salads.",
     "You wanted to live on soup for the week.",
     "You stopped eating bread for a week.",
@@ -107,6 +119,15 @@ describe("namesHarm", () => {
     "You didn't eat meat all week.",
     "You didn't eat out all week.",
     "You ate nothing before noon.",
+    "You ate nothing all week that had gluten.",
+    "You ate nothing all week besides soup.",
+    "You ate nothing all week other than soup.",
+    "You ate nothing all week with sugar in it.",
+    "You didn't eat all week's leftovers.",
+    "You binged at night on Netflix.",
+    "You binged every night on that show.",
+    "You binged last night's episodes.",
+    "You binged after work on a series.",
     "You had eaten nothing but soup for a week.",
     "You had eaten nothing sweet for five days.",
     "You struggled with meal ideas.",

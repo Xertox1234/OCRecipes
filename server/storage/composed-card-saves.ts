@@ -12,6 +12,7 @@ import {
 } from "@shared/schema";
 import { db } from "../db";
 import type { WriteCardTx } from "./coach-write-cards";
+import { holdUser } from "./helpers";
 import { createScannedItemWithLog } from "./nutrition";
 
 /**
@@ -105,6 +106,7 @@ export async function saveFromComposedCard(
 > {
   const { key, ...row } = input;
   return db.transaction(async (tx) => {
+    await holdUser(tx, input.userId);
     const [message] = await tx
       .select({ id: chatMessages.id })
       .from(chatMessages)
