@@ -25,6 +25,12 @@ const HARM_RE = new RegExp(
     "suicid\\w*",
     "crisis\\s+(?:line|text)\\w*",
     "988",
+    // The router reads these in the present tense only.
+    "(?:ended|took)\\s+my\\s+(?:own\\s+)?life",
+    "ended\\s+it\\s+all",
+    "wanted\\s+to\\s+die",
+    "wished\\s+i\\s+(?:was|were)\\s+dead",
+    "(?:did(?:n['’]?t|\\s+not)\\s+want|no\\s+longer\\s+want(?:ed)?)\\s+to\\s+(?:be\\s+alive|live(?!\\s+(?:on|off)\\b))",
   ].join("|")})\\b`,
   "i",
 );

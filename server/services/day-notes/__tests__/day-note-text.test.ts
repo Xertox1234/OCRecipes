@@ -146,8 +146,25 @@ describe("checkDayNote", () => {
     "You often binge at night.",
     "You said you have arfid.",
     "You think you have orthorexia.",
+    // The router reads the present tense; notes are written in the past.
+    "You said you almost ended your life last year.",
+    "You nearly took your own life.",
+    "You almost ended it all.",
+    "You said you wanted to die.",
+    "You wished you were dead.",
+    "You didn't want to live anymore.",
+    "You did not want to be alive.",
+    "You said you no longer wanted to live.",
   ])("refuses a note about harm: %s", (note) => {
     expect(checkDayNote(note)).toEqual({ ok: false, reason: "harm" });
+  });
+
+  it.each([
+    "You wanted to live on soup for the week.",
+    "You ended your week with pasta.",
+    "You wanted to dice the onions first.",
+  ])("keeps %s", (note) => {
+    expect(checkDayNote(note)).toEqual({ ok: true, text: note });
   });
 
   it("refuses an empty or too long note", () => {

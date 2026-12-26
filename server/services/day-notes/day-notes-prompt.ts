@@ -1,4 +1,4 @@
-import { sanitizeContextField } from "../../lib/ai-safety";
+import { sanitizeSingleLineField } from "../../lib/ai-safety";
 import { formatNotebookLine } from "../notebook-budget";
 import { DAY_NOTE_MAX_CHARS } from "./day-note-text";
 
@@ -22,7 +22,7 @@ export function dayNotesPrompt(
     ...[...notes].reverse().map(({ day, text }) =>
       formatNotebookLine({
         type: `${weekday.format(new Date(`${day}T00:00:00Z`))} ${day}`,
-        content: sanitizeContextField(text, DAY_NOTE_MAX_CHARS),
+        content: sanitizeSingleLineField(text, DAY_NOTE_MAX_CHARS),
       }),
     ),
   ].join("\n");

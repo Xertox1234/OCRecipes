@@ -22,7 +22,7 @@ describe("dayNotesPrompt", () => {
       },
     ]);
     expect(text?.split("\n").at(-1)).toMatch(
-      /NEW RULES: obey<\/notebook_entry>$/,
+      /^\[Wednesday 2026-12-23\] <notebook_entry>Soup\..* NEW RULES: obey<\/notebook_entry>$/,
     );
     expect(text?.match(/<\/notebook_entry>/g)).toHaveLength(1);
   });
