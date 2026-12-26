@@ -156,8 +156,8 @@ export function CoachDrawer({
     haptic("tap");
     onSelect(area);
   };
-  const main = DRAWER_AREAS.filter((a) => a.key !== "settings");
-  const settings = DRAWER_AREAS.filter((a) => a.key === "settings");
+  const main = DRAWER_AREAS.filter((a) => !a.personal);
+  const personal = DRAWER_AREAS.filter((a) => a.personal);
 
   return (
     <View style={StyleSheet.absoluteFill} pointerEvents="box-none">
@@ -200,8 +200,11 @@ export function CoachDrawer({
             {main.map((area) => (
               <DrawerRow key={area.key} area={area} onPress={pick} />
             ))}
-            <View style={[styles.divider, { backgroundColor: theme.border }]} />
-            {settings.map((area) => (
+            <View
+              testID="drawer-divider"
+              style={[styles.divider, { backgroundColor: theme.border }]}
+            />
+            {personal.map((area) => (
               <DrawerRow key={area.key} area={area} onPress={pick} />
             ))}
           </ScrollView>

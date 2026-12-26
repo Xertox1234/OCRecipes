@@ -175,6 +175,8 @@ const {
     screenContext: undefined as string | undefined,
     pages: [] as { id: number }[][],
     scrollToEnd: () => {},
+    setInputText: vi.fn(),
+    readChat: vi.fn(async () => true),
   },
   line: {
     props: {} as {
@@ -536,7 +538,8 @@ vi.mock("@/hooks/useCoachHomeTurn", () => ({
     turn.scrollToEnd = p.scrollToEnd;
     return {
       inputText: "",
-      setInputText: vi.fn(),
+      setInputText: turn.setInputText,
+      readChat: turn.readChat,
       error: null,
       atDailyLimit: false,
       clearDailyLimit: vi.fn(),
@@ -1428,6 +1431,77 @@ describe("CoachHomeScreen: the search", () => {
     });
   });
 
+  // The weekly report's "Ask Coach about this week".
+  describe("opened with a question to ask", () => {
+    const QUESTION = "Can we talk about my week?";
+    const openWith = async (initialMessage: unknown) => {
+      route.params = { initialMessage };
+      route.setParams.mockImplementation(() => {
+        route.params = undefined;
+      });
+      return act(async () => render(<CoachHomeScreen />));
+    };
+    beforeEach(() => {
+      mic.send.mockReset().mockResolvedValue(true);
+      turn.setInputText.mockClear();
+    });
+    afterEach(() => {
+      route.params = undefined;
+      turn.sentText = null;
+    });
+
+    it("asks it once", async () => {
+      const { rerender } = await openWith(QUESTION);
+      expect(route.setParams).toHaveBeenCalledWith({
+        initialMessage: undefined,
+      });
+      await act(async () => rerender(<CoachHomeScreen />));
+      expect(mic.send).toHaveBeenCalledExactlyOnceWith(QUESTION);
+      expect(turn.setInputText).not.toHaveBeenCalled();
+    });
+
+    it("waits for a reply under way", async () => {
+      turn.sentText = "Hi";
+      const { rerender } = await openWith(QUESTION);
+      expect(mic.send).not.toHaveBeenCalled();
+      turn.sentText = null;
+      await act(async () => rerender(<CoachHomeScreen />));
+      expect(mic.send).toHaveBeenCalledExactlyOnceWith(QUESTION);
+    });
+
+    it("leaves it in the message box when it can't be sent, never over a draft", async () => {
+      mic.send.mockResolvedValue(false);
+      await openWith(QUESTION);
+      const put = turn.setInputText.mock.calls[0][0] as (p: string) => string;
+      expect(put("")).toBe(QUESTION);
+      expect(put("my own words")).toBe("my own words");
+    });
+
+    // A link can put anything here.
+    it.each([[["a", "b"]], ["  "]])("ignores %o", async (bad) => {
+      await openWith(bad);
+      expect(mic.send).not.toHaveBeenCalled();
+      expect(route.setParams).toHaveBeenCalledWith({
+        initialMessage: undefined,
+      });
+    });
+  });
+
+  // "See the full reply in Coach": every Coach chat is in this one, by date,
+  // and the reply was made elsewhere since this chat was last read.
+  it("reads the chat again when opened for another conversation", async () => {
+    turn.readChat.mockClear();
+    route.params = { selectedConversationId: 12 };
+    route.setParams.mockImplementation(() => {
+      route.params = undefined;
+    });
+    await act(async () => render(<CoachHomeScreen />));
+    expect(turn.readChat).toHaveBeenCalledTimes(1);
+    expect(route.setParams).toHaveBeenCalledWith({
+      selectedConversationId: undefined,
+    });
+  });
+
   it("redraws the rows when the outline moves", async () => {
     openPanel();
     const before = list.props.extraData;
@@ -1724,12 +1798,29 @@ describe("CoachHomeScreen: the menu", () => {
     render(<CoachHomeScreen />);
     pick("pantry");
     expect(navigate).toHaveBeenLastCalledWith("Pantry");
-    pick("family");
-    expect(navigate).toHaveBeenLastCalledWith("MealPlanTab", {
-      screen: "FamilyProfiles",
+    pick("sideChats");
+    expect(navigate).toHaveBeenLastCalledWith("AllConversations", {
+      sideChats: true,
     });
     pick("scan");
     expect(navigate).toHaveBeenLastCalledWith("HomeTab");
+  });
+
+  // `initial: false` puts the tab's first page underneath, so there is a way
+  // back; `pop` returns to a page already open instead of a second copy.
+  it.each([
+    ["family", "MealPlanTab", "FamilyProfiles"],
+    ["progress", "ProfileTab", "WeeklyReports"],
+    ["you", "ProfileTab", "Profile"],
+    ["settings", "ProfileTab", "Settings"],
+  ])("opens %s in its tab with a way back", (key, tab, target) => {
+    render(<CoachHomeScreen />);
+    pick(key);
+    expect(navigate).toHaveBeenCalledExactlyOnceWith(tab, {
+      screen: target,
+      initial: false,
+      pop: true,
+    });
   });
 });
 

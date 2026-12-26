@@ -16,7 +16,11 @@ const {
   premiumState,
   routeState,
 } = vi.hoisted(() => ({
-  routeState: { params: undefined as { focusSearch?: boolean } | undefined },
+  routeState: {
+    params: undefined as
+      | { focusSearch?: boolean; sideChats?: boolean }
+      | undefined,
+  },
   premiumState: { coachPro: true, isPremiumResolved: true },
   mockGoBack: vi.fn(),
   mockCanGoBack: vi.fn(),
@@ -103,6 +107,28 @@ describe("AllConversationsScreen — safe back navigation", () => {
     expect(mockReset).toHaveBeenCalledWith({
       index: 0,
       routes: [{ name: "Main", params: { screen: "CoachTab" } }],
+    });
+  });
+});
+
+// The new Coach's menu: its own chats are all in the one main chat, so only
+// the recipe chats are listed.
+describe("AllConversationsScreen — side chats", () => {
+  afterEach(() => {
+    routeState.params = undefined;
+  });
+
+  it("lists only the recipe chats, under that name", () => {
+    routeState.params = { sideChats: true };
+    renderComponent(<AllConversationsScreen />);
+    expect(screen.getByText("Side chats")).toBeTruthy();
+    expect(screen.queryByText("All Conversations")).toBeNull();
+    expect(screen.queryByLabelText("Coach chats")).toBeNull();
+    expect(screen.queryByRole("tablist")).toBeNull();
+    expect(screen.getByLabelText("New recipe chat")).toBeTruthy();
+    expect(mockUseChatConversations).toHaveBeenLastCalledWith("recipe", {
+      search: undefined,
+      pollPendingRecipeTurns: true,
     });
   });
 });

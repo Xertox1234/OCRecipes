@@ -525,6 +525,8 @@ export function useCoachHomeTurn({
   return {
     inputText,
     setInputText,
+    /** Reads the newest messages again. */
+    readChat: () => refreshCoachTimeline(queryClient),
     error,
     atDailyLimit,
     clearDailyLimit: () => setAtDailyLimit(false),
