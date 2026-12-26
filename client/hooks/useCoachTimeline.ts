@@ -125,7 +125,15 @@ export async function refreshCoachTimeline(
     );
   }
   const fresh = await fetchTimelinePage().catch(() => null);
-  if (!fresh) return false;
+  if (!fresh) {
+    // Only marked: a refetch now would fail too. Back online, it is read.
+    void queryClient.invalidateQueries({
+      queryKey: COACH_TIMELINE_KEY,
+      exact: true,
+      refetchType: "none",
+    });
+    return false;
+  }
   queryClient.setQueryData<Cached>(COACH_TIMELINE_KEY, (old) => {
     if (!old) return old;
     const pages = mergeNewestPage(old.pages, fresh);

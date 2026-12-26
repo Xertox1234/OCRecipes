@@ -95,10 +95,24 @@ describe("refreshCoachTimeline", () => {
       pageParams: [undefined, 3],
     };
     client.setQueryData(COACH_TIMELINE_KEY, before);
+    // On screen, where marking it out of date could also read it again now.
+    const observer = new InfiniteQueryObserver(client, {
+      queryKey: COACH_TIMELINE_KEY,
+      initialPageParam: undefined,
+      queryFn: async () => (await apiRequest()).json(),
+      getNextPageParam: () => undefined,
+      staleTime: Infinity,
+      retry: false,
+    });
+    const stop = observer.subscribe(() => {});
     apiRequest.mockRejectedValueOnce(new Error("offline"));
 
     await expect(refreshCoachTimeline(client)).resolves.toBe(false);
     expect(client.getQueryData(COACH_TIMELINE_KEY)).toEqual(before);
+    // Out of date, so it is read again once the phone is back online.
+    expect(client.getQueryState(COACH_TIMELINE_KEY)?.isInvalidated).toBe(true);
+    expect(apiRequest).toHaveBeenCalledTimes(1);
+    stop();
   });
 
   // Whether the chat was read: a failed refetch keeps the old rows, which

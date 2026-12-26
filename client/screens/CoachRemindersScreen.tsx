@@ -9,11 +9,13 @@ import {
   AccessibilityInfo,
 } from "react-native";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { Button } from "@/components/Button";
 import { ThemedText } from "@/components/ThemedText";
 import { Toggle } from "@/components/kit/Toggle";
 import { useTheme } from "@/hooks/useTheme";
 import { useBottomBudget } from "@/hooks/useBottomBudget";
 import { useHeaderContentInset } from "@/hooks/useHeaderContentInset";
+import { useNotificationPermission } from "@/hooks/useNotificationPermission";
 import { useToast } from "@/context/ToastContext";
 import { apiRequest } from "@/lib/query-client";
 import {
@@ -39,18 +41,19 @@ const REMINDER_TYPES: ReminderToggleConfig[] = [
   {
     key: "meal-log",
     label: "Meal logging nudges",
-    description: "Reminder at noon when you haven't logged anything yet today",
+    description:
+      "A reminder in your Coach chat from noon, when you haven't logged anything yet today",
   },
   {
     key: "commitment",
     label: "Commitment follow-ups",
     description:
-      "Alerts when a goal you told the Coach about is due for review",
+      "A notification when a goal you told the Coach about is due for review",
   },
   {
     key: "daily-checkin",
     label: "Daily check-in",
-    description: "Morning briefing with your calorie progress",
+    description: "A morning look at your calorie progress, in your Coach chat",
   },
   {
     key: "pantry-expiring",
@@ -104,6 +107,39 @@ function useUpdateReminderMute() {
   });
 }
 
+/** Shown while this phone blocks the app's notifications. */
+function NotificationsOffNotice() {
+  const { theme } = useTheme();
+  const toast = useToast();
+  const { state, turnOn } = useNotificationPermission();
+
+  const handlePress = useCallback(async () => {
+    if (await turnOn()) toast.success("Notifications are on");
+  }, [turnOn, toast]);
+
+  if (state !== "off") return null;
+  return (
+    <View
+      style={[
+        styles.card,
+        styles.notice,
+        { backgroundColor: theme.backgroundSecondary },
+      ]}
+    >
+      <ThemedText accessibilityRole="header" style={styles.noticeTitle}>
+        Notifications are off on this phone
+      </ThemedText>
+      <ThemedText style={[styles.subtitle, { color: theme.textSecondary }]}>
+        Turn them on to be told about goal follow-ups, expiring food and your
+        weekly report when the app is closed.
+      </ThemedText>
+      <Button size="compact" onSecondary onPress={() => void handlePress()}>
+        Turn on notifications
+      </Button>
+    </View>
+  );
+}
+
 export default function CoachRemindersScreen() {
   const { theme } = useTheme();
   const bottomBudget = useBottomBudget();
@@ -151,6 +187,8 @@ export default function CoachRemindersScreen() {
       <ThemedText style={[styles.subtitle, { color: theme.textSecondary }]}>
         {"Turn off categories you don't want the Coach to remind you about."}
       </ThemedText>
+
+      <NotificationsOffNotice />
 
       {showLoading ? (
         // Not switches that all read "on" before the settings are known —
@@ -251,6 +289,8 @@ const styles = StyleSheet.create({
     borderRadius: BorderRadius.lg,
     overflow: "hidden",
   },
+  notice: { padding: Spacing.md, gap: Spacing.sm },
+  noticeTitle: { fontFamily: FontFamily.medium, fontSize: 16 },
   row: { padding: Spacing.md },
   divider: {
     height: StyleSheet.hairlineWidth,

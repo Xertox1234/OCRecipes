@@ -5,7 +5,7 @@
  * every reply has the row (every AI reply must stay reportable, privacy audit
  * G7). Spec: docs/superpowers/specs/2026-12-26-coach-v2-phase6-finish-design.md
  */
-import React, { useState } from "react";
+import React, { useContext, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { Feather } from "@expo/vector-icons";
 import * as Clipboard from "expo-clipboard";
@@ -14,6 +14,7 @@ import Animated, { FadeIn } from "react-native-reanimated";
 import { ChatBubble } from "@/components/ChatBubble";
 import ReplyActions from "@/components/coach/ReplyActions";
 import { useSaveCardKept } from "@/components/coach/blocks/write-cards/write-card-session";
+import { ShopWeekContext } from "@/components/coach/shop-week-context";
 import type { TimelineMessage } from "@/components/coach/timeline-utils";
 import { KitText } from "@/components/kit";
 import { chatReplyTextFadeMs } from "@/constants/animations";
@@ -78,12 +79,18 @@ export function CoachHomeReply({
   const composedKept = useComposedKept(message.id);
   const commitmentKept = useCommitmentKept(blocks);
   const mealLogged = useReplyKept(message.id);
+  const shopping = useContext(ShopWeekContext);
+  const shopped =
+    blocks.some((b) => b.type === "week_plan") &&
+    !!shopping &&
+    (shopping.making || (!!shopping.list && !shopping.list.undone));
   const kept =
     recipeKept ||
     cardKept ||
     commitmentKept ||
     composedKept ||
     mealLogged ||
+    shopped ||
     tappedCards.size > 0 ||
     blocks.some((b) => b.type === "composed_card" && !!b.used?.length);
 

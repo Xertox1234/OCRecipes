@@ -182,6 +182,9 @@ export async function runTurn(input: TurnInput): Promise<void> {
     aiCallContext: getAiCallContext() ?? openTurnAiCallContext(requestId),
   };
 
+  // The turn failed with the app still there. Its question is given back, so
+  // nothing may be saved as its answer, even if the app leaves meanwhile.
+  let failed = false;
   try {
     await CONVERSATION_CONFIG[input.conversationType].stream(ctx);
 
@@ -193,6 +196,7 @@ export async function runTurn(input: TurnInput): Promise<void> {
       sink.send(isCoachPath ? { done: true, requestId } : { done: true });
     }
   } catch (error) {
+    failed = !state.aborted;
     // A client disconnect aborts the model stream, which throws —
     // the expected exit, so log it at debug rather than error.
     if (state.clientDisconnected) {
@@ -230,16 +234,18 @@ export async function runTurn(input: TurnInput): Promise<void> {
     } else {
       logger.error({ err: toError(error) }, "chat streaming error");
     }
-    if (!state.aborted) await settleReplaced(ctx);
+    if (failed) await settleReplaced(ctx);
     if (!state.aborted)
       sink.sendIfOpen({ error: "Failed to generate response" });
   } finally {
     sink.dispose();
   }
 
-  await settleAbortedCoachTurn(ctx);
-  // Last, once a stopped turn's partial answer is saved or refunded.
-  if (state.aborted) await settleReplaced(ctx);
+  if (!failed) {
+    await settleAbortedCoachTurn(ctx);
+    // Last, once a stopped turn's partial answer is saved or refunded.
+    if (state.aborted) await settleReplaced(ctx);
+  }
   res.end();
 }
 

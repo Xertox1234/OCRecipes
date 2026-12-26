@@ -84,6 +84,7 @@ vi.mock("../../storage", () => ({
     deleteChatConversation: vi.fn(),
     deleteChatMessage: vi.fn(),
     refundUndeliveredMessage: vi.fn(),
+    settleRegenerate: vi.fn(),
     reportChatMessage: vi.fn(),
     setChatMessageFeedback: vi.fn(),
     clearChatMessageFeedback: vi.fn(),
@@ -821,6 +822,12 @@ describe("Chat Routes", () => {
           3,
           "coach",
           { regenerate: { messageId: 41, free: true } },
+        );
+        expect(storage.settleRegenerate).toHaveBeenCalledWith(
+          "1",
+          1,
+          { from: 41, before: 9 },
+          expect.any(String),
         );
       });
 

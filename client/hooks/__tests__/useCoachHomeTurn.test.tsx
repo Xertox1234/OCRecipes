@@ -419,8 +419,19 @@ describe("useCoachHomeTurn", () => {
       expect(stream.startStream.mock.lastCall?.[2]).toMatchObject({ liveCard });
     });
 
+    const onScreen = [
+      [
+        {
+          id: 42,
+          conversationId: 7,
+          role: "assistant" as const,
+          content: "A bowl.",
+          createdAt: "2026-12-26T12:00:00Z",
+        },
+      ],
+    ];
     const failWith = async (messages: object[]) => {
-      const view = setup();
+      const view = setup(undefined, null, onScreen);
       view.client.setQueryData(["/api/chat/timeline"], {
         pages: [{ messages, hasMore: false }],
       });
@@ -449,17 +460,7 @@ describe("useCoachHomeTurn", () => {
     });
 
     it("holds the question until the chat can be read, then gives it back if it is gone", async () => {
-      const { result, client } = setup(undefined, null, [
-        [
-          {
-            id: 42,
-            conversationId: 7,
-            role: "assistant",
-            content: "A bowl.",
-            createdAt: "2026-12-26T12:00:00Z",
-          },
-        ],
-      ]);
+      const { result, client } = setup(undefined, null, onScreen);
       const read = (ids: number[]) => ({
         pages: [
           {
@@ -492,6 +493,47 @@ describe("useCoachHomeTurn", () => {
       );
       expect(result.current.unsureQuestion).toBeNull();
       expect(result.current.inputText).toBe("what can I make?");
+    });
+
+    describe("when the chat can't be read after it failed", () => {
+      beforeEach(() => {
+        vi.useFakeTimers();
+        vi.mocked(refreshCoachTimeline).mockResolvedValue(false);
+      });
+      afterEach(() => {
+        vi.mocked(refreshCoachTimeline).mockResolvedValue(true);
+        vi.useRealTimers();
+      });
+      const later = (ms: number) =>
+        act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
+      const old = [
+        { id: 42, role: "assistant", content: "A bowl." },
+        { id: 41, role: "user", content: "what can I make?" },
+      ];
+
+      it("looks again by itself, and stops once it was read", async () => {
+        const result = await failWith(old);
+        await later(3000);
+        expect(result.current.unsureQuestion).toBe(41);
+        // Read, however it reached the phone's copy.
+        vi.mocked(refreshCoachTimeline).mockResolvedValue(true);
+        await later(5000);
+        expect(result.current.unsureQuestion).toBeNull();
+        expect(result.current.inputText).toBe("");
+        const looks = vi.mocked(refreshCoachTimeline).mock.calls.length;
+        await later(60000);
+        expect(refreshCoachTimeline).toHaveBeenCalledTimes(looks);
+      });
+
+      it("gives the question back when a later look shows it is gone", async () => {
+        const result = await failWith([
+          { id: 40, role: "assistant", content: "Hello." },
+        ]);
+        expect(result.current.inputText).toBe("");
+        vi.mocked(refreshCoachTimeline).mockResolvedValue(true);
+        await later(3000);
+        expect(result.current.inputText).toBe("what can I make?");
+      });
     });
 
     it("lets the question be asked again once the chat shows it is still there", async () => {

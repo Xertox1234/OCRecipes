@@ -39,10 +39,15 @@ export function isPushRegistered(): boolean {
  * @param options.prompt Ask for notification permission when it is not yet
  *   granted (default true, for sign-in). Pass false for background upkeep
  *   (session restore, token rotation) so it never re-prompts the user.
+ * @param options.devicePushToken The phone's token when it is already known,
+ *   so it is not fetched again.
  * @returns The registered token string, or null if registration was skipped.
  */
 export async function registerPushToken(
-  options: { prompt?: boolean } = {},
+  options: {
+    prompt?: boolean;
+    devicePushToken?: Notifications.DevicePushToken;
+  } = {},
 ): Promise<string | null> {
   const prompt = options.prompt ?? true;
   registered = false;
@@ -64,6 +69,9 @@ export async function registerPushToken(
 
     const pushToken = await Notifications.getExpoPushTokenAsync({
       projectId: PROJECT_ID,
+      ...(options.devicePushToken && {
+        devicePushToken: options.devicePushToken,
+      }),
     });
 
     const platform = Platform.OS === "ios" ? "ios" : "android";
@@ -86,11 +94,14 @@ export async function registerPushToken(
  * push token while the app runs — Expo: "Push tokens can occasionally change
  * while an application is running". Call while signed in; the returned
  * function stops listening and must run before sign-out unregisters the token.
+ *
+ * Fetching the token also fires this listener, so it must pass on the token it
+ * is given: fetching here would loop for as long as the user is signed in.
  */
 export function subscribePushTokenRotation(): () => void {
   if (!PROJECT_ID) return () => {};
-  const subscription = Notifications.addPushTokenListener(() => {
-    void registerPushToken({ prompt: false });
+  const subscription = Notifications.addPushTokenListener((devicePushToken) => {
+    void registerPushToken({ prompt: false, devicePushToken });
   });
   let stopped = false;
   return () => {

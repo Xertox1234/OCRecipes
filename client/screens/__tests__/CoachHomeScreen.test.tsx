@@ -2370,6 +2370,19 @@ describe("CoachHomeScreen: a recipe the Coach wrote", () => {
     expect(list.props.extraData).toMatchObject(state);
   });
 
+  it("tells the reply that its recipe is saved, or being saved", () => {
+    const kept = () => replies.get(8)?.recipeKept;
+    recipes.state = fresh;
+    show(written(8));
+    expect(kept()).toBe(false);
+    recipes.state = { ...fresh, savingIds: new Set([8]) };
+    show(written(8));
+    expect(kept()).toBe(true);
+    recipes.state = { ...fresh, savedIds: new Map([[8, 90]]) };
+    show(written(8));
+    expect(kept()).toBe(true);
+  });
+
   it("other replies have none", () => {
     timeline.value = loaded;
     render(<CoachHomeScreen />);
