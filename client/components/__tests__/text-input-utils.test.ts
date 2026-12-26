@@ -1,7 +1,5 @@
-import { withOpacity } from "@/constants/theme";
 import {
   shouldFloatLabel,
-  getRestBorderColor,
   resolvePlaceholder,
   resolveInputAccessibilityLabel,
   LABELLED_INPUT_GEOMETRY,
@@ -27,18 +25,6 @@ describe("shouldFloatLabel", () => {
 
   it("rests when unfocused and value is undefined (uncontrolled, untouched)", () => {
     expect(shouldFloatLabel(false, undefined)).toBe(false);
-  });
-});
-
-describe("getRestBorderColor", () => {
-  it("keeps the subtle theme border in light mode", () => {
-    expect(getRestBorderColor(false, "#E5E0D8", "#B5451C")).toBe("#E5E0D8");
-  });
-
-  it("rests on a fully transparent link tint in dark mode so the focus interpolation stays in-hue", () => {
-    expect(getRestBorderColor(true, "#3A322C", "#E07050")).toBe(
-      withOpacity("#E07050", 0),
-    );
   });
 });
 

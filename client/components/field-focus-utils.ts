@@ -1,13 +1,32 @@
-// Pure logic for FocusField — the shared focus look of every text field
-// (1.5px ring + light warm fill on the visible field). Extracted so Vitest can cover it
+// Pure logic for FocusField — the shared look of every text field (an outline
+// at rest; a thicker ring and a light fill while typing). Extracted so Vitest can cover it
 // (see the client/components/*-utils.ts pattern).
 import type { TextStyle, ViewStyle } from "react-native";
 
 import { LABELLED_INPUT_GEOMETRY } from "./text-input-utils";
 
 /** Width of the focus ring drawn over the visible field's edge. */
-// Lighter, app-wide (owner 2026-12-14): was 2px.
-export const FOCUS_RING_WIDTH = 1.5;
+// Line redesign (approved 2026-12-25); it was 1.5 from 2026-12-14.
+export const FOCUS_RING_WIDTH = 2.5;
+
+/** Width of the outline a field has at rest. */
+export const FIELD_OUTLINE_WIDTH = 1.5;
+
+/**
+ * Where the overlays go so they cover the caller's own border, and the style
+ * that hides that border. It keeps its width, so nothing inside moves. Takes
+ * an already-flattened style. Absolute children start inside the border,
+ * hence the negative inset.
+ */
+export function fieldEdge(style: ViewStyle): {
+  inset: number;
+  hidden: { borderColor: string } | null;
+} {
+  const width = style.borderWidth;
+  return typeof width === "number" && width > 0
+    ? { inset: -width, hidden: { borderColor: "transparent" } }
+    : { inset: 0, hidden: null };
+}
 
 /**
  * Corner radius of the visible field, so the overlays follow its shape.

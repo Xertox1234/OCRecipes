@@ -219,9 +219,11 @@ export function CoachChatBase({
           <FocusField
             testID="coach-composer-field"
             focus={fieldFocus}
-            // Lighter than the shared 1.5pt: the capsule is the screen's
-            // biggest field, and the full ring read heavy (Batch 2).
+            // Lighter than the shared ring, and its own edge at rest: the
+            // capsule is the screen's biggest field, and the full look read
+            // heavy (Batch 2).
             ringWidth={1}
+            outline="focus"
             style={[
               styles.field,
               {

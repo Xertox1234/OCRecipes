@@ -49,6 +49,11 @@ interface StringSliderProps extends SliderProps {
   onCommit?: (value: number) => void;
   /** Words under some of the steps ("Half"). */
   labels?: (value: number) => string | undefined;
+  /** For screen readers, where they need fuller words than fit above it. */
+  accessibilityLabel?: string;
+  accessibilityHint?: string;
+  spoken?: (value: number) => string;
+  testID?: string;
 }
 
 /**
@@ -66,6 +71,10 @@ export function StringSlider({
   onCommit,
   format = String,
   labels,
+  accessibilityLabel = label,
+  accessibilityHint,
+  spoken = format,
+  testID,
 }: StringSliderProps) {
   const { theme } = useTheme();
   const { reducedMotion } = useKitMotion();
@@ -230,12 +239,14 @@ export function StringSlider({
       </View>
       <GestureDetector gesture={pan}>
         <View
+          testID={testID}
           onLayout={onLayout}
           style={styles.hit}
           accessible
           accessibilityRole="adjustable"
-          accessibilityLabel={label}
-          accessibilityValue={{ min, max, now: value, text: shown }}
+          accessibilityLabel={accessibilityLabel}
+          accessibilityHint={accessibilityHint}
+          accessibilityValue={{ min, max, now: value, text: spoken(value) }}
           accessibilityActions={[{ name: "increment" }, { name: "decrement" }]}
           onAccessibilityAction={(e) =>
             nudge(e.nativeEvent.actionName === "increment" ? 1 : -1)

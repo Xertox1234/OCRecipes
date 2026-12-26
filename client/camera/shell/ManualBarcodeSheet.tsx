@@ -133,6 +133,8 @@ export function ManualBarcodeSheet({
             : "The 8, 12 or 13 digits under the barcode"}
         </Text>
         <FocusBottomSheetTextInput
+          // On the camera's own dark colours, which keep their own edge.
+          outline="focus"
           value={text}
           onChangeText={setText}
           keyboardType="number-pad"

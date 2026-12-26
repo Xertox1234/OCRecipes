@@ -115,6 +115,8 @@ export function ServingStepperChip({
       >
         <FocusField
           focus={chipFocus}
+          // A stepper until its number is tapped, so no field edge at rest.
+          outline="focus"
           style={[styles.chip, { backgroundColor: pillBackground }]}
         >
           <Pressable

@@ -108,6 +108,30 @@ describe("StringSlider", () => {
     });
   });
 
+  it("can be spoken in fuller words than it shows", () => {
+    renderComponent(
+      <StringSlider
+        testID="prep"
+        label="Max prep time"
+        value={30}
+        min={0}
+        max={120}
+        step={5}
+        onChange={vi.fn()}
+        format={(v) => `${v} min`}
+        accessibilityLabel="Maximum prep time in minutes"
+        accessibilityHint="Zero means no limit."
+        spoken={(v) => `${v} minutes`}
+      />,
+    );
+    const props = reactProps(
+      screen.getByLabelText("Maximum prep time in minutes"),
+    );
+    expect(props.accessibilityValue).toMatchObject({ text: "30 minutes" });
+    expect(screen.getByTestId("prep")).toBeDefined();
+    expect(screen.getByText("Max prep time")).toBeDefined();
+  });
+
   it("steps for a screen reader, saves each step, and stops at the end", () => {
     const { onChange, onCommit, view, all } = draw();
     adjust("increment");

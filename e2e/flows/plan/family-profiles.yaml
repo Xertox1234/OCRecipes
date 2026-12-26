@@ -39,8 +39,7 @@ onFlowComplete:
       TAB: "tab-profile"
 
 # The switch sits in the settings card, below the library tiles. Scroll to the row's text, but
-# tap the switch by its testID (InlineSettings.tsx): the row's text and the switch share one
-# label, and a tap on the text does not toggle it (measured on the iOS simulator).
+# tap the switch by its testID (InlineSettings.tsx), which is the whole row.
 # Centre it: the scroll otherwise stops with the row at the screen's foot, and the switch's
 # centre (y 2086) fell under the tab bar (top 2085), so the tap hit the Profile tab and the
 # switch stayed off (nightly E2E, Android emulator, 2026-12-18).

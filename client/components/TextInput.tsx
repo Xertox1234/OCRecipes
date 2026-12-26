@@ -15,7 +15,6 @@ import { useTheme } from "@/hooks/useTheme";
 import { BorderRadius, Spacing, FontFamily } from "@/constants/theme";
 import {
   shouldFloatLabel,
-  getRestBorderColor,
   resolvePlaceholder,
   resolveInputAccessibilityLabel,
   LABELLED_INPUT_GEOMETRY,
@@ -96,10 +95,6 @@ export const TextInput = forwardRef<TextInputInstance, TextInputProps>(
       ? theme.backgroundSecondary
       : theme.backgroundDefault;
     const hasError = !!error;
-    // The 1px edge at rest; focus and error draw FocusField's ring over it.
-    const borderColor = hasError
-      ? theme.error
-      : getRestBorderColor(isDark, theme.border, theme.link);
 
     // The label sits where the text starts: past the container's padding and
     // the input's own inset, or past a left icon and its gap. The inset stays
@@ -126,11 +121,7 @@ export const TextInput = forwardRef<TextInputInstance, TextInputProps>(
     return (
       <FocusField
         focus={focus}
-        style={[
-          styles.container,
-          { backgroundColor, borderColor },
-          containerStyle,
-        ]}
+        style={[styles.container, { backgroundColor }, containerStyle]}
         label={label}
         labelLeft={containerLeft + textInset}
         labelRight={containerRight + (rightIcon ? ICON_SIZE + Spacing.sm : 0)}
@@ -222,9 +213,7 @@ const styles = StyleSheet.create({
     minHeight: Spacing.inputHeight,
     borderRadius: BorderRadius.input,
     paddingHorizontal: Spacing.md,
-    // Constant width in both modes so the focus transition never shifts
-    // layout — dark mode rests on a transparent border color instead of
-    // the previous borderWidth: 0.
+    // Only the room: FocusField hides this edge and draws its own over it.
     borderWidth: LABELLED_INPUT_GEOMETRY.borderWidth,
   },
   leftIcon: {

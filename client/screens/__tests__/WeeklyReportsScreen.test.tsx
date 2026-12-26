@@ -62,8 +62,10 @@ const loaded = (data: { reportEnabled: boolean; pushEnabled: boolean }) => ({
 });
 
 function switchOf(name: string) {
-  return screen.getByRole("switch", { name }) as HTMLInputElement;
+  return screen.getByRole("switch", { name }) as HTMLButtonElement;
 }
+const isOn = (name: string) =>
+  switchOf(name).getAttribute("aria-checked") === "true";
 
 beforeEach(() => {
   list.isError = false;
@@ -108,8 +110,8 @@ describe("WeeklyReportsScreen — settings", () => {
   it("shows the saved values once loaded", () => {
     settings.value = loaded({ reportEnabled: true, pushEnabled: false });
     renderComponent(<WeeklyReportsScreen />);
-    expect(switchOf("Weekly report").checked).toBe(true);
-    expect(switchOf("Push notification").checked).toBe(false);
+    expect(isOn("Weekly report")).toBe(true);
+    expect(isOn("Push notification")).toBe(false);
   });
 
   it("says why the push switch is off-limits while the report is off", () => {
@@ -126,8 +128,10 @@ describe("WeeklyReportsScreen — settings", () => {
   it("gives each switch row one screen-reader stop", () => {
     settings.value = loaded({ reportEnabled: true, pushEnabled: false });
     renderComponent(<WeeklyReportsScreen />);
-    const label = screen.getByText("Weekly report");
-    expect(label.closest('[aria-hidden="true"]')).not.toBeNull();
+    expect(screen.getAllByRole("switch")).toHaveLength(2);
+    expect(
+      switchOf("Weekly report").contains(screen.getByText("Weekly report")),
+    ).toBe(true);
     expect(
       switchOf("Weekly report").closest('[aria-hidden="true"]'),
     ).toBeNull();
@@ -144,8 +148,8 @@ describe("WeeklyReportsScreen — settings", () => {
       variables: { pushEnabled: false },
     };
     renderComponent(<WeeklyReportsScreen />);
-    expect(switchOf("Push notification").checked).toBe(false);
-    expect(switchOf("Weekly report").checked).toBe(true);
+    expect(isOn("Push notification")).toBe(false);
+    expect(isOn("Weekly report")).toBe(true);
   });
 });
 

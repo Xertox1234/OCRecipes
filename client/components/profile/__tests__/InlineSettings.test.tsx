@@ -103,21 +103,24 @@ describe("InlineSettings — family planning rows", () => {
       <InlineSettings {...baseProps} family={{ ...family, onToggle }} />,
     );
     const toggle = screen.getByRole("switch", { name: "Plan for my family" });
-    expect((toggle as HTMLInputElement).checked).toBe(false);
+    expect(toggle.getAttribute("aria-checked")).toBe("false");
 
     fireEvent.click(toggle);
     expect(onToggle).toHaveBeenCalledWith(true);
   });
 
-  // The label is taken out of the screen-reader order on the text itself. A
-  // hidden wrapper View around it (#2202) left the receipt camera screen with
+  // The row is the switch, so its label needs no hiding. A hidden wrapper
+  // View around it (#2202) left the receipt camera screen with
   // no accessibility elements on iOS after a sign-out from this screen.
   it("keeps the row to one stop without a hidden wrapper View", () => {
     renderComponent(<InlineSettings {...baseProps} family={family} />);
     const label = screen.getByText("Plan for my family");
     expect(label.closest('[aria-hidden="true"]')).toBeNull();
-    // The Text mock drops `accessible` and `importantForAccessibility="no"`,
-    // so that the label is not read as a second stop is a device check.
+    expect(
+      screen
+        .getByRole("switch", { name: "Plan for my family" })
+        .contains(label),
+    ).toBe(true);
     expect(
       screen
         .getByRole("switch", { name: "Plan for my family" })
@@ -134,8 +137,8 @@ describe("InlineSettings — family planning rows", () => {
     );
     const toggle = screen.getByRole("switch", {
       name: "Plan for my family",
-    }) as HTMLInputElement;
-    expect(toggle.checked).toBe(true);
+    }) as HTMLButtonElement;
+    expect(toggle.getAttribute("aria-checked")).toBe("true");
     expect(toggle.disabled).toBe(true);
   });
 

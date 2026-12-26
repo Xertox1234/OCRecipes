@@ -1,9 +1,9 @@
 import React, { useCallback, useState } from "react";
 import { StyleSheet, View, Pressable } from "react-native";
-import Slider from "@react-native-community/slider";
 
 import { ThemedText } from "@/components/ThemedText";
 import { Chip } from "@/components/Chip";
+import { StringSlider } from "@/components/kit/StringSlider";
 import { useTheme } from "@/hooks/useTheme";
 import { useHaptics } from "@/hooks/useHaptics";
 import {
@@ -59,10 +59,8 @@ export function SearchFilterSheet({
   const { theme } = useTheme();
   const haptics = useHaptics();
 
-  // Live slider values for SR announcements during drag. onSlidingComplete
-  // commits the final value to the parent; onValueChange updates local state
-  // so accessibilityValue reflects the current thumb position in real time,
-  // letting VoiceOver/TalkBack read the value during the drag gesture.
+  // What each slider shows while it is dragged. The parent hears of a value
+  // only once the finger lifts, so the list is not searched at every step.
   const [liveMaxPrepTime, setLiveMaxPrepTime] = useState(
     filters.maxPrepTime ?? 0,
   );
@@ -73,7 +71,7 @@ export function SearchFilterSheet({
 
   // Sync live state when committed filter values change externally (e.g., Reset).
   // Without this, onReset() resets parent state but live values remain stale,
-  // causing accessibilityValue.text to mismatch the slider's visual position.
+  // and the sliders would stay where they were.
   // Adjusted during render (React's "store the previous prop" pattern), not in
   // an effect: each compare is on the raw committed value, exactly the old
   // effect deps, so it fires on the same changes, one commit earlier.
@@ -93,7 +91,6 @@ export function SearchFilterSheet({
     setLiveMinProtein(filters.minProtein ?? 0);
   }
 
-  // Chips tick on their own; only the sliders buzz here, on release.
   const updateFilter = useCallback(
     <K extends keyof SearchFilters>(key: K, value: SearchFilters[K]) => {
       onFiltersChange({ ...filters, [key]: value });
@@ -122,103 +119,50 @@ export function SearchFilterSheet({
         ))}
       </View>
 
-      {/* Prep Time */}
-      <ThemedText style={[styles.sectionTitle, { color: theme.text }]}>
-        Max prep time:{" "}
-        {filters.maxPrepTime ? `${filters.maxPrepTime} min` : "Any"}
-      </ThemedText>
-      <Slider
-        testID="prep-time-slider"
-        style={styles.slider}
-        minimumValue={0}
-        maximumValue={120}
-        step={5}
-        value={filters.maxPrepTime ?? 0}
-        onValueChange={(val: number) => setLiveMaxPrepTime(val)}
-        onSlidingComplete={(val: number) => {
-          setLiveMaxPrepTime(val);
-          haptics.selection();
-          updateFilter("maxPrepTime", val > 0 ? val : undefined);
-        }}
-        minimumTrackTintColor={theme.link}
-        maximumTrackTintColor={withOpacity(theme.text, 0.15)}
-        thumbTintColor={theme.link}
-        accessibilityLabel="Maximum prep time in minutes"
-        accessibilityHint="Adjust to filter recipes by prep time. Zero means no limit."
-        accessibilityValue={{
-          min: 0,
-          max: 120,
-          now: liveMaxPrepTime,
-          text:
-            liveMaxPrepTime > 0
-              ? `${liveMaxPrepTime} minutes`
-              : "Any prep time",
-        }}
-      />
-
-      {/* Calories */}
-      <ThemedText style={[styles.sectionTitle, { color: theme.text }]}>
-        Max calories:{" "}
-        {filters.maxCalories ? `${filters.maxCalories} cal` : "Any"}
-      </ThemedText>
-      <Slider
-        testID="calories-slider"
-        style={styles.slider}
-        minimumValue={0}
-        maximumValue={1000}
-        step={50}
-        value={filters.maxCalories ?? 0}
-        onValueChange={(val: number) => setLiveMaxCalories(val)}
-        onSlidingComplete={(val: number) => {
-          setLiveMaxCalories(val);
-          haptics.selection();
-          updateFilter("maxCalories", val > 0 ? val : undefined);
-        }}
-        minimumTrackTintColor={theme.link}
-        maximumTrackTintColor={withOpacity(theme.text, 0.15)}
-        thumbTintColor={theme.link}
-        accessibilityLabel="Maximum calories per serving"
-        accessibilityHint="Adjust to filter recipes by calories. Zero means no limit."
-        accessibilityValue={{
-          min: 0,
-          max: 1000,
-          now: liveMaxCalories,
-          text:
-            liveMaxCalories > 0
-              ? `${liveMaxCalories} calories`
-              : "Any calories",
-        }}
-      />
-
-      {/* Protein */}
-      <ThemedText style={[styles.sectionTitle, { color: theme.text }]}>
-        Min protein: {filters.minProtein ? `${filters.minProtein}g` : "Any"}
-      </ThemedText>
-      <Slider
-        testID="protein-slider"
-        style={styles.slider}
-        minimumValue={0}
-        maximumValue={60}
-        step={5}
-        value={filters.minProtein ?? 0}
-        onValueChange={(val: number) => setLiveMinProtein(val)}
-        onSlidingComplete={(val: number) => {
-          setLiveMinProtein(val);
-          haptics.selection();
-          updateFilter("minProtein", val > 0 ? val : undefined);
-        }}
-        minimumTrackTintColor={theme.link}
-        maximumTrackTintColor={withOpacity(theme.text, 0.15)}
-        thumbTintColor={theme.link}
-        accessibilityLabel="Minimum protein in grams"
-        accessibilityHint="Adjust to filter recipes by protein. Zero means no minimum."
-        accessibilityValue={{
-          min: 0,
-          max: 60,
-          now: liveMinProtein,
-          text: liveMinProtein > 0 ? `${liveMinProtein} grams` : "Any protein",
-        }}
-      />
+      <View style={styles.sliders}>
+        <StringSlider
+          testID="prep-time-slider"
+          label="Max prep time"
+          value={liveMaxPrepTime}
+          min={0}
+          max={120}
+          step={5}
+          onChange={setLiveMaxPrepTime}
+          onCommit={(v) => updateFilter("maxPrepTime", v || undefined)}
+          format={(v) => (v > 0 ? `${v} min` : "Any")}
+          accessibilityLabel="Maximum prep time in minutes"
+          accessibilityHint="Adjust to filter recipes by prep time. Zero means no limit."
+          spoken={(v) => (v > 0 ? `${v} minutes` : "Any prep time")}
+        />
+        <StringSlider
+          testID="calories-slider"
+          label="Max calories"
+          value={liveMaxCalories}
+          min={0}
+          max={1000}
+          step={50}
+          onChange={setLiveMaxCalories}
+          onCommit={(v) => updateFilter("maxCalories", v || undefined)}
+          format={(v) => (v > 0 ? `${v} cal` : "Any")}
+          accessibilityLabel="Maximum calories per serving"
+          accessibilityHint="Adjust to filter recipes by calories. Zero means no limit."
+          spoken={(v) => (v > 0 ? `${v} calories` : "Any calories")}
+        />
+        <StringSlider
+          testID="protein-slider"
+          label="Min protein"
+          value={liveMinProtein}
+          min={0}
+          max={60}
+          step={5}
+          onChange={setLiveMinProtein}
+          onCommit={(v) => updateFilter("minProtein", v || undefined)}
+          format={(v) => (v > 0 ? `${v} g` : "Any")}
+          accessibilityLabel="Minimum protein in grams"
+          accessibilityHint="Adjust to filter recipes by protein. Zero means no minimum."
+          spoken={(v) => (v > 0 ? `${v} grams` : "Any protein")}
+        />
+      </View>
 
       {/* Source */}
       <ThemedText
@@ -278,10 +222,7 @@ const styles = StyleSheet.create({
     flexWrap: "wrap",
     gap: Spacing.xs,
   },
-  slider: {
-    width: "100%",
-    height: 40,
-  },
+  sliders: { marginTop: Spacing.lg, gap: Spacing.md },
   resetButton: {
     marginTop: Spacing.xl,
     paddingVertical: Spacing.sm,

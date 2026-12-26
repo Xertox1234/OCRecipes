@@ -191,7 +191,7 @@ function buildTheme(scheme: Scheme, accent: AccentId) {
      * surface: `link` at LINK_TEXT_TINT_OPACITY over the page, baked in.
      */
     linkTintSolid: mix(link, LINK_TEXT_TINT_OPACITY, base.backgroundRoot),
-    /** Text-field focus: a 1.5px ring and a light fill over the resting one. */
+    /** Text-field focus: a ring and a light fill over the resting one. */
     focusRing: control,
     focusFill: `${link}0f`,
     /**

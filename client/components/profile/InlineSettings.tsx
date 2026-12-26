@@ -1,16 +1,10 @@
 import React from "react";
-import {
-  StyleSheet,
-  View,
-  Pressable,
-  AccessibilityInfo,
-  Switch,
-} from "react-native";
+import { StyleSheet, View, Pressable, AccessibilityInfo } from "react-native";
 import { Feather } from "@expo/vector-icons";
 
 import { ThemedText } from "@/components/ThemedText";
 import { Card } from "@/components/Card";
-import { switchColors } from "@/components/switch-utils";
+import { Toggle } from "@/components/kit/Toggle";
 import { useTheme } from "@/hooks/useTheme";
 import type { AccentId } from "@/constants/accents";
 import { Spacing } from "@/constants/theme";
@@ -101,42 +95,20 @@ export const InlineSettings = React.memo(function InlineSettings({
 
         {family?.visible ? (
           <>
-            {/* Layout only: the Switch below is the one screen-reader stop, so
-                the visible label is not a second stop. That is set on the text
-                itself, never with a hidden wrapper View: on iOS a wrapper with
-                accessibilityElementsHidden here left the receipt camera screen
+            {/* Never put a hidden wrapper View here: on iOS one with
+                accessibilityElementsHidden left the receipt camera screen
                 with no accessibility elements after a sign-out from this
                 screen (bisected to PR 2202; the cause inside React Native is
                 not known). */}
-            <View style={[styles.row, styles.rowWraps]}>
-              <View style={styles.rowLeft}>
-                <Feather
-                  name="users"
-                  size={20}
-                  color={theme.textSecondary}
-                  accessible={false}
-                />
-                <ThemedText
-                  style={styles.label}
-                  accessible={false}
-                  importantForAccessibility="no"
-                >
-                  Plan for my family
-                </ThemedText>
-              </View>
-              <Switch
+            <View style={styles.toggle}>
+              <Toggle
                 testID="family-planning-switch"
-                accessibilityRole="switch"
-                accessibilityLabel="Plan for my family"
-                accessibilityHint="Plan meals for other people in your household"
-                accessibilityState={{
-                  checked: family.value,
-                  disabled: family.disabled,
-                }}
+                icon="users"
+                label="Plan for my family"
+                hint="Plan meals for other people in your household"
                 value={family.value}
-                onValueChange={family.onToggle}
-                disabled={family.disabled}
-                {...switchColors(theme, family.value)}
+                onChange={family.onToggle}
+                busy={family.disabled}
               />
             </View>
             <View style={[styles.divider, { backgroundColor: theme.border }]} />
@@ -231,11 +203,12 @@ const styles = StyleSheet.create({
     paddingVertical: Spacing.md,
     minHeight: 48,
   },
-  // The switch or value drops under its label at large text sizes, where it
+  // The value drops under its label at large text sizes, where it
   // was pushed off the card.
   rowWraps: {
     flexWrap: "wrap",
   },
+  toggle: { paddingVertical: Spacing.md },
   rowLeft: {
     flexDirection: "row",
     alignItems: "center",

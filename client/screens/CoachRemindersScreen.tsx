@@ -2,7 +2,6 @@ import React, { useCallback, useEffect } from "react";
 import {
   ActivityIndicator,
   View,
-  Switch,
   ScrollView,
   StyleSheet,
   Platform,
@@ -11,11 +10,10 @@ import {
 } from "react-native";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { ThemedText } from "@/components/ThemedText";
-import { switchColors } from "@/components/switch-utils";
+import { Toggle } from "@/components/kit/Toggle";
 import { useTheme } from "@/hooks/useTheme";
 import { useBottomBudget } from "@/hooks/useBottomBudget";
 import { useHeaderContentInset } from "@/hooks/useHeaderContentInset";
-import { useHaptics } from "@/hooks/useHaptics";
 import { useToast } from "@/context/ToastContext";
 import { apiRequest } from "@/lib/query-client";
 import {
@@ -108,7 +106,6 @@ function useUpdateReminderMute() {
 
 export default function CoachRemindersScreen() {
   const { theme } = useTheme();
-  const haptics = useHaptics();
   const bottomBudget = useBottomBudget();
   const headerInset = useHeaderContentInset(Spacing.lg);
   const { data, isLoading, isError, refetch } = useReminderMutes();
@@ -120,10 +117,9 @@ export default function CoachRemindersScreen() {
 
   const handleToggle = useCallback(
     (key: keyof ReminderMutes, currentlyMuted: boolean) => {
-      haptics.selection();
       updateMute({ [key]: !currentlyMuted });
     },
-    [haptics, updateMute],
+    [updateMute],
   );
 
   // The error text carries an Android live region; announce it on iOS too so
@@ -194,34 +190,13 @@ export default function CoachRemindersScreen() {
 
             return (
               <View key={item.key}>
-                {/* Layout only: the Switch below is the accessible control.
-                    A role="switch" View here announced a switch whose
-                    double-tap hit the label, not the toggle. */}
                 <View style={styles.row}>
-                  {/* Hidden from screen readers: the Switch is the one stop
-                      and carries the label, state and description. */}
-                  <View
-                    style={styles.labelContainer}
-                    accessibilityElementsHidden
-                    importantForAccessibility="no-hide-descendants"
-                  >
-                    <ThemedText style={styles.label}>{item.label}</ThemedText>
-                    <ThemedText
-                      style={[
-                        styles.description,
-                        { color: theme.textSecondary },
-                      ]}
-                    >
-                      {item.description}
-                    </ThemedText>
-                  </View>
-                  <Switch
-                    accessibilityLabel={item.label}
-                    accessibilityHint={item.description}
+                  <Toggle
+                    label={item.label}
+                    hint={item.description}
                     value={isEnabled}
-                    onValueChange={() => handleToggle(item.key, isMuted)}
-                    {...switchColors(theme, isEnabled)}
-                    disabled={isUpdatingMute}
+                    onChange={() => handleToggle(item.key, isMuted)}
+                    busy={isUpdatingMute}
                   />
                 </View>
                 {!isLast && (
@@ -276,24 +251,7 @@ const styles = StyleSheet.create({
     borderRadius: BorderRadius.lg,
     overflow: "hidden",
   },
-  row: {
-    flexDirection: "row",
-    alignItems: "center",
-    padding: Spacing.md,
-    gap: Spacing.md,
-  },
-  labelContainer: {
-    flex: 1,
-    gap: 2,
-  },
-  label: {
-    fontFamily: FontFamily.medium,
-    fontSize: 15,
-  },
-  description: {
-    fontSize: 13,
-    lineHeight: 18,
-  },
+  row: { padding: Spacing.md },
   divider: {
     height: StyleSheet.hairlineWidth,
     marginHorizontal: Spacing.md,

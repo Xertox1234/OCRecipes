@@ -23,14 +23,12 @@ function mockProfile(profile: unknown) {
   mockApiRequest.mockResolvedValue({ json: async () => profile });
 }
 
-/** The live `checked` property of each row's switch (the attribute is stale). */
+/** Whether each row's switch is on. */
 function switchStates() {
   return Object.fromEntries(
     LABELS.map((label) => {
-      const input = screen.getByRole("switch", {
-        name: label,
-      }) as HTMLInputElement;
-      return [label, input.checked];
+      const control = screen.getByRole("switch", { name: label });
+      return [label, control.getAttribute("aria-checked") === "true"];
     }),
   );
 }
@@ -62,36 +60,20 @@ describe("CoachRemindersScreen", () => {
     });
   });
 
-  // A non-pressable View with role "switch" around the real Switch made
-  // VoiceOver announce a switch whose double-tap did nothing (audit
-  // 2026-11-06 C2). The named switch must be the Switch control itself.
-  it("each named switch is the Switch control, not a row wrapper around it", async () => {
+  // A row that only looked like a switch once made VoiceOver announce one
+  // whose double-tap did nothing (audit 2026-11-06 C2): the named switch must
+  // take the press itself, from its words too, and be the row's only stop.
+  it("each row is one switch that takes the press anywhere on it", async () => {
     mockProfile(null);
     renderComponent(<CoachRemindersScreen />);
 
     await waitFor(() => screen.getAllByRole("switch"));
-    const meal = screen.getByRole("switch", { name: LABELS[0] });
-    expect(meal.textContent).not.toContain(LABELS[0]);
-    expect(meal.textContent).not.toContain("Reminder at noon");
-  });
-
-  // The label and description are also visible text beside the Switch; left
-  // exposed, a screen reader stops on the text and then reads the same label
-  // again on the switch.
-  it("gives each reminder row one screen-reader stop", async () => {
-    mockProfile(null);
-    renderComponent(<CoachRemindersScreen />);
-
-    await waitFor(() => screen.getAllByRole("switch"));
+    expect(screen.getAllByRole("switch")).toHaveLength(LABELS.length);
     for (const label of LABELS) {
-      expect(
-        screen.getByText(label).closest('[aria-hidden="true"]'),
-      ).not.toBeNull();
-      expect(
-        screen
-          .getByRole("switch", { name: label })
-          .closest('[aria-hidden="true"]'),
-      ).toBeNull();
+      const control = screen.getByRole("switch", { name: label });
+      expect(control.tagName).toBe("BUTTON");
+      expect(control.contains(screen.getByText(label))).toBe(true);
+      expect(control.closest('[aria-hidden="true"]')).toBeNull();
     }
   });
 

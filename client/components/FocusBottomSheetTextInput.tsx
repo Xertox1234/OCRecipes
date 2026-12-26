@@ -20,6 +20,8 @@ interface FocusBottomSheetTextInputProps
    * this input's `onFocus`/`onBlur` — never a ring inside a ring.
    */
   focusRing?: boolean;
+  /** "focus" keeps this input's own edge at rest; see `FocusField`. */
+  outline?: "always" | "focus";
   /**
    * Floating label drawn on the input's own field (needs `focusRing`): it
    * names the input for screen readers unless `accessibilityLabel` says more,
@@ -37,7 +39,7 @@ interface FocusBottomSheetTextInputProps
 export const FocusBottomSheetTextInput = forwardRef<
   TextInputInstance,
   FocusBottomSheetTextInputProps
->(({ style, onFocus, onBlur, focusRing, label, ...props }, ref) => {
+>(({ style, onFocus, onBlur, focusRing, outline, label, ...props }, ref) => {
   // gorhom 5.2 still types its ref with gesture-handler 2's TextInput; under
   // gesture-handler 3 the ref it hands back is RN's TextInputInstance.
   const sheetRef = ref as SheetInputRef;
@@ -48,6 +50,7 @@ export const FocusBottomSheetTextInput = forwardRef<
       onFocus={onFocus}
       onBlur={onBlur}
       focusRing={focusRing}
+      outline={outline}
       label={label}
       value={props.value}
       placeholder={props.placeholder}

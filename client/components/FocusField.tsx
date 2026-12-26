@@ -1,6 +1,7 @@
 import React, { useEffect } from "react";
 import {
   StyleSheet,
+  View,
   useWindowDimensions,
   type StyleProp,
   type ViewStyle,
@@ -24,7 +25,9 @@ import {
   shouldFloatLabel,
 } from "./text-input-utils";
 import {
+  FIELD_OUTLINE_WIDTH,
   FOCUS_RING_WIDTH,
+  fieldEdge,
   labelledMinHeight,
   resolveFieldColors,
   resolveFieldRadius,
@@ -59,18 +62,23 @@ interface FocusFieldProps {
    * padding.
    */
   labelRight?: number;
-  /** Ring width; defaults to the shared FOCUS_RING_WIDTH (1.5px). */
+  /** Ring width; defaults to the shared FOCUS_RING_WIDTH. */
   ringWidth?: number;
+  /**
+   * "focus" leaves the edge at rest to the caller's own style: a chat
+   * composer, a small inline number, a field over the camera.
+   */
+  outline?: "always" | "focus";
   /** Test id for the field container (the element that draws the field). */
   testID?: string;
   children: React.ReactNode;
 }
 
 /**
- * The focus look shared by every text field: on focus a warm fill
- * (`theme.focusFill`) fades in under the input and a 1.5px ring
- * (`theme.focusRing`) over it, both following the visible field's corner
- * radius. Wrap the element that draws the field — never put a ring on the
+ * The look shared by every text field: an outline at rest
+ * (`theme.controlOff`); on focus a light fill (`theme.focusFill`) fades in
+ * under the input and a thicker ring (`theme.control`) over it, all following
+ * the visible field's corner radius and covering its own border. Wrap the element that draws the field — never put a ring on the
  * inner input as well.
  */
 export function FocusField({
@@ -82,6 +90,7 @@ export function FocusField({
   labelLeft,
   labelRight,
   ringWidth = FOCUS_RING_WIDTH,
+  outline = "always",
   testID,
   children,
 }: FocusFieldProps) {
@@ -91,13 +100,23 @@ export function FocusField({
 
   const flat: ViewStyle = StyleSheet.flatten(style) ?? {};
   const radius = resolveFieldRadius(flat);
+  const edge = fieldEdge(flat);
+  const outlined = outline === "always";
+  const overlay = {
+    ...AbsoluteFill,
+    top: edge.inset,
+    left: edge.inset,
+    right: edge.inset,
+    bottom: edge.inset,
+    borderRadius: radius,
+  };
   const hasError = !!error;
   // Plain values captured OUTSIDE the worklets below — never call an imported
   // function or reach through an imported object inside a worklet body.
   const ringColor = resolveFieldColors({
     hasError,
     errorColor: theme.error,
-    ringColor: theme.focusRing,
+    ringColor: theme.control,
   }).ring;
   const errorColor = theme.error;
   const labelRestColor = theme.textSecondary;
@@ -184,6 +203,7 @@ export function FocusField({
         style,
         label ? { minHeight: labelledMinHeight(flat.minHeight) } : null,
         largeTextRoom,
+        outlined ? edge.hidden : null,
       ]}
     >
       <Animated.View
@@ -191,11 +211,7 @@ export function FocusField({
         pointerEvents="none"
         accessibilityElementsHidden
         importantForAccessibility="no-hide-descendants"
-        style={[
-          AbsoluteFill,
-          { borderRadius: radius, backgroundColor: theme.focusFill },
-          fillStyle,
-        ]}
+        style={[overlay, { backgroundColor: theme.focusFill }, fillStyle]}
       />
       {label ? (
         // Before the children so the input stays on top and takes the tap.
@@ -220,16 +236,24 @@ export function FocusField({
         </Animated.Text>
       ) : null}
       {children}
+      {outlined ? (
+        <View
+          testID="focus-field-outline"
+          pointerEvents="none"
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+          style={[
+            overlay,
+            { borderWidth: FIELD_OUTLINE_WIDTH, borderColor: theme.controlOff },
+          ]}
+        />
+      ) : null}
       <Animated.View
         testID="focus-field-ring"
         pointerEvents="none"
         accessibilityElementsHidden
         importantForAccessibility="no-hide-descendants"
-        style={[
-          AbsoluteFill,
-          { borderRadius: radius, borderWidth: ringWidth },
-          ringStyle,
-        ]}
+        style={[overlay, { borderWidth: ringWidth }, ringStyle]}
       />
     </Animated.View>
   );

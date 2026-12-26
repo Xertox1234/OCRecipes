@@ -1,6 +1,5 @@
-// Pure logic for TextInput's resting border and floating label,
+// Pure logic for TextInput's floating label,
 // extracted so Vitest can cover it (see client/components/*-utils.ts pattern).
-import { withOpacity } from "@/constants/theme";
 
 /** Label floats when the field has focus or content. */
 export function shouldFloatLabel(
@@ -8,19 +7,6 @@ export function shouldFloatLabel(
   value: string | undefined,
 ): boolean {
   return isFocused || (value?.length ?? 0) > 0;
-}
-
-/**
- * Rest-state border color of the boxed TextInput (focus draws FocusField's
- * ring over it). Light mode keeps the subtle theme border; dark mode rests on
- * a fully transparent link tint, so no edge shows at rest.
- */
-export function getRestBorderColor(
-  isDark: boolean,
-  themeBorder: string,
-  themeLink: string,
-): string {
-  return isDark ? withOpacity(themeLink, 0) : themeBorder;
 }
 
 /**

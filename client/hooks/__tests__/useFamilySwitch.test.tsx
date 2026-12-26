@@ -105,7 +105,7 @@ describe("useFamilySwitch", () => {
     expect(mockSelection).not.toHaveBeenCalled();
   });
 
-  it("premium: turning on PUTs true with a selection tick, and the switch disables while it saves", async () => {
+  it("premium: turning on PUTs true, and the switch disables while it saves", async () => {
     let release!: () => void;
     const putGate = new Promise<void>((resolve) => {
       release = resolve;
@@ -115,19 +115,19 @@ describe("useFamilySwitch", () => {
 
     act(() => result.current.onToggle(true));
 
-    expect(mockSelection).toHaveBeenCalledTimes(1);
     await waitFor(() => expect(result.current.disabled).toBe(true));
     // The switch follows the pending value, not the (still off) server value.
     expect(result.current.value).toBe(true);
-    // A second press while saving is ignored: one request, one tick.
+    // A second press while saving is ignored: one request. The switch
+    // plays its own haptic, so this hook plays none.
     act(() => result.current.onToggle(false));
-    expect(mockSelection).toHaveBeenCalledTimes(1);
 
     release();
     await waitFor(() => expect(result.current.disabled).toBe(false));
     expect(putCalls()).toEqual([
       ["PUT", "/api/family-planning", { enabled: true }],
     ]);
+    expect(mockSelection).not.toHaveBeenCalled();
   });
 
   it("turning on with no profiles opens the new-profile screen", async () => {

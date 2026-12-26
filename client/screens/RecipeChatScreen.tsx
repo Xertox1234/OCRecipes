@@ -1088,6 +1088,7 @@ export default function RecipeChatScreen() {
         ]}
       >
         <FocusTextInput
+          outline="focus"
           value={inputText}
           onChangeText={setInputText}
           placeholder={

@@ -17,6 +17,8 @@ interface FocusTextInputProps extends Omit<TextInputProps, "style"> {
    * this input's `onFocus`/`onBlur` — never a ring inside a ring.
    */
   focusRing?: boolean;
+  /** "focus" keeps this input's own edge at rest; see `FocusField`. */
+  outline?: "always" | "focus";
   /**
    * Floating label drawn on the input's own field (needs `focusRing`): it
    * names the input for screen readers unless `accessibilityLabel` says more,
@@ -29,20 +31,21 @@ interface FocusTextInputProps extends Omit<TextInputProps, "style"> {
 /**
  * Drop-in replacement for react-native's `TextInput` that keeps the caller's
  * own look and adds the shared focus feedback: the style's box keys (fill,
- * edge, radius, size, margins) draw a `FocusField` — 1.5px ring + light warm fill on
- * focus, reduced-motion aware — and the text keys stay on the input. Use it for
+ * edge, radius, size, margins) draw a `FocusField` (outline at rest, ring and
+ * light fill on focus, reduced-motion aware) and the text keys stay on the input. Use it for
  * composers, inline numeric fields and any input that does not fit the boxed
  * `TextInput` — never a bare RN `TextInput` (enforced by ESLint).
  */
 export const FocusTextInput = forwardRef<
   TextInputInstance,
   FocusTextInputProps
->(({ style, onFocus, onBlur, focusRing, label, ...props }, ref) => (
+>(({ style, onFocus, onBlur, focusRing, outline, label, ...props }, ref) => (
   <FocusInputShell
     style={style}
     onFocus={onFocus}
     onBlur={onBlur}
     focusRing={focusRing}
+    outline={outline}
     label={label}
     value={props.value}
     placeholder={props.placeholder}

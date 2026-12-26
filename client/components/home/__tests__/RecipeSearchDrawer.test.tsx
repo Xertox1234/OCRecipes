@@ -128,13 +128,13 @@ describe("RecipeSearchDrawer search field", () => {
     // Exactly one ring — no square ring inside the rounded one.
     expect(screen.getAllByTestId("focus-field-ring")).toHaveLength(1);
 
-    // The FocusField root carries the drawer field's fill and edge.
+    // The FocusField root carries the drawer field's fill, and draws the edge.
     const field = viewProps
       .map((p) => flattenDeep(p.style))
       .find((s) => s.minHeight === LABELLED_INPUT_GEOMETRY.containerMinHeight);
     expect(field).toMatchObject({
       backgroundColor: Colors.light.backgroundSecondary,
-      borderColor: Colors.light.border,
+      borderColor: "transparent",
       borderWidth: 1,
     });
   });
