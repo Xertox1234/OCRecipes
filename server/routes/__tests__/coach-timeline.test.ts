@@ -60,7 +60,8 @@ describe("POST /api/chat/main", () => {
     );
     const res = await request(createApp())
       .post("/api/chat/main")
-      .set("Authorization", "Bearer token");
+      .set("Authorization", "Bearer token")
+      .set("X-Timezone", "America/Phoenix");
     expect(res.status).toBe(409);
     expect(writeDayNotes).not.toHaveBeenCalled();
   });

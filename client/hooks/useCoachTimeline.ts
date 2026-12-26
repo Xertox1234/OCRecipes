@@ -4,6 +4,7 @@
  * Spec: docs/superpowers/specs/2026-12-16-coach-v2-phase2-home-design.md
  */
 import { useEffect, useRef } from "react";
+import { useIsFocused } from "@react-navigation/native";
 import {
   type InfiniteData,
   type QueryClient,
@@ -27,11 +28,13 @@ export const TIMELINE_PAGE_SIZE = 50;
 
 /**
  * The id of the user's main coach conversation (found or made once). Asked for
- * again on a new day, also when the app was never closed: with the phone's
- * time zone the server then writes its notes about the days before.
+ * again at the first opening on a new day, also when the app was never closed:
+ * with the phone's time zone the server then writes its notes about the days
+ * before. The Coach stays mounted behind other screens; that is not an opening.
  */
 export function useMainCoachConversation() {
   const today = useLocalToday();
+  const isCoachShown = useIsFocused();
   const query = useQuery<{ id: number }>({
     queryKey: MAIN_COACH_KEY,
     queryFn: async () => {
@@ -46,10 +49,10 @@ export function useMainCoachConversation() {
   const { refetch } = query;
   const askedOn = useRef(today);
   useEffect(() => {
-    if (askedOn.current === today) return;
+    if (!isCoachShown || askedOn.current === today) return;
     askedOn.current = today;
     void refetch();
-  }, [today, refetch]);
+  }, [isCoachShown, today, refetch]);
   return query;
 }
 
