@@ -11,7 +11,17 @@ import {
 } from "../blocks/write-cards/write-card-session";
 import { STANDARD_SAFETY_MESSAGE } from "@shared/constants/coach-safety-messages";
 import { CHAT_MESSAGE_REPORT_REASONS } from "@shared/constants/chat-message-report";
+import {
+  buttonKey,
+  messageSent,
+  resetButtonUses,
+  tapped,
+  updateUse,
+} from "@/lib/composed-uses";
+import { keepReply, resetKeptReplies } from "@/lib/kept-replies";
+import CommitmentCard from "../blocks/CommitmentCard";
 import type { CoachBlock } from "@shared/schemas/coach-blocks";
+import type { ComposedUsed } from "@shared/schemas/composed-card";
 import type { WriteCardBlock } from "@shared/schemas/coach-write-cards";
 
 const a11y = vi.hoisted(() => ({
@@ -27,6 +37,7 @@ const { apiRequest, toastSuccess, toastError } = vi.hoisted(() => ({
   toastError: vi.fn(),
 }));
 vi.mock("@/lib/query-client", () => ({ apiRequest }));
+vi.mock("@/hooks/useHealthConsent", () => ({ useCoachNotesOff: () => false }));
 vi.mock("@/context/ToastContext", () => ({
   useToast: () => ({ success: toastSuccess, error: toastError }),
 }));
@@ -55,7 +66,7 @@ const draw = (more: Partial<ComponentProps<typeof CoachHomeReply>> = {}) =>
       onRetry={onRetry}
       {...more}
     >
-      <p>cards</p>
+      {more.children ?? <p>cards</p>}
     </CoachHomeReply>,
   );
 const row = () => screen.queryByTestId("reply-actions-4");
@@ -83,6 +94,8 @@ beforeEach(() => {
     json: async () => body ?? {},
   }));
   resetWriteCardSessions();
+  resetButtonUses();
+  resetKeptReplies();
 });
 
 describe("CoachHomeReply", () => {
@@ -232,12 +245,6 @@ describe("CoachHomeReply", () => {
   });
 
   it("takes it away once its commitment was accepted", async () => {
-    const commitment: CoachBlock = {
-      type: "commitment_card",
-      title: "Walk after dinner",
-      followUpText: "I'll check in on Friday",
-      followUpDate: "2027-01-01",
-    };
     const notes = (confirmedAt: string | null) =>
       apiRequest.mockResolvedValue({
         json: async () => [
@@ -251,12 +258,60 @@ describe("CoachHomeReply", () => {
       });
     notes(null);
     const { unmount } = draw({ blocks: [commitment] });
-    await act(async () => {});
-    expect(button("Try again")).toBeTruthy();
+    await waitFor(() => expect(button("Try again")).toBeTruthy());
     unmount();
     notes("2026-12-26T12:00:00Z");
     draw({ blocks: [commitment] });
     await waitFor(() => expect(button("Try again")).toBeNull());
+  });
+
+  const commitment: CoachBlock = {
+    type: "commitment_card",
+    title: "Walk after dinner",
+    followUpText: "I'll check in on Friday",
+    followUpDate: "2027-01-01",
+  };
+
+  it("takes it away while a commitment is being accepted", async () => {
+    apiRequest.mockImplementation(async (method) => {
+      if (method === "POST") await new Promise(() => {});
+      return { json: async () => [] as object };
+    });
+    draw({
+      blocks: [commitment],
+      children: <CommitmentCard block={commitment} />,
+    });
+    await waitFor(() => expect(button("Try again")).toBeTruthy());
+    fireEvent.click(button("Accept commitment")!);
+    await waitFor(() => expect(button("Try again")).toBeNull());
+  });
+
+  it("waits with it until the notes are known", async () => {
+    apiRequest.mockRejectedValue(new Error("offline"));
+    draw({ blocks: [commitment] });
+    await act(async () => {});
+    expect(button("Try again")).toBeNull();
+  });
+
+  it("takes it away once a meal was logged from its day log", () => {
+    draw();
+    act(() => keepReply(99));
+    expect(button("Try again")).toBeTruthy();
+    act(() => keepReply(4));
+    expect(button("Try again")).toBeNull();
+  });
+
+  it("keeps it away after a composed card saved, whatever was sent since", () => {
+    draw();
+    const key = buttonKey({ messageId: 4, blockIndex: 0 }, "add_groceries", 0);
+    act(() => {
+      tapped(key, { used: { cardId: "u1" } as ComposedUsed });
+      messageSent();
+    });
+    expect(button("Try again")).toBeNull();
+    // Undone: nothing of it is left.
+    act(() => updateUse(key, { used: null }));
+    expect(button("Try again")).toBeTruthy();
   });
 
   it("asks for no notes where there is no commitment", () => {

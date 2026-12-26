@@ -171,6 +171,7 @@ const {
   chat: { focusField: (_focused: boolean) => {} },
   turn: {
     sentText: null as string | null,
+    unsureQuestion: null as number | null,
     screenContext: undefined as string | undefined,
     pages: [] as { id: number }[][],
     scrollToEnd: () => {},
@@ -540,6 +541,7 @@ vi.mock("@/hooks/useCoachHomeTurn", () => ({
       atDailyLimit: false,
       clearDailyLimit: vi.fn(),
       sentText: turn.sentText,
+      unsureQuestion: turn.unsureQuestion,
       pendingReply: null,
       photoKind: null,
       isStreaming: false,
@@ -789,6 +791,16 @@ describe("CoachHomeScreen: under a reply", () => {
     };
     rerender(<CoachHomeScreen />);
     expect(drawRows().onRetry).toBeUndefined();
+  });
+
+  it("waits with Try again until it is known whether the question is still there", () => {
+    turn.unsureQuestion = 5;
+    const { drawRows, rerender } = draw();
+    expect(drawRows().onRetry).toBeUndefined();
+    turn.unsureQuestion = 3;
+    rerender(<CoachHomeScreen />);
+    expect(drawRows().onRetry).toBeTruthy();
+    turn.unsureQuestion = null;
   });
 
   it("says nothing when the send is refused", async () => {
@@ -1877,6 +1889,14 @@ describe("CoachHomeScreen: cooking", () => {
       act(() => words.args.onPhrase("Repeat."));
       expect(screen.getByText("step").dataset.heard).toBe("repeat");
       expect(mic.send).not.toHaveBeenCalled();
+    });
+
+    it("stops a reply being read aloud when the step opens over it", () => {
+      reading.id = 6;
+      reading.stop.mockClear();
+      tapCard(start);
+      expect(reading.stop).toHaveBeenCalled();
+      reading.id = null;
     });
 
     it("lets go of the microphone when another screen opens", () => {

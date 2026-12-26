@@ -4,11 +4,12 @@
  * goes up whole. The screen draws what this returns and owns nothing of the
  * turn itself (audit 2026-12-19, M2).
  */
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { AccessibilityInfo, Platform } from "react-native";
 import {
   type QueryClient,
   type QueryKey,
+  hashKey,
   useQueryClient,
 } from "@tanstack/react-query";
 
@@ -119,6 +120,12 @@ export function useCoachHomeTurn({
   const finderTapRef = useRef(false);
   // "Try again": the saved question the turn in flight replaces.
   const retryRef = useRef<number | null>(null);
+  // It failed, and whether the server still has that question isn't known
+  // until the chat is read again.
+  const [unsureRetry, setUnsureRetry] = useState<{
+    messageId: number;
+    text: string | null;
+  } | null>(null);
   // The streamed reply, held on screen until the saved copy is fetched.
   const [pendingReply, setPendingReply] = useState<string | null>(null);
   // The photo or barcode on its way: its named steps stand in for the stream.
@@ -216,6 +223,32 @@ export function useCoachHomeTurn({
     }
   };
 
+  // A question asked again is still in the chat, the old one or the new,
+  // unless the server let go of both.
+  const settleRetry = (unsure: { messageId: number; text: string | null }) => {
+    setUnsureRetry(null);
+    if (!timelineHasQuestion(queryClient, unsure.messageId))
+      setInputText((prev) => keepUnsent(prev, unsure.text));
+  };
+  const onTimelineRead = useEffectEvent(() => {
+    if (unsureRetry) settleRetry(unsureRetry);
+  });
+  const waitsForRead = unsureRetry !== null;
+  useEffect(() => {
+    if (!waitsForRead) return;
+    return queryClient.getQueryCache().subscribe((event) => {
+      if (
+        event.type === "updated" &&
+        event.action.type === "success" &&
+        // Not a change this phone made to its own copy.
+        !event.action.manual &&
+        hashKey(event.query.queryKey) === hashKey(COACH_TIMELINE_KEY)
+      ) {
+        onTimelineRead();
+      }
+    });
+  }, [waitsForRead, queryClient]);
+
   const { startStream, isStreaming, textStore } = useCoachStream({
     // The footer subscribes to the text itself, so a token redraws only
     // the bubble, not the screen and its list (audit M10).
@@ -238,11 +271,12 @@ export function useCoachHomeTurn({
       if (mainChatIsGone(code)) {
         void queryClient.invalidateQueries({ queryKey: MAIN_COACH_KEY });
       }
-      void refreshTurn().then(() => {
-        // A question asked again is still in the chat, the old one or the new,
-        // unless the server let go of both.
-        if (retryOf !== null && !timelineHasQuestion(queryClient, retryOf))
-          setInputText((prev) => keepUnsent(prev, sentText));
+      const unsure =
+        retryOf === null ? null : { messageId: retryOf, text: sentText };
+      if (unsure) setUnsureRetry(unsure);
+      void refreshTurn().then((outcome) => {
+        // Unread: the effect below waits for a read that works.
+        if (unsure && outcome !== "unread") settleRetry(unsure);
       });
       const failure = coachStreamFailure(code);
       if (failure.atDailyLimit) reachedDailyLimit();
@@ -496,6 +530,8 @@ export function useCoachHomeTurn({
     clearDailyLimit: () => setAtDailyLimit(false),
     /** The question in flight; null when no turn is. */
     sentText,
+    /** A question "Try again" failed on, which may be gone from the chat. */
+    unsureQuestion: unsureRetry?.messageId ?? null,
     /** The timeline already draws that question. */
     questionSaved:
       sentText !== null && loadedAtSend && questionSavedAfter(pages, idAtSend),

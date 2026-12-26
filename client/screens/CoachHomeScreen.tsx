@@ -435,6 +435,7 @@ export default function CoachHomeScreen() {
     atDailyLimit,
     clearDailyLimit,
     sentText,
+    unsureQuestion,
     questionSaved,
     pendingReply,
     photoKind,
@@ -713,9 +714,10 @@ export default function CoachHomeScreen() {
   const micOn = talk.mode !== "off" || voice.active;
 
   // Read aloud under a reply: the phone's own voice, so Free has it too. It
-  // stops for the mic, a new question, and when the chat is left.
+  // stops for the mic, a new question, a cooking step opening over it, and
+  // when the chat is left.
   const { speak, stop: stopReading, speakingMessageId } = useTTS();
-  const readAloudOff = micOn || !isFocused;
+  const readAloudOff = micOn || !isFocused || atStep;
   // Its own reading only, not a timer being called out: the phone has one voice.
   const stopOwnReading = useEffectEvent(() => {
     if (speakingMessageId !== null) stopReading();
@@ -736,7 +738,11 @@ export default function CoachHomeScreen() {
     [rows, conversationId],
   );
   const canRetry =
-    question !== null && past === null && !composerBusy && !photoUnderWay;
+    question !== null &&
+    question.messageId !== unsureQuestion &&
+    past === null &&
+    !composerBusy &&
+    !photoUnderWay;
   const retry = () => {
     if (!question) return;
     const { messageId, content, replyId } = question;

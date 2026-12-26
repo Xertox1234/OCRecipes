@@ -64,14 +64,18 @@ vi.mock("@/hooks/useCoachTimeline", () => ({
 
 type OpenCard = Parameters<typeof useCoachHomeTurn>[0]["openCard"];
 
-function setup(screenContext?: string, openCard: OpenCard = null) {
+function setup(
+  screenContext?: string,
+  openCard: OpenCard = null,
+  pages: Parameters<typeof useCoachHomeTurn>[0]["pages"] = [],
+) {
   const client = new QueryClient();
   const scrollToEnd = vi.fn();
   const onHandoffResend = vi.fn();
   const hook = renderHook(
     () =>
       useCoachHomeTurn({
-        pages: [],
+        pages,
         openCard,
         scrollToEnd,
         openScanner: vi.fn(),
@@ -442,6 +446,59 @@ describe("useCoachHomeTurn", () => {
         { id: 40, role: "assistant", content: "Hello." },
       ]);
       expect(result.current.inputText).toBe("what can I make?");
+    });
+
+    it("holds the question until the chat can be read, then gives it back if it is gone", async () => {
+      const { result, client } = setup(undefined, null, [
+        [
+          {
+            id: 42,
+            conversationId: 7,
+            role: "assistant",
+            content: "A bowl.",
+            createdAt: "2026-12-26T12:00:00Z",
+          },
+        ],
+      ]);
+      const read = (ids: number[]) => ({
+        pages: [
+          {
+            messages: ids.map((id) => ({
+              id,
+              role: id % 2 ? "user" : "assistant",
+              content: "x",
+            })),
+            hasMore: false,
+          },
+        ],
+      });
+      const key = ["/api/chat/timeline"];
+      client.setQueryData(key, read([42, 41]));
+      await act(async () => void (await result.current.sendAgain(retry)));
+      vi.mocked(refreshCoachTimeline).mockResolvedValueOnce(false);
+      await act(async () => stream.options?.onError("boom", "INTERNAL_ERROR"));
+      // The old copy still shows the exchange: it can't be asked again yet.
+      expect(result.current.inputText).toBe("");
+      expect(result.current.unsureQuestion).toBe(41);
+      // A change made on this phone is not a read of the chat.
+      await act(async () => void client.setQueryData(key, read([42, 41])));
+      expect(result.current.unsureQuestion).toBe(41);
+      await act(
+        async () =>
+          void (await client.fetchQuery({
+            queryKey: key,
+            queryFn: async () => read([40]),
+          })),
+      );
+      expect(result.current.unsureQuestion).toBeNull();
+      expect(result.current.inputText).toBe("what can I make?");
+    });
+
+    it("lets the question be asked again once the chat shows it is still there", async () => {
+      const result = await failWith([
+        { id: 41, role: "user", content: "what can I make?" },
+      ]);
+      expect(result.current.unsureQuestion).toBeNull();
     });
   });
 

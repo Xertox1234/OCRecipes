@@ -24,7 +24,8 @@ import { useHaptics } from "@/hooks/useHaptics";
 import { useCommitmentKept } from "@/hooks/useNotebook";
 import { useReplyRating } from "@/hooks/useReplyRating";
 import { useTheme } from "@/hooks/useTheme";
-import { useTappedPlaces } from "@/lib/composed-uses";
+import { useComposedKept, useTappedPlaces } from "@/lib/composed-uses";
+import { useReplyKept } from "@/lib/kept-replies";
 import { isSafetyReplyText } from "@shared/constants/coach-safety-messages";
 import { copiedMarkdown } from "@shared/lib/markdown-text";
 import type { CoachBlock } from "@shared/schemas/coach-blocks";
@@ -74,11 +75,15 @@ export function CoachHomeReply({
   // one would stay, with its receipt and Undo gone.
   const cardKept = useSaveCardKept(blocks);
   const tappedCards = useTappedPlaces(message.id);
+  const composedKept = useComposedKept(message.id);
   const commitmentKept = useCommitmentKept(blocks);
+  const mealLogged = useReplyKept(message.id);
   const kept =
     recipeKept ||
     cardKept ||
     commitmentKept ||
+    composedKept ||
+    mealLogged ||
     tappedCards.size > 0 ||
     blocks.some((b) => b.type === "composed_card" && !!b.used?.length);
 
