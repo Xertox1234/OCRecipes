@@ -17,7 +17,7 @@ export interface CoachStreamExtras {
   liveCard?: { cardId: string; edits: WriteCardEdits };
   /**
    * Regenerate: the saved question this send replaces. The server removes
-   * that exchange itself, in the same step that admits the resend.
+   * that exchange itself, once the new answer is saved.
    */
   regenerateOf?: number;
   /**

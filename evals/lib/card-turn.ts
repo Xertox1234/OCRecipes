@@ -203,7 +203,7 @@ async function cardTurn(
 
   const lookBack = {
     historySearch: true,
-    seenMessageIds: ctx.replyMessageIds,
+    seenMessageIds: ctx.searchExceptIds,
   };
   const cardTools = cardToolOptions(cards, intent);
   for await (const chunk of generate(

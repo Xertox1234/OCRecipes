@@ -14,7 +14,6 @@ import { RegenerateTargetError } from "./chat-errors";
 import {
   checkRegenerateTarget,
   countCoachMessagesToday,
-  removeRegeneratedTurn,
   countMessageClaimsToday,
   countRecipeGenerationsToday,
   lockUser,
@@ -59,8 +58,9 @@ export async function createChatMessageWithLimitCheck(
      */
     openingBrief?: { content: string; metadata: Record<string, unknown> };
     /**
-     * Coach: this send is a Regenerate of `messageId`, which it replaces in
-     * this transaction (`checkRegenerateTarget`). `free`: the caller's tier
+     * Coach: this send is a Regenerate of `messageId`
+     * (`checkRegenerateTarget`). `settleRegenerate` ends it: until then the
+     * old exchange stays. `free`: the caller's tier
      * rule — the redo then skips the limit when the target holds today's
      * claim. Throws `RegenerateTargetError` for a target it may not replace.
      */
@@ -166,15 +166,6 @@ export async function createChatMessageWithLimitCheck(
         }
       }
       claimKind = freeRedo ? "coach_regenerate" : "coach_message";
-    }
-
-    if (opts?.regenerate) {
-      await removeRegeneratedTurn(
-        tx,
-        userId,
-        conversationId,
-        opts.regenerate.messageId,
-      );
     }
 
     if (opts?.openingBrief) {

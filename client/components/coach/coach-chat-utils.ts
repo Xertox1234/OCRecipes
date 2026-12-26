@@ -397,7 +397,7 @@ export function draftToRestore(turn: {
   currentInput: string;
   /**
    * Regenerate: the saved question the turn was to replace. Still there means
-   * the server refused the redo and left the exchange as it was.
+   * the redo was refused or got no answer, and the exchange is as it was.
    */
   replacedId?: number | null;
 }): string | null {

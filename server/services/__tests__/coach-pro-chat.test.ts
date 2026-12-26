@@ -561,7 +561,12 @@ describe("handleCoachChat", () => {
 
       await collectEvents(handleCoachChat(params));
 
-      expect(storage.getChatMessages).toHaveBeenCalledWith(1, 20, "user-42");
+      expect(storage.getChatMessages).toHaveBeenCalledWith(
+        1,
+        20,
+        "user-42",
+        undefined,
+      );
 
       const passedHistory = vi.mocked(generateCoachProResponse).mock
         .calls[0][0];
@@ -664,6 +669,38 @@ describe("handleCoachChat", () => {
         historySearch: true,
         seenMessageIds: [12, 14],
       });
+    });
+
+    it("keeps an answer being replaced out of the look-back search", async () => {
+      const row = (id: number, role: "user" | "assistant") => ({
+        ...createMockChatMessage({ role, content: "What about dinner?" }),
+        id,
+      });
+      vi.mocked(storage.getChatMessages).mockImplementation(
+        async (_id, _limit, _user, replaced) =>
+          [
+            row(20, "user"),
+            row(21, "assistant"),
+            row(41, "user"),
+            row(42, "assistant"),
+            row(43, "user"),
+          ].filter(({ id }) => !replaced || id < 41 || id > 42),
+      );
+      await collectEvents(
+        handleCoachChat(
+          makeParams({
+            content: "What about dinner?",
+            isCoachPro: true,
+            mainConversation: true,
+            historySearch: true,
+            replaced: { from: 41, before: 43 },
+          }),
+        ),
+      );
+      const call = vi.mocked(generateCoachProResponse).mock.calls[0];
+      expect(call[0]).toHaveLength(3);
+      const seen = call[7]?.seenMessageIds;
+      expect(seen).toEqual([20, 21, 43, 41, 42]);
     });
 
     // Notes about past days: the new Coach's one chat only, with Pro and an AI
@@ -1970,6 +2007,31 @@ describe("handleCoachChat", () => {
 
       const blockEvents = events.filter((e) => e.type === "blocks");
       expect(blockEvents).toHaveLength(0);
+    });
+
+    it("asks the AI anew for a question asked again, and keeps the new answer", async () => {
+      vi.mocked(storage.getCoachCachedResponse).mockResolvedValue(
+        "The answer they already had.",
+      );
+      vi.mocked(storage.getChatMessages).mockResolvedValue([]);
+      await collectEvents(
+        handleCoachChat(
+          makeParams({
+            isCoachPro: false,
+            screenContext: undefined,
+            replaced: { from: 41, before: 43 },
+          }),
+        ),
+      );
+      expect(generateCoachResponse).toHaveBeenCalled();
+      expect(storage.setCoachCachedResponse).toHaveBeenCalled();
+      // The answer being replaced is not shown to it.
+      expect(storage.getChatMessages).toHaveBeenCalledWith(
+        expect.any(Number),
+        20,
+        expect.any(String),
+        { from: 41, before: 43 },
+      );
     });
 
     it("yields cached response in chunks when cache hit", async () => {

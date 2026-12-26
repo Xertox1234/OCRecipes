@@ -9,7 +9,7 @@ import {
   recipeFinderClaims,
 } from "@shared/schema";
 import { db } from "../db";
-import { eq, and, gte, lt, sql, inArray, desc } from "drizzle-orm";
+import { eq, and, gte, lt, sql, desc } from "drizzle-orm";
 import { quotaDayBounds } from "./quota-day";
 import { RegenerateTargetError } from "./chat-errors";
 import { insertChatMessage } from "./chat-search-lines";
@@ -201,7 +201,7 @@ export type MessageClaimKind =
   | "remix_generation"
   | "remix_refinement";
 
-const MESSAGE_CLAIM_KINDS: MessageClaimKind[] = [
+export const MESSAGE_CLAIM_KINDS: MessageClaimKind[] = [
   "coach_message",
   "coach_tap",
   "coach_regenerate",
@@ -282,32 +282,11 @@ export async function checkRegenerateTarget(
   return claim !== undefined;
 }
 
-/**
- * Removes the regenerated question and everything after it (its reply), in
- * the caller's transaction, after `checkRegenerateTarget` has passed. Earlier
- * rows, the opening brief included, stay. Claims on the removed rows stay too
- * (`message_id` goes null), so no slot is handed back.
- */
-export async function removeRegeneratedTurn(
-  tx: ChatTx,
-  userId: string,
-  conversationId: number,
-  messageId: number,
-): Promise<void> {
-  await tx.delete(chatMessages).where(
-    and(
-      eq(chatMessages.conversationId, conversationId),
-      gte(chatMessages.id, messageId),
-      // Ownership again, in this statement too (defense in depth).
-      inArray(
-        chatMessages.conversationId,
-        tx
-          .select({ id: chatConversations.id })
-          .from(chatConversations)
-          .where(eq(chatConversations.userId, userId)),
-      ),
-    ),
-  );
+/** The exchange a Regenerate replaces: from its question up to the new one. */
+export interface ReplacedExchange {
+  from: number;
+  /** The question asked again; not part of it. */
+  before: number;
 }
 
 /**
@@ -398,49 +377,6 @@ export async function recordMessageClaim(
     .onConflictDoNothing({
       target: [recipeFinderClaims.messageId, recipeFinderClaims.kind],
     });
-}
-
-/**
- * The disconnect refund: the user's message got no reply at all, so the row
- * goes and its message claim with it, which hands the slot back. A paid
- * claim on the same row (a finder Generate, a Spoonacular search) stays, as
- * it always has (#1151). Returns false when the row is not the user's.
- */
-export async function refundUndeliveredMessage(
-  messageId: number,
-  userId: string,
-): Promise<boolean> {
-  return db.transaction(async (tx) => {
-    await lockUser(tx, userId);
-    // The claim first, while it still points at the row: deleting the row
-    // sets message_id to null. Scoped to the user and to message claims.
-    await tx
-      .delete(recipeFinderClaims)
-      .where(
-        and(
-          eq(recipeFinderClaims.userId, userId),
-          eq(recipeFinderClaims.messageId, messageId),
-          inArray(recipeFinderClaims.kind, MESSAGE_CLAIM_KINDS),
-        ),
-      );
-    const deleted = await tx
-      .delete(chatMessages)
-      .where(
-        and(
-          eq(chatMessages.id, messageId),
-          inArray(
-            chatMessages.conversationId,
-            tx
-              .select({ id: chatConversations.id })
-              .from(chatConversations)
-              .where(eq(chatConversations.userId, userId)),
-          ),
-        ),
-      )
-      .returning({ id: chatMessages.id });
-    if (deleted.length === 0) return false;
-    return true;
-  });
 }
 
 async function countClaimsToday(
