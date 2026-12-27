@@ -14,6 +14,9 @@ const SHORTENED_BEFORE_NUMBER = /(?:^|[\s(])(?:max|min)\.$/i;
 /** What may stand between a sentence's last mark and the space after it. */
 const CLOSERS = /["'”’)\]*]/;
 
+/** A list begun in the middle of a line, or what may yet turn into one. */
+const LIST_IN_LINE = /^(?:(?:[-*]|\d+\.)(?:\s|$)|\d+$)/;
+
 const HEADING_REGEX = /^\s*#{1,6}(\s|$)/;
 
 /** Bold, italics or a link's words begun and not yet closed. */
@@ -53,7 +56,29 @@ export function splitLead(markdown: string): { lead: string; rest: string } {
     if (SHORTENED.test(upTo)) continue;
     if (/\d/.test(next) && SHORTENED_BEFORE_NUMBER.test(upTo)) continue;
     if (hasOpenMark(line.slice(0, end))) continue;
+    // On its own the rest would be drawn as a list, which the line is not.
+    if (LIST_IN_LINE.test(line.slice(end).trimStart())) break;
     return { lead: line.slice(0, end), rest: text.slice(end).trimStart() };
   }
   return { lead: line.trimEnd(), rest: text.slice(line.length).trimStart() };
+}
+
+/** A paragraph about a food being logged. */
+const ABOUT_THE_LOG = /\b(?:logged|undo)\b/i;
+/** The day's total with that food in it: wrong once the food is out. */
+const DAY_TOTAL = /\d.*\b(?:today|so far|total)\b|\b(?:today|total)\b.*\d/i;
+
+/**
+ * A reply without the paragraphs that say a food was logged, for when it was
+ * taken out again. Worded otherwise, that is the first one. The answer to
+ * something else you asked stays, unless it shares their paragraph.
+ */
+export function withoutLogWords(markdown: string): string {
+  const paragraphs = markdown.trim().split(/\n\s*\n/);
+  const named = paragraphs.some((p) => ABOUT_THE_LOG.test(p));
+  return paragraphs
+    .filter((p, i) =>
+      named ? !ABOUT_THE_LOG.test(p) && !DAY_TOTAL.test(p) : i > 0,
+    )
+    .join("\n\n");
 }

@@ -191,6 +191,15 @@ const {
   turn: {
     focused: false,
     sentText: null as string | null,
+    unsent: [] as {
+      id: string;
+      text: string;
+      reason: string;
+      canRetry: boolean;
+    }[],
+    retryUnsent: vi.fn(),
+    editUnsent: vi.fn(),
+    checkingChat: false,
     unsureQuestion: null as number | null,
     screenContext: undefined as string | undefined,
     pages: [] as { id: number }[][],
@@ -384,7 +393,8 @@ vi.mock("@/components/UpgradeModal", () => ({
   UpgradeModal: (p: { visible: boolean }) =>
     p.visible ? <p>upgrade</p> : null,
 }));
-vi.mock("@/components/coach/Messages", () => ({
+vi.mock("@/components/coach/Messages", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/components/coach/Messages")>()),
   YourWords: (p: { text: string }) => <p>{p.text}</p>,
 }));
 vi.mock("@/hooks/useCoachHomeRecipes", () => ({
@@ -440,7 +450,7 @@ vi.mock("@/components/coach/CoachVoiceCallBar", () => ({
   default: () => <p>call bar</p>,
 }));
 vi.mock("@/components/coach/CoachLiveExchange", () => ({
-  CoachLiveExchange: () => null,
+  CoachLiveExchange: (p: { sentText: string }) => <p>{p.sentText}</p>,
 }));
 vi.mock("@/components/coach/CoachPlusMenu", () => ({
   default: () => null,
@@ -589,6 +599,10 @@ vi.mock("@/hooks/useCoachHomeTurn", () => ({
       atDailyLimit: false,
       clearDailyLimit: vi.fn(),
       sentText: turn.sentText,
+      unsent: turn.unsent,
+      retryUnsent: turn.retryUnsent,
+      editUnsent: turn.editUnsent,
+      checkingChat: turn.checkingChat,
       unsureQuestion: turn.unsureQuestion,
       pendingReply: null,
       photoKind: null,
@@ -830,6 +844,53 @@ describe("CoachHomeScreen: under a reply", () => {
     turn.sentText = null;
     rerender(<CoachHomeScreen />);
     expect(keys()).toContain("msg-6");
+  });
+
+  describe("with a message that wasn't sent", () => {
+    beforeEach(() => {
+      turn.unsent = [
+        { id: "send-1", text: "a soup", reason: "No.", canRetry: true },
+        { id: "send-2", text: "a stew", reason: "No.", canRetry: true },
+      ];
+    });
+    afterEach(() => {
+      turn.unsent = [];
+      turn.sentText = null;
+      turn.checkingChat = false;
+    });
+    const footer = () => render(<>{list.props.footer}</>);
+
+    it("keeps it at the end of the chat, and the reply above it small", () => {
+      render(<CoachHomeScreen />);
+      expect(list.props.extraData).toMatchObject({ newestReplyId: null });
+      const drawn = footer();
+      const text = drawn.container.textContent ?? "";
+      expect(text.indexOf("a soup")).toBeGreaterThan(-1);
+      expect(text.indexOf("a stew")).toBeGreaterThan(text.indexOf("a soup"));
+      fireEvent.click(drawn.getAllByLabelText("Try again")[1]);
+      expect(turn.retryUnsent).toHaveBeenCalledWith("send-2");
+      fireEvent.click(drawn.getByText("a soup"));
+      expect(turn.editUnsent).toHaveBeenCalledWith("send-1");
+    });
+
+    it("sends nothing else while one is looked for in the chat", () => {
+      turn.checkingChat = true;
+      render(<CoachHomeScreen />);
+      turn.retryUnsent.mockClear();
+      fireEvent.click(footer().getAllByLabelText("Try again")[1]);
+      expect(turn.retryUnsent).not.toHaveBeenCalled();
+    });
+
+    it("draws what is being sent above it, where it will be saved", () => {
+      turn.sentText = "and now?";
+      render(<CoachHomeScreen />);
+      const drawn = footer();
+      const text = drawn.container.textContent ?? "";
+      expect(text.indexOf("a soup")).toBeGreaterThan(text.indexOf("and now?"));
+      turn.retryUnsent.mockClear();
+      fireEvent.click(drawn.getAllByLabelText("Try again")[0]);
+      expect(turn.retryUnsent).not.toHaveBeenCalled();
+    });
   });
 
   it("draws the newest reply big until something is asked, and redraws the rows", () => {
@@ -2017,6 +2078,14 @@ describe("CoachHomeScreen: the AI notice", () => {
     rerender(<CoachHomeScreen />);
     expect(screen.queryByText("What are we cooking today?")).toBeNull();
     expect(keys().at(-1)).toBe("ai-after-start");
+    // The first question of all didn't go: it is there, and so is the notice.
+    turn.sentText = null;
+    turn.unsent = [{ id: "s", text: "Hi", reason: "No.", canRetry: true }];
+    rerender(<CoachHomeScreen />);
+    expect(screen.queryByText("What are we cooking today?")).toBeNull();
+    expect(keys().at(-1)).toBe("ai-after-start");
+    expect(render(<>{list.props.footer}</>).getByText("Hi")).toBeTruthy();
+    turn.unsent = [];
   });
 });
 

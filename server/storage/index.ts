@@ -50,6 +50,7 @@ import * as coachNotebook from "./coach-notebook";
 import * as coachNotebookMemory from "./coach-notebook-memory";
 import * as coachWriteCards from "./coach-write-cards";
 import * as composedCardSaves from "./composed-card-saves";
+import * as loggedFoodCards from "./logged-food-cards";
 import * as recipeFromChat from "./recipe-from-chat";
 import * as pushTokensStorage from "./push-tokens";
 import * as remindersStorage from "./reminders";
@@ -475,9 +476,9 @@ export const storage = {
   setWriteCardEdits: coachWriteCards.setWriteCardEdits,
   saveWriteCard: coachWriteCards.saveWriteCard,
   undoWriteCard: coachWriteCards.undoWriteCard,
-  createLoggedWriteCard: coachWriteCards.createLoggedWriteCard,
-  withdrawLoggedWriteCard: coachWriteCards.withdrawLoggedWriteCard,
-  getLatestLoggedFoodCard: coachWriteCards.getLatestLoggedFoodCard,
+  createLoggedWriteCard: loggedFoodCards.createLoggedWriteCard,
+  withdrawLoggedWriteCard: loggedFoodCards.withdrawLoggedWriteCard,
+  getLatestLoggedFoodCard: loggedFoodCards.getLatestLoggedFoodCard,
   getWriteCardsByIds: coachWriteCards.getWriteCardsByIds,
   withdrawWriteCard: coachWriteCards.withdrawWriteCard,
   getOwnReply: composedCardSaves.getOwnReply,

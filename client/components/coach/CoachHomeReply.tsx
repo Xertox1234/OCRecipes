@@ -6,15 +6,25 @@
  * stay reportable, privacy audit G7).
  * Spec: docs/superpowers/specs/2026-12-24-line-redesign-design.md, section 5
  */
-import React, { useContext, useEffect, useRef, useState } from "react";
+import React, {
+  useContext,
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+} from "react";
 import { Pressable, StyleSheet, View, type ViewInstance } from "react-native";
 import { Feather } from "@expo/vector-icons";
 import * as Clipboard from "expo-clipboard";
 import Animated, { FadeIn } from "react-native-reanimated";
 
 import { CoachWords } from "@/components/coach/Messages";
+import { withoutLogWords } from "@/components/coach/message-text-utils";
 import ReplyActions from "@/components/coach/ReplyActions";
-import { useSaveCardKept } from "@/components/coach/blocks/write-cards/write-card-session";
+import {
+  useLogTakenBack,
+  useSaveCardKept,
+} from "@/components/coach/blocks/write-cards/write-card-session";
 import { ShopWeekContext } from "@/components/coach/shop-week-context";
 import type { TimelineMessage } from "@/components/coach/timeline-utils";
 import { KitText } from "@/components/kit";
@@ -104,16 +114,26 @@ export function CoachHomeReply({
     tappedCards.size > 0 ||
     blocks.some((b) => b.type === "composed_card" && !!b.used?.length);
 
-  const words = text.trim();
+  // "Logged two eggs" goes when the eggs do. The card says what happened.
+  const takenBack = useLogTakenBack(blocks);
+  const shown = takenBack ? withoutLogWords(text) : text;
+  const words = shown.trim();
   // A fixed safety reply is not the Coach's answer to rate.
   const canRate = !isSafetyReplyText(message.content);
-  const speak = words && onSpeak ? () => onSpeak(message.id, text) : undefined;
+  const speak = words && onSpeak ? () => onSpeak(message.id, shown) : undefined;
+  // The button that stops it goes with the words.
+  const stopSpeaking = useEffectEvent(() => {
+    if (isSpeaking) onSpeak?.(message.id, text);
+  });
+  useEffect(() => {
+    if (takenBack) stopSpeaking();
+  }, [takenBack]);
   const copy = words
     ? async () => {
         setMenuOpen(false);
         setHeld(false);
         const copied = await Clipboard.setStringAsync(
-          copiedMarkdown(text),
+          copiedMarkdown(shown),
         ).catch(() => false);
         if (copied) toast.success("Copied");
         else toast.error("Couldn't copy that. Please try again.");
@@ -140,6 +160,17 @@ export function CoachHomeReply({
     () => (olderOpen ? () => onOlderMenu(false) : undefined),
     [olderOpen, onOlderMenu],
   );
+  /** A screen reader's thumbs, on the words: "not helpful" asks why. */
+  const rateAloud = (thumb: "up" | "down") => {
+    if (
+      thumb === "down" &&
+      rating.rating !== "down" &&
+      !rating.sending &&
+      !live
+    )
+      onOlderMenu(true);
+    void rating.rate(thumb);
+  };
   const hold = always
     ? undefined
     : () => {
@@ -232,12 +263,12 @@ export function CoachHomeReply({
     >
       {words ? (
         <CoachWords
-          text={text}
+          text={shown}
           size={newest ? "newest" : "older"}
           onSpeak={speak}
           isSpeaking={isSpeaking}
           rating={canRate ? rating.rating : undefined}
-          onRate={canRate ? (r) => void rating.rate(r) : undefined}
+          onRate={canRate ? rateAloud : undefined}
           onCopy={copy && (() => void copy())}
         />
       ) : null}

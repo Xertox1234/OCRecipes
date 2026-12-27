@@ -5,7 +5,7 @@
  * Spec: docs/superpowers/specs/2026-12-25-line-parts.md, Messages.
  */
 import React, { memo } from "react";
-import { StyleSheet } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
 import Animated, { FadeIn, FadeInUp } from "react-native-reanimated";
 
 import {
@@ -16,6 +16,7 @@ import {
 } from "@/components/chat-bubble-utils";
 import { splitLead } from "@/components/coach/message-text-utils";
 import { MarkdownText } from "@/components/MarkdownText";
+import { KitText } from "@/components/kit";
 import { ThemedText } from "@/components/ThemedText";
 import { chatReplyTextFadeMs, chatSentEntrance } from "@/constants/animations";
 import { FontFamily, Spacing } from "@/constants/theme";
@@ -55,6 +56,78 @@ export const YourWords = memo(function YourWords({
         {text}
       </ThemedText>
     </Animated.View>
+  );
+});
+
+const EDIT_ACTIONS = [{ name: "edit", label: "Edit" }];
+
+/** A closing "Try again.", which the button beside it says too. */
+const SAYS_TRY_AGAIN = /([.!?]) (?:Please try|Try) again\.$/;
+
+/** Your words when they didn't go: still there, with why and a way on. */
+export const UnsentWords = memo(function UnsentWords({
+  id,
+  text,
+  reason,
+  canRetry,
+  busy,
+  onRetry,
+  onEdit,
+}: {
+  id: string;
+  text: string;
+  reason: string;
+  canRetry: boolean;
+  /** Something else is being sent. */
+  busy: boolean;
+  onRetry: (id: string) => void;
+  /** Back into the message box. */
+  onEdit: (id: string) => void;
+}) {
+  const { theme } = useTheme();
+  return (
+    <View style={styles.yours} testID={`unsent-${id}`}>
+      <Pressable
+        onPress={() => onEdit(id)}
+        style={({ pressed }) => [styles.unsent, pressed && styles.pressed]}
+        accessibilityRole="text"
+        accessibilityLabel={`You, not sent: ${text}`}
+        accessibilityActions={EDIT_ACTIONS}
+        onAccessibilityAction={(e) => {
+          if (e.nativeEvent.actionName === "edit") onEdit(id);
+        }}
+      >
+        <ThemedText style={[styles.yourText, { color: theme.textSecondary }]}>
+          {text}
+        </ThemedText>
+      </Pressable>
+      <View style={styles.why}>
+        <KitText variant="secondary">
+          {canRetry ? reason.replace(SAYS_TRY_AGAIN, "$1") : reason}
+        </KitText>
+        {canRetry ? (
+          <Pressable
+            onPress={() => onRetry(id)}
+            disabled={busy}
+            accessibilityState={{ disabled: busy }}
+            style={({ pressed }) => [
+              styles.again,
+              (pressed || busy) && styles.pressed,
+            ]}
+            accessibilityRole="button"
+            accessibilityLabel="Try again"
+            accessibilityHint="Sends this message again"
+          >
+            <ThemedText
+              type="small"
+              style={[styles.againText, { color: theme.link }]}
+            >
+              Try again
+            </ThemedText>
+          </Pressable>
+        ) : null}
+      </View>
+    </View>
   );
 });
 
@@ -146,6 +219,22 @@ const styles = StyleSheet.create({
     fontSize: 16,
     lineHeight: 24,
   },
+  unsent: {
+    width: "100%",
+    minHeight: 44,
+    alignItems: "flex-end",
+    justifyContent: "center",
+  },
+  why: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    alignItems: "center",
+    justifyContent: "flex-end",
+    columnGap: Spacing.md,
+  },
+  again: { minHeight: 44, minWidth: 44, justifyContent: "center" },
+  againText: { fontFamily: FontFamily.semiBold, fontWeight: "600" },
+  pressed: { opacity: 0.6 },
   coach: { gap: 6, marginBottom: Spacing.sm },
   lead: { fontFamily: FontFamily.medium, fontSize: 18, lineHeight: 26 },
   rest: { fontFamily: FontFamily.medium, fontSize: 16, lineHeight: 24 },

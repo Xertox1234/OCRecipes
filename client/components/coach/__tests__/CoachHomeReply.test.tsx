@@ -312,6 +312,26 @@ describe("CoachHomeReply", () => {
     expect(onOlderMenu.mock.calls).toEqual([[true], [false]]);
   });
 
+  it("holds it still when a screen reader rates an older reply down", async () => {
+    a11y.screenReaderEnabled = true;
+    draw({ live: false, newest: false });
+    const rate = (actionName: string) =>
+      act(async () =>
+        (
+          reactProps(screen.getByLabelText("NutriCoach: A warm bowl.")) as {
+            onAccessibilityAction: (e: object) => void;
+          }
+        ).onAccessibilityAction({ nativeEvent: { actionName } }),
+      );
+    await rate("rateUp");
+    expect(onOlderMenu).not.toHaveBeenCalled();
+    await rate("rateDown");
+    expect(onOlderMenu.mock.calls).toEqual([[true]]);
+    // Taken back: nothing opens.
+    await rate("rateDown");
+    expect(onOlderMenu.mock.calls).toEqual([[true], [false]]);
+  });
+
   it("copies through the reply's own action with a screen reader", async () => {
     a11y.screenReaderEnabled = true;
     draw({ live: false });
@@ -559,5 +579,137 @@ describe("CoachHomeReply", () => {
   it("takes it away once the recipe it made was saved", () => {
     draw({ recipeKept: true });
     expect(canRetry()).toBe(false);
+  });
+});
+
+describe("a food the Coach logged by itself, taken out again", () => {
+  const logged = (more: Partial<WriteCardBlock> = {}): CoachBlock => ({
+    type: "write_card",
+    kind: "food",
+    cardId: "c1",
+    status: "saved",
+    loggedAtOnce: true,
+    payload: {
+      mealType: "lunch",
+      day: "today",
+      items: [
+        {
+          name: "Egg",
+          unitLabel: "egg",
+          count: 2,
+          perUnit: { calories: 70, protein: 6, carbs: 1, fat: 5 },
+          source: "estimate",
+        },
+      ],
+    },
+    ...more,
+  });
+  const words = () => screen.queryByText("Logged two eggs.");
+  const reply = (block: CoachBlock, rest = {}) => (
+    <CoachHomeReply
+      message={message}
+      text="Logged two eggs."
+      blocks={[block]}
+      live
+      newest
+      recipeKept={false}
+      onSpeak={onSpeak}
+      isSpeaking={false}
+      onRetry={onRetry}
+      onOlderMenu={onOlderMenu}
+      {...rest}
+    >
+      <p>cards</p>
+    </CoachHomeReply>
+  );
+  const undo = () =>
+    act(() =>
+      updateWriteCardSession("c1", {
+        undone: true,
+        status: "live",
+        actedOn: "saved",
+      }),
+    );
+  const addAgain = () => {
+    act(() => updateWriteCardSession("c1", { undone: false }));
+    // The card is open again, and nothing is logged yet.
+    expect(words()).toBeNull();
+    act(() =>
+      updateWriteCardSession("c1", { status: "saved", actedOn: "live" }),
+    );
+  };
+
+  it("loses its words at once, and keeps its card and Report", () => {
+    renderComponent(reply(logged()));
+    expect(words()).toBeTruthy();
+    expect(screen.getByLabelText("Read aloud")).toBeTruthy();
+    undo();
+    expect(words()).toBeNull();
+    expect(screen.getByText("cards")).toBeTruthy();
+    expect(screen.queryByLabelText("Read aloud")).toBeNull();
+    more();
+    expect(items()).not.toContain("Copy");
+    expect(items()).toContain("Report");
+  });
+
+  it("gets them back once it is added again, and loses them at a second undo", () => {
+    const { rerender } = renderComponent(reply(logged()));
+    undo();
+    rerender(
+      reply(
+        logged({ loggedAtOnce: undefined, takenBack: true, status: "live" }),
+      ),
+    );
+    expect(words()).toBeNull();
+    addAgain();
+    expect(words()).toBeTruthy();
+    rerender(
+      reply(
+        logged({ loggedAtOnce: undefined, takenBack: false, status: "saved" }),
+      ),
+    );
+    expect(words()).toBeTruthy();
+    undo();
+    expect(words()).toBeNull();
+  });
+
+  it.each(["live", "replaced", "expired"] as const)(
+    "stays without them after a restart (%s)",
+    (status) => {
+      renderComponent(
+        reply(logged({ loggedAtOnce: undefined, takenBack: true, status })),
+      );
+      expect(words()).toBeNull();
+    },
+  );
+
+  it("keeps what the reply said about something else", () => {
+    const dinner = "For dinner, try **lentil soup**.";
+    renderComponent(
+      reply(logged(), {
+        text: `Logged two eggs.\n\nTap **Undo** if that's wrong.\n\n${dinner}`,
+      }),
+    );
+    undo();
+    expect(
+      screen.getByLabelText("NutriCoach: For dinner, try lentil soup."),
+    ).toBeTruthy();
+    fireEvent.click(screen.getByLabelText("Read aloud"));
+    expect(onSpeak).toHaveBeenCalledWith(4, dinner);
+  });
+
+  it("stops reading words that just went", () => {
+    renderComponent(reply(logged(), { isSpeaking: true }));
+    expect(onSpeak).not.toHaveBeenCalled();
+    undo();
+    // The same call as its stop button.
+    expect(onSpeak).toHaveBeenCalledTimes(1);
+    expect(onSpeak).toHaveBeenCalledWith(4, "Logged two eggs.");
+  });
+
+  it("a card that was saved with a tap keeps its words", () => {
+    renderComponent(reply(logged({ loggedAtOnce: undefined })));
+    undo();
+    expect(words()).toBeTruthy();
   });
 });

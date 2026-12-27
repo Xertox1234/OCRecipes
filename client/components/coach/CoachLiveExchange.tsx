@@ -8,9 +8,10 @@ import React from "react";
 import { StyleSheet, View } from "react-native";
 
 import { CoachWords, YourWords } from "@/components/coach/Messages";
-import { PhotoThinking, StepLine } from "@/components/coach/PhotoThinking";
 import type { CoachSendKind } from "@/components/coach/coach-photo-utils";
-import { KitText, SkeletonCard } from "@/components/kit";
+import { photoThinkingStep } from "@/components/coach/coach-thinking-utils";
+import { waitingShape } from "@/components/coach/waiting-shape-utils";
+import { KitText, WaitingLine } from "@/components/kit";
 import { SkeletonBox } from "@/components/SkeletonLoader";
 import { pendingCardOutline } from "@/constants/animations";
 import { BorderRadius, Spacing } from "@/constants/theme";
@@ -27,40 +28,43 @@ export function CoachLiveExchange({
   sentText: string;
   /** The timeline already draws the question. */
   questionSaved: boolean;
-  /** A photo or barcode on its way: its named steps replace the stream. */
+  /** A photo or barcode on its way, in place of the stream. */
   photoKind: CoachSendKind | null;
   isStreaming: boolean;
   textStore: StreamTextStore;
   /** The finished reply, shown until its saved copy is fetched. */
   pendingReply: string | null;
 }) {
-  const { content, status, pendingSlots } = useStreamText(textStore);
+  const { content, status, tool, pendingSlots } = useStreamText(textStore);
   const words = isStreaming ? content : (pendingReply ?? "");
-  const step = status || "Your Coach is thinking";
+  // The line itself says that it goes on.
+  const step = status.replace(/…+$/, "");
   return (
     <View style={styles.live}>
       {questionSaved ? null : <YourWords text={sentText} animateEntry />}
       {photoKind !== null ? (
-        <PhotoThinking kind={photoKind} />
+        <WaitingLine words={photoThinkingStep(photoKind)} shape="flat" quiet />
       ) : isStreaming ? (
         content.trim().length > 0 ? (
           <>
             <CoachWords size="newest" text={content} animateEntry />
             {/* A step taken after the first words. */}
-            {status ? <KitText variant="secondary">{status}</KitText> : null}
+            {step ? <KitText variant="secondary">{step}</KitText> : null}
           </>
         ) : (
-          <View style={styles.step}>
-            <StepLine step={step} />
-            <SkeletonCard label={step} />
-          </View>
+          // The reply's own speech says the steps (useReplySpeech).
+          <WaitingLine
+            words={step || "Thinking"}
+            shape={waitingShape(tool)}
+            quiet
+          />
         )
       ) : pendingReply !== null ? (
         pendingReply.trim().length > 0 ? (
           <CoachWords size="newest" text={pendingReply} />
         ) : (
           // Only a card came: it is drawn from the saved copy.
-          <SkeletonCard label="Your Coach is thinking" />
+          <WaitingLine words="Thinking" shape="flat" quiet />
         )
       ) : null}
       {/* Cards reach the app before their reply is typed out: their places
@@ -88,5 +92,4 @@ export function CoachLiveExchange({
 
 const styles = StyleSheet.create({
   live: { gap: Spacing.sm },
-  step: { gap: Spacing.xs },
 });

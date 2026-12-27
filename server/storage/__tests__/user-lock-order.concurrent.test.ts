@@ -25,12 +25,12 @@ import { db, pool } from "../../db";
 import { createNotebookEntries } from "../coach-notebook";
 import { acceptCommitment } from "../coach-notebook-memory";
 import {
-  createLoggedWriteCard,
   createWriteCard,
   saveWriteCard,
   undoWriteCard,
   type WriteCardTx,
 } from "../coach-write-cards";
+import { createLoggedWriteCard } from "../logged-food-cards";
 import { saveFromComposedCard } from "../composed-card-saves";
 import { toggleFavouriteRecipe } from "../favourite-recipes";
 import { updateGroceryListItemAmountForUser } from "../grocery-list-amounts";

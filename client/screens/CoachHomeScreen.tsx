@@ -140,7 +140,7 @@ import { useStaleReminders } from "@/hooks/useStaleReminders";
 import { useCoachTimeline } from "@/hooks/useCoachTimeline";
 import SavedToNotebookPopup from "@/components/coach/SavedToNotebookPopup";
 import { useLocalToday } from "@/hooks/useLocalToday";
-import { YourWords } from "@/components/coach/Messages";
+import { UnsentWords, YourWords } from "@/components/coach/Messages";
 import CoachPlusMenu, {
   CoachPlusButton,
   usePlusMenu,
@@ -460,6 +460,10 @@ export default function CoachHomeScreen() {
     atDailyLimit,
     clearDailyLimit,
     sentText,
+    unsent,
+    retryUnsent,
+    editUnsent,
+    checkingChat,
     unsureQuestion,
     questionSaved,
     pendingReply,
@@ -501,7 +505,7 @@ export default function CoachHomeScreen() {
   const body = timelineBody({
     // The past is there also when today's messages didn't load.
     rowCount: rows.length + pastRows.length,
-    sending: sentText !== null,
+    sending: sentText !== null || unsent.length > 0,
     isPending: timeline.isPending,
     isError,
   });
@@ -552,7 +556,8 @@ export default function CoachHomeScreen() {
     turnLive: sentText !== null,
     dayLogVisible,
   });
-  const turnBusy = isStreaming || sentText !== null || isSendingPhoto;
+  const turnBusy =
+    isStreaming || sentText !== null || isSendingPhoto || checkingChat;
   useStaleReminders(isCoachPro);
   const { saves, undo: undoSaves } = useCoachHomeSaves({
     notebook: isCoachPro,
@@ -978,9 +983,10 @@ export default function CoachHomeScreen() {
   if (olderMenuOpen && replyInFlight) setOlderMenuOpen(false);
   // Drawn big. It shrinks as a message is sent, while the chat moves anyway,
   // and stays small above a question that got no answer.
+  const askedSince = replyInFlight || unsent.length > 0;
   const newestReplyId = useMemo(
-    () => (replyInFlight ? null : closingReplyId(rows)),
-    [replyInFlight, rows],
+    () => (askedSince ? null : closingReplyId(rows)),
+    [askedSince, rows],
   );
   const openScanner = () => {
     // Coach Pro's, like the "+" menu: a card can outlive the plan.
@@ -1222,16 +1228,30 @@ export default function CoachHomeScreen() {
 
   // The exchange in flight: the question at once, then the streaming reply,
   // held until the saved copy arrives in the timeline.
+  // Words that weren't sent come after it: it is saved above them.
   const liveFooter =
-    sentText === null ? null : (
-      <CoachLiveExchange
-        sentText={sentText}
-        questionSaved={questionSaved}
-        photoKind={photoKind}
-        isStreaming={isStreaming}
-        textStore={textStore}
-        pendingReply={pendingReply}
-      />
+    sentText === null && unsent.length === 0 ? null : (
+      <>
+        {sentText === null ? null : (
+          <CoachLiveExchange
+            sentText={sentText}
+            questionSaved={questionSaved}
+            photoKind={photoKind}
+            isStreaming={isStreaming}
+            textStore={textStore}
+            pendingReply={pendingReply}
+          />
+        )}
+        {unsent.map((u) => (
+          <UnsentWords
+            key={u.id}
+            {...u}
+            busy={composerBusy}
+            onRetry={(id) => void retryUnsent(id)}
+            onEdit={editUnsent}
+          />
+        ))}
+      </>
     );
 
   const limitBanner = atDailyLimit ? (
@@ -1329,7 +1349,7 @@ export default function CoachHomeScreen() {
             // through the same send.
             if (!voice.active) void send();
           }}
-          isStreaming={isStreaming || isSendingPhoto}
+          isStreaming={isStreaming || isSendingPhoto || checkingChat}
           leadingAdornment={plusButton}
           fieldAdornment={micButton}
           placeholder={

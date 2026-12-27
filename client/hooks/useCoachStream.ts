@@ -73,6 +73,8 @@ export const THINKING_STATUS = "Thinking…";
 export interface StreamTextSnapshot {
   content: string;
   status: string;
+  /** The tool behind `status`; null when it has none. */
+  tool: string | null;
   /**
    * Coach roadmap C4: one slot per card the reply's `blocks` event brought,
    * for the outlines shown while the text is still typing. Set when the
@@ -94,7 +96,7 @@ export interface StreamTextStore {
   get: () => StreamTextSnapshot;
   subscribe: (listener: () => void) => () => void;
   setContent: (next: string | ((prev: string) => string)) => void;
-  setStatus: (next: string) => void;
+  setStatus: (next: string, tool?: string | null) => void;
   setPendingSlots: (next: readonly PendingSlot[]) => void;
 }
 
@@ -104,6 +106,7 @@ export function createStreamTextStore(
   let snapshot: StreamTextSnapshot = {
     content: "",
     status: "",
+    tool: null,
     pendingSlots: NO_PENDING_SLOTS,
     ...initial,
   };
@@ -113,6 +116,7 @@ export function createStreamTextStore(
     if (
       next.content === snapshot.content &&
       next.status === snapshot.status &&
+      next.tool === snapshot.tool &&
       next.pendingSlots === snapshot.pendingSlots
     ) {
       return;
@@ -133,7 +137,7 @@ export function createStreamTextStore(
         ...snapshot,
         content: typeof next === "function" ? next(snapshot.content) : next,
       }),
-    setStatus: (status) => commit({ ...snapshot, status }),
+    setStatus: (status, tool = null) => commit({ ...snapshot, status, tool }),
     setPendingSlots: (pendingSlots) => commit({ ...snapshot, pendingSlots }),
   };
 }
@@ -290,7 +294,7 @@ export function useCoachStream({
         shownStepRef.current = stepLabel;
         // A finished step keeps its words up until the reply starts; one that
         // ends under the reply clears.
-        if (stepLabel) setStatusText(stepLabel);
+        if (stepLabel) setStatusText(stepLabel, steps.current?.tool);
         else if (firstCharDrainedRef.current) setStatusText("");
       }
       let chunk = "";
@@ -505,10 +509,10 @@ export function useCoachStream({
               }
               if (typeof data.step === "string") {
                 stepSeenRef.current = true;
-                stepQueueRef.current = enqueueStep(
-                  stepQueueRef.current,
-                  data.step,
-                );
+                stepQueueRef.current = enqueueStep(stepQueueRef.current, {
+                  label: data.step,
+                  tool: typeof data.tool === "string" ? data.tool : null,
+                });
               } else if (
                 typeof data.status === "string" &&
                 !firstCharDrainedRef.current &&

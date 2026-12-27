@@ -437,6 +437,11 @@ export const writeCardBlockObjectSchema = z.object({
    * Undo without a Save tap. Dropped on read-back once Undo has closed.
    */
   loggedAtOnce: z.literal(true).optional(),
+  /**
+   * A log applied at once that was undone: the app hides the words that say
+   * it is logged. False once it was added again. Added on read-back.
+   */
+  takenBack: z.boolean().optional(),
   /** The stored edits, added when messages are read back (reopened chat). */
   edits: z.record(z.string(), z.unknown()).optional(),
 });

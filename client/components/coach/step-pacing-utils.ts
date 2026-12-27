@@ -4,17 +4,23 @@
  * stays current for at least `minStepMs`, even when its lookup took 50 ms,
  * and the steps after it wait their turn. Pure: the caller passes `now`.
  */
+export interface CoachStep {
+  label: string;
+  /** The tool the Coach is using; null when the server named none. */
+  tool: string | null;
+}
+
 export interface StepQueue {
-  pending: string[];
-  current: { label: string; shownAt: number } | null;
+  pending: CoachStep[];
+  current: (CoachStep & { shownAt: number }) | null;
 }
 
 export function initialStepQueue(): StepQueue {
   return { pending: [], current: null };
 }
 
-export function enqueueStep(q: StepQueue, label: string): StepQueue {
-  return { ...q, pending: [...q.pending, label] };
+export function enqueueStep(q: StepQueue, step: CoachStep): StepQueue {
+  return { ...q, pending: [...q.pending, step] };
 }
 
 /** Advance the queue: show the next step once the current one has had its time. */
@@ -28,7 +34,7 @@ export function tickSteps(
   if (next === undefined) {
     return q.current ? { pending: [], current: null } : q;
   }
-  return { pending: rest, current: { label: next, shownAt: now } };
+  return { pending: rest, current: { ...next, shownAt: now } };
 }
 
 /** True once every step has been shown for its full time. */

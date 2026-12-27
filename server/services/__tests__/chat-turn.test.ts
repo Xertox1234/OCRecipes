@@ -317,15 +317,23 @@ describe("runTurn (coach path)", () => {
     },
   );
 
-  it("a step event is written as { step }", async () => {
+  it("a step event is written as { step, tool }", async () => {
     vi.mocked(handleCoachChat).mockImplementation(async function* () {
-      yield { type: "step", label: "Looking up beef burger…" };
+      yield {
+        type: "step",
+        label: "Looking up beef burger…",
+        tool: "lookup_nutrition",
+      };
+      yield { type: "status", label: "Looking up nutrition…" };
     } as unknown as typeof handleCoachChat);
     const res = makeRes();
 
     await runTurn(makeInput(res));
 
-    expect(frames(res)[0]).toBe('data: {"step":"Looking up beef burger…"}\n\n');
+    expect(frames(res).slice(0, 2)).toEqual([
+      'data: {"step":"Looking up beef burger…","tool":"lookup_nutrition"}\n\n',
+      'data: {"status":"Looking up nutrition…"}\n\n',
+    ]);
   });
 
   it("reports a generic error event when the stream throws", async () => {

@@ -293,6 +293,31 @@ describe("useCoachStream paced steps (show-the-work spec 2026-11-09)", () => {
     expect(result.current.statusText).toBe("");
   });
 
+  it("keeps a step's tool with its words, and lets go of both", async () => {
+    const { result } = await setupHook();
+    await startAndFlush(result);
+    const now = () => {
+      const { status, tool } = result.current.textStore.get();
+      return [status, tool];
+    };
+    act(() => {
+      mockXhr.emit({ step: "A", tool: "get_pantry_items" });
+      mockXhr.emit({ status: "plain" });
+      // An older server, and one that sends something else.
+      mockXhr.emit({ step: "B" });
+      mockXhr.emit({ step: "C", tool: 7 });
+      mockXhr.emit({ content: "Hi there " });
+    });
+    act(() => void vi.advanceTimersByTime(100));
+    expect(now()).toEqual(["A", "get_pantry_items"]);
+    act(() => void vi.advanceTimersByTime(1000));
+    expect(now()).toEqual(["B", null]);
+    act(() => void vi.advanceTimersByTime(1000));
+    expect(now()).toEqual(["C", null]);
+    act(() => void vi.advanceTimersByTime(1500));
+    expect(now()).toEqual(["", null]);
+  });
+
   it("with no steps, text starts after the 700 ms gate as before", async () => {
     const { result } = await setupHook();
     await startAndFlush(result);
@@ -1164,6 +1189,7 @@ describe("useCoachStream — text store (audit L36)", () => {
     expect(createStreamTextStore().get()).toEqual({
       content: "",
       status: "",
+      tool: null,
       pendingSlots: [],
     });
     let still = 0;

@@ -1,4 +1,4 @@
-import { splitLead } from "../message-text-utils";
+import { splitLead, withoutLogWords } from "../message-text-utils";
 
 const CASES: [name: string, text: string, lead: string, rest: string][] = [
   ["two sentences", "Good choice. Add rice.", "Good choice.", "Add rice."],
@@ -62,6 +62,19 @@ const CASES: [name: string, text: string, lead: string, rest: string][] = [
   ["a question", "Hungry? Have an egg!", "Hungry?", "Have an egg!"],
   ["bold after it", "Good. **Rice** next.", "Good.", "**Rice** next."],
   ["bullets", "- Eggs\n- Rice", "", "- Eggs\n- Rice"],
+  [
+    "steps on the same line",
+    "Two ways. 1. Oats 2. Eggs",
+    "Two ways. 1. Oats 2. Eggs",
+    "",
+  ],
+  [
+    "a dash on the same line",
+    "Sure! - Oats are good.\nEat.",
+    "Sure! - Oats are good.",
+    "Eat.",
+  ],
+  ["a number after it", "Good. 2 cups will do.", "Good.", "2 cups will do."],
   ["steps", "1. Boil it. Stir.\n2. Eat", "", "1. Boil it. Stir.\n2. Eat"],
   ["a heading", "## Dinner\nRice.", "", "## Dinner\nRice."],
   [
@@ -72,6 +85,12 @@ const CASES: [name: string, text: string, lead: string, rest: string][] = [
   ],
   ["paragraphs", "Rice it is\n\nBoil it.", "Rice it is", "Boil it."],
   ["one sentence", "Still going", "Still going", ""],
+  [
+    "a second sentence that opens with an amount",
+    "Here you go. 1.5 cups of rice is plenty.",
+    "Here you go.",
+    "1.5 cups of rice is plenty.",
+  ],
   ["nothing", "", "", ""],
 ];
 
@@ -95,5 +114,36 @@ describe("splitLead", () => {
       lead: "Rice.",
       rest: "Boil it.",
     });
+  });
+});
+
+describe("withoutLogWords", () => {
+  it.each([
+    ["one paragraph goes whole", "I've logged two eggs. Tap **Undo**.", ""],
+    ["also when it is worded otherwise", "Added two eggs.", ""],
+    ["nothing", "", ""],
+    [
+      "what comes after stays",
+      "Logged two eggs.\n\nThat's 600 today.\n\nTap Undo to change it.\n\nFor dinner:\n- Soup\n- Rice",
+      "For dinner:\n- Soup\n- Rice",
+    ],
+    [
+      "so does what stands between two of them",
+      "Logged two eggs.\n\nFor dinner, try soup.\n\nTap Undo if that's wrong.",
+      "For dinner, try soup.",
+    ],
+    [
+      "a total goes wherever it stands",
+      "Logged two eggs.\n\nTry soup.\n\nYou're at 600 so far.",
+      "Try soup.",
+    ],
+    ["what comes before too", "Try soup.\n\nI logged the eggs.", "Try soup."],
+    [
+      "not a word that only looks like it",
+      "Eggs in.\n\nA blogged soup.",
+      "A blogged soup.",
+    ],
+  ])("%s", (_name, text, left) => {
+    expect(withoutLogWords(text)).toBe(left);
   });
 });

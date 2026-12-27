@@ -216,7 +216,7 @@ editUnsent: (id: string) => void; // back into the message line
 - [ ] **Step 2: Watch it fail. Step 3: Implement** where the hook calls `keepUnsent` today. Keep every existing outcome
       (`saved`, `question`, `nothing`, `unread`); change only where the words land. "No signal" comes from
       `useNetworkStatus`, which the offline banner uses. "Newer than the last message at send time" no longer tells two sends
-      apart, so a message is matched by its trimmed words among the questions saved after it was sent, oldest first, skipping
+      apart, so a message is matched by its words, as the server cleans and saves them, among the questions saved after it was sent, oldest first, skipping
       any already matched to another send.
 - [ ] **Step 4: Failing test, then draw it.** `UnsentWords` in `Messages.tsx`: the words in `textSecondary`, on the right, the
       reason and "Try again" under them. Tapping the words puts them back in the message line; a screen reader has that
@@ -254,10 +254,11 @@ it ("Here's dinner"), and the Coach adds nothing after the tap, so there is noth
 - [ ] **Step 1: Failing test, server:** undoing a card that was logged at once leaves `takenBack: true` in its saved details (a JSON
       column, so no migration), and the card is read back with `takenBack: true`. Undoing any other card doesn't. The mark is still there
       after a newer message, a newer card, and the end of the day.
-      "Add again" clears it.
+      "Add again" makes it `false`, so that a second undo hides the words too.
 - [ ] **Step 2: Failing test, client:** `CoachHomeReply` hides the reply's words when its at-once card is taken back, on this phone
       straight away and after a restart. The card keeps saying "Taken out of your food log". Your own message stays,
       and so do Report and the other cards. "Add again" brings the words back.
+      Only the paragraphs about the log go: an answer to something else in the same reply stays.
 - [ ] **Step 3: Implement.** `undoWriteCard` blanks the saved details today; it writes the mark there instead. Check first
       that nothing reads "has saved details" as "is saved". Hidden words are also left out
       of read aloud and copy.

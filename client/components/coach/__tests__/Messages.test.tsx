@@ -1,10 +1,10 @@
 // @vitest-environment jsdom
 import React from "react";
-import { act, screen } from "@testing-library/react";
+import { act, fireEvent, screen } from "@testing-library/react";
 import { FadeIn, FadeInUp } from "react-native-reanimated";
 import { renderComponent } from "../../../../test/utils/render-component";
 import { reactProps } from "../../../../test/utils/react-props";
-import { CoachWords, YourWords } from "../Messages";
+import { CoachWords, UnsentWords, YourWords } from "../Messages";
 import { ACCENT_IDS, themeFor } from "@/constants/accents";
 import { FontFamily } from "@/constants/theme";
 
@@ -195,5 +195,99 @@ describe("CoachWords", () => {
     unmount();
     renderComponent(<CoachWords size="newest" text="Sure." animateEntry />);
     expect(enter).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("UnsentWords", () => {
+  const onRetry = vi.fn();
+  const onEdit = vi.fn();
+  const draw = (over: Partial<React.ComponentProps<typeof UnsentWords>> = {}) =>
+    renderComponent(
+      <UnsentWords
+        id="send-1"
+        text="A soup"
+        reason="Not sent. No signal."
+        canRetry
+        busy={false}
+        onRetry={onRetry}
+        onEdit={onEdit}
+        {...over}
+      />,
+    );
+  beforeEach(() => {
+    onRetry.mockClear();
+    onEdit.mockClear();
+  });
+
+  it("keeps your words on the right, faded, with the reason under them", () => {
+    draw();
+    const { size, color, el } = looks("A soup");
+    expect(size).toBe("16px");
+    expect(color).toBe(rgb(themeFor("light", "orange").textSecondary));
+    expect(el!.style.maxWidth).toBe("80%");
+    expect(screen.getByText("Not sent. No signal.")).toBeTruthy();
+    const row = screen.getByTestId("unsent-send-1");
+    expect(row.style.alignItems).toBe("flex-end");
+  });
+
+  it.each([
+    ["Something went wrong. Please try again.", "Something went wrong."],
+    [
+      "The Coach couldn't answer just now. Try again.",
+      "The Coach couldn't answer just now.",
+    ],
+    // Says when: that stays.
+    ["Wait a moment and try again.", "Wait a moment and try again."],
+  ])("doesn't say what its button says: %s", (reason, shown) => {
+    draw({ reason });
+    expect(screen.getByText(shown)).toBeTruthy();
+  });
+
+  it("keeps the whole reason when there is no button", () => {
+    draw({ reason: "It broke. Try again.", canRetry: false });
+    expect(screen.getByText("It broke. Try again.")).toBeTruthy();
+  });
+
+  it("is sent again by its own button", () => {
+    draw();
+    const again = screen.getByRole("button", { name: "Try again" });
+    fireEvent.click(again);
+    expect(onRetry.mock.calls).toEqual([["send-1"]]);
+    expect(onEdit).not.toHaveBeenCalled();
+    expect(looks("Try again").color).toBe(
+      rgb(themeFor("light", "orange").link),
+    );
+  });
+
+  it("waits while another message is on its way", () => {
+    draw({ busy: true });
+    const again = screen.getByRole("button", { name: "Try again" });
+    fireEvent.click(again);
+    expect(onRetry).not.toHaveBeenCalled();
+    expect(again.getAttribute("aria-disabled")).toBe("true");
+  });
+
+  it("has no button when trying again can't work", () => {
+    draw({ canRetry: false });
+    expect(screen.queryByText("Try again")).toBeNull();
+  });
+
+  it("goes back to the message box by a tap, or an action you can hear", () => {
+    draw();
+    fireEvent.click(screen.getByText("A soup"));
+    expect(onEdit.mock.calls).toEqual([["send-1"]]);
+    const words = reactProps(
+      screen.getByLabelText("You, not sent: A soup"),
+    ) as {
+      accessibilityActions: object[];
+      onAccessibilityAction: (e: object) => void;
+    };
+    expect(words.accessibilityActions).toEqual([
+      { name: "edit", label: "Edit" },
+    ]);
+    act(() =>
+      words.onAccessibilityAction({ nativeEvent: { actionName: "edit" } }),
+    );
+    expect(onEdit).toHaveBeenCalledTimes(2);
   });
 });

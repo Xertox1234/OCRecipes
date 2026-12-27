@@ -9,7 +9,8 @@ import { closeIfDayOver } from "./day-over";
  * When messages are read back, each block takes the card row's current state
  * — status (saved / replaced / expired), stored edits, and the receipt once
  * saved — so a reopened chat shows a locked or saved card as it is now. A
- * log applied at once keeps its `loggedAtOnce` mark only while Undo is open.
+ * log applied at once keeps its `loggedAtOnce` mark only while Undo is open,
+ * and says `takenBack` for good once it was undone.
  * One batch read, and none at all when no message carries a card.
  *
  * A live card whose day is over in the user's timezone is served as expired,
@@ -59,6 +60,9 @@ export async function enrichWriteCardBlocks(
           return {
             ...rest,
             ...(stillUndoable && { loggedAtOnce: true as const }),
+            ...(row.savedRefs?.takenBack !== undefined && {
+              takenBack: row.savedRefs.takenBack,
+            }),
             payload: row.payload,
             edits: storedEdits(row),
             status: tz ? closeIfDayOver(row, tz, now).status : row.status,
