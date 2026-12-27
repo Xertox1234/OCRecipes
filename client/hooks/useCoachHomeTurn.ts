@@ -6,7 +6,6 @@
  */
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { AccessibilityInfo, Platform } from "react-native";
-import * as Haptics from "expo-haptics";
 import {
   type QueryClient,
   type QueryKey,
@@ -33,7 +32,7 @@ import {
 } from "@/components/coach/timeline-utils";
 import { type CoachSend, sendFates } from "@/components/coach/unsent-utils";
 import { useCoachPhotoSend } from "@/hooks/useCoachPhotoSend";
-import { useHaptics } from "@/hooks/useHaptics";
+import { useKitHaptics } from "@/components/kit/useKitHaptics";
 import { useNetworkStatus } from "@/hooks/useNetworkStatus";
 import { useReplySpeech } from "@/hooks/useReplySpeech";
 import { useCoachStream } from "@/hooks/useCoachStream";
@@ -144,7 +143,7 @@ export function useCoachHomeTurn({
       focused ? viewCoachConversation(queryClient, conversationId) : undefined,
     [focused, queryClient, conversationId],
   );
-  const haptics = useHaptics();
+  const haptic = useKitHaptics();
   const [inputText, setInputText] = useState("");
   const [sentText, setSentText] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -632,7 +631,7 @@ export function useCoachHomeTurn({
     if (fromComposer) {
       setInputText("");
       // The return key and the button alike; a chip or a card has its own.
-      haptics.impact(Haptics.ImpactFeedbackStyle.Light);
+      haptic("confirm");
     }
     handoffRef.current = handoff;
     finderTapRef.current = finderAction !== undefined;

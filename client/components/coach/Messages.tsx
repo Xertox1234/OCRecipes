@@ -5,7 +5,7 @@
  * Spec: docs/superpowers/specs/2026-12-25-line-parts.md, Messages.
  */
 import React, { memo } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
+import { Pressable, StyleSheet, View, type ViewInstance } from "react-native";
 import Animated, { FadeIn, FadeInUp } from "react-native-reanimated";
 
 import {
@@ -27,10 +27,15 @@ import { spokenMarkdown } from "@shared/lib/markdown-text";
 export const YourWords = memo(function YourWords({
   text,
   animateEntry = false,
+  lifting = false,
+  wordsRef,
 }: {
   text: string;
   /** Just sent. A saved message appears in place. */
   animateEntry?: boolean;
+  /** The words are on their way here from the message line (`SendLift`). */
+  lifting?: boolean;
+  wordsRef?: React.Ref<ViewInstance>;
 }) {
   const { theme } = useTheme();
   const { reducedMotion } = useAccessibility();
@@ -38,7 +43,7 @@ export const YourWords = memo(function YourWords({
   return (
     <Animated.View
       entering={
-        animateEntry && !reducedMotion
+        animateEntry && !lifting && !reducedMotion
           ? FadeInUp.duration(chatSentEntrance.duration)
               .easing(chatSentEntrance.easing)
               .withInitialValues({
@@ -52,9 +57,15 @@ export const YourWords = memo(function YourWords({
       accessibilityRole="text"
       accessibilityLabel={`You: ${text}`}
     >
-      <ThemedText style={[styles.yourText, { color: theme.link }]}>
-        {text}
-      </ThemedText>
+      <View
+        ref={wordsRef}
+        collapsable={false}
+        style={[styles.yourPlace, lifting && styles.hidden]}
+      >
+        <ThemedText style={[yourTextStyle, { color: theme.link }]}>
+          {text}
+        </ThemedText>
+      </View>
     </Animated.View>
   );
 });
@@ -97,7 +108,13 @@ export const UnsentWords = memo(function UnsentWords({
           if (e.nativeEvent.actionName === "edit") onEdit(id);
         }}
       >
-        <ThemedText style={[styles.yourText, { color: theme.textSecondary }]}>
+        <ThemedText
+          style={[
+            styles.yourPlace,
+            yourTextStyle,
+            { color: theme.textSecondary },
+          ]}
+        >
           {text}
         </ThemedText>
       </Pressable>
@@ -212,8 +229,9 @@ const styles = StyleSheet.create({
     marginTop: Spacing.lg,
     marginBottom: Spacing.md,
   },
+  yourPlace: { maxWidth: "80%" },
+  hidden: { opacity: 0 },
   yourText: {
-    maxWidth: "80%",
     fontFamily: FontFamily.medium,
     fontWeight: "500",
     fontSize: 16,
@@ -240,3 +258,6 @@ const styles = StyleSheet.create({
   rest: { fontFamily: FontFamily.medium, fontSize: 16, lineHeight: 24 },
   older: { fontFamily: FontFamily.medium, fontSize: 14, lineHeight: 21 },
 });
+
+/** Also what `SendLift` draws, so the words land as they are. */
+export const yourTextStyle = styles.yourText;

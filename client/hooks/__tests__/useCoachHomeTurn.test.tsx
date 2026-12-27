@@ -180,7 +180,7 @@ describe("useCoachHomeTurn", () => {
     act(() => stream.options?.onError("boom", "INTERNAL_ERROR"));
     act(() => result.current.setInputText("lunch?"));
     await act(async () => void (await result.current.send()));
-    expect(buzz).toHaveBeenCalledTimes(1);
+    expect(buzz).toHaveBeenCalledExactlyOnceWith("medium");
   });
 
   it("does not track the reply's text on the screen", () => {

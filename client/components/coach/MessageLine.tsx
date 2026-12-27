@@ -30,7 +30,8 @@ import { AbsoluteFill, FontFamily, Spacing } from "@/constants/theme";
 import { useTheme } from "@/hooks/useTheme";
 
 const ROUND = 60;
-const LINE_HEIGHT = 22;
+/** The message's own, so the words lift off as they are. */
+const LINE_HEIGHT = 24;
 const MAX_LINES = 5;
 
 export function MessageLine({
@@ -87,31 +88,33 @@ export function MessageLine({
 
   return (
     <View style={styles.line}>
-      <View ref={wordsRef} collapsable={false} style={styles.words}>
-        <FocusTextInput
-          focusRing={false}
-          style={[
-            styles.input,
-            {
-              color: theme.text,
-              maxHeight: LINE_HEIGHT * MAX_LINES * fontScale + 2 * Spacing.md,
-            },
-          ]}
-          value={value}
-          onChangeText={onChangeText}
-          onSubmitEditing={send}
-          onFocus={() => onFocused(true)}
-          onBlur={() => onFocused(false)}
-          placeholder={placeholder}
-          placeholderTextColor={theme.textSecondary}
-          selectionColor={theme.control}
-          cursorColor={theme.control}
-          multiline
-          submitBehavior="submit"
-          returnKeyType="send"
-          maxLength={CHAT_MESSAGE_MAX_LENGTH}
-          accessibilityLabel="Message your Coach"
-        />
+      <View style={styles.words}>
+        <View ref={wordsRef} collapsable={false}>
+          <FocusTextInput
+            focusRing={false}
+            style={[
+              styles.input,
+              {
+                color: theme.text,
+                maxHeight: LINE_HEIGHT * MAX_LINES * fontScale + 2 * Spacing.md,
+              },
+            ]}
+            value={value}
+            onChangeText={onChangeText}
+            onSubmitEditing={send}
+            onFocus={() => onFocused(true)}
+            onBlur={() => onFocused(false)}
+            placeholder={placeholder}
+            placeholderTextColor={theme.textSecondary}
+            selectionColor={theme.control}
+            cursorColor={theme.control}
+            multiline
+            submitBehavior="submit"
+            returnKeyType="send"
+            maxLength={CHAT_MESSAGE_MAX_LENGTH}
+            accessibilityLabel="Message your Coach"
+          />
+        </View>
       </View>
       {scan}
       <View style={[styles.round, { backgroundColor: theme.accentSolid }]}>

@@ -5,7 +5,7 @@
  * token redraws this and not the screen (audit 2026-12-19, M10).
  */
 import React from "react";
-import { StyleSheet, View } from "react-native";
+import { StyleSheet, View, type ViewInstance } from "react-native";
 
 import { CoachWords, YourWords } from "@/components/coach/Messages";
 import type { CoachSendKind } from "@/components/coach/coach-photo-utils";
@@ -24,6 +24,8 @@ export function CoachLiveExchange({
   isStreaming,
   textStore,
   pendingReply,
+  lifting = false,
+  wordsRef,
 }: {
   sentText: string;
   /** The timeline already draws the question. */
@@ -34,6 +36,9 @@ export function CoachLiveExchange({
   textStore: StreamTextStore;
   /** The finished reply, shown until its saved copy is fetched. */
   pendingReply: string | null;
+  /** For the question, see `YourWords`. */
+  lifting?: boolean;
+  wordsRef?: React.Ref<ViewInstance>;
 }) {
   const { content, status, tool, pendingSlots } = useStreamText(textStore);
   const words = isStreaming ? content : (pendingReply ?? "");
@@ -41,7 +46,14 @@ export function CoachLiveExchange({
   const step = status.replace(/…+$/, "");
   return (
     <View style={styles.live}>
-      {questionSaved ? null : <YourWords text={sentText} animateEntry />}
+      {questionSaved ? null : (
+        <YourWords
+          text={sentText}
+          animateEntry
+          lifting={lifting}
+          wordsRef={wordsRef}
+        />
+      )}
       {photoKind !== null ? (
         <WaitingLine words={photoThinkingStep(photoKind)} shape="flat" quiet />
       ) : isStreaming ? (

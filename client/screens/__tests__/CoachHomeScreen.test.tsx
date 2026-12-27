@@ -208,6 +208,7 @@ const {
     screenContext: undefined as string | undefined,
     pages: [] as { id: number }[][],
     scrollToEnd: () => {},
+    inputText: "",
     setInputText: vi.fn(),
     readChat: vi.fn(async () => true),
   },
@@ -507,10 +508,32 @@ vi.mock("@/components/coach/CoachGrocerySheet", () => ({
 vi.mock("@/hooks/useGroceryRemoval", () => ({
   useGroceryRemovals: () => ({ undo: null }),
 }));
+const { listEnd, lift } = vi.hoisted(() => ({
+  listEnd: vi.fn(),
+  lift: { off: false, flying: false, begin: vi.fn(), end: vi.fn() },
+}));
+vi.mock("@/components/coach/SendLift", () => ({
+  SendLift: () => null,
+  useSendLift: (off: boolean) => {
+    lift.off = off;
+    return {
+      lift: null,
+      wordsRef: { current: null },
+      messageRef: { current: null },
+      begin: lift.begin,
+      end: lift.end,
+      isFlying: () => lift.flying,
+    };
+  },
+}));
 vi.mock("@/components/coach/TimelineList", () => ({
   AiNotice: () => <span>Your Coach is AI, not a person.</span>,
-  TimelineList: (props: typeof list.props) => {
+  TimelineList: ({
+    ref,
+    ...props
+  }: typeof list.props & { ref?: React.Ref<object> }) => {
     list.props = props;
+    React.useImperativeHandle(ref, () => ({ scrollToEnd: listEnd }));
     return (
       <>
         <OpenWeekButton />
@@ -610,7 +633,7 @@ vi.mock("@/hooks/useCoachHomeTurn", () => ({
     turn.pages = p.pages;
     turn.scrollToEnd = p.scrollToEnd;
     return {
-      inputText: "",
+      inputText: turn.inputText,
       setInputText: turn.setInputText,
       readChat: turn.readChat,
       error: null,
@@ -2183,6 +2206,11 @@ describe("CoachHomeScreen: the message line", () => {
     pro.value = true;
     mic.mode = "off";
     turn.sentText = null;
+    turn.inputText = "";
+    phone.screenReader = false;
+    lift.flying = false;
+    lift.begin.mockClear();
+    lift.end.mockClear();
     plus.toggle.mockClear();
     navigate.mockClear();
   });
@@ -2214,6 +2242,41 @@ describe("CoachHomeScreen: the message line", () => {
     mic.mode = "locked";
     rerender(<CoachHomeScreen />);
     expect(chat.bar?.button).toBe("stop");
+  });
+
+  it("lifts typed words into the chat, and lands them if they weren't sent", async () => {
+    turn.inputText = "a soup";
+    mic.send.mockResolvedValueOnce(true).mockResolvedValueOnce(false);
+    render(<CoachHomeScreen />);
+    await act(async () => chat.bar?.onSend());
+    expect(lift.begin).toHaveBeenCalledExactlyOnceWith("a soup");
+    expect(lift.begin.mock.invocationCallOrder[0]).toBeLessThan(
+      mic.send.mock.invocationCallOrder.at(-1)!,
+    );
+    expect(lift.end).not.toHaveBeenCalled();
+    await act(async () => chat.bar?.onSend());
+    expect(lift.end).toHaveBeenCalledTimes(1);
+  });
+
+  it("doesn't lift what was said aloud", async () => {
+    render(<CoachHomeScreen />);
+    await act(async () => void mic.props.onSend("a soup"));
+    expect(lift.begin).not.toHaveBeenCalled();
+  });
+
+  it("goes to the end at once under words on their way", () => {
+    render(<CoachHomeScreen />);
+    act(() => turn.scrollToEnd());
+    expect(listEnd).toHaveBeenLastCalledWith(true);
+    lift.flying = true;
+    act(() => turn.scrollToEnd());
+    expect(listEnd).toHaveBeenLastCalledWith(false);
+  });
+
+  it("has no lift with a screen reader", () => {
+    phone.screenReader = true;
+    render(<CoachHomeScreen />);
+    expect(lift.off).toBe(true);
   });
 
   it("sends nothing while a reply is on its way", () => {

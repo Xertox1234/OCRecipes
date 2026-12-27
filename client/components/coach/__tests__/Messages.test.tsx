@@ -50,7 +50,7 @@ describe("YourWords", () => {
     expect(size).toBe("16px");
     expect(color).toBe(rgb(themeFor("light", "orange").link));
     expect(el!.style.fontFamily).toBe(FontFamily.medium);
-    expect(el!.style.maxWidth).toBe("80%");
+    expect(el!.parentElement!.style.maxWidth).toBe("80%");
     for (let n: HTMLElement | null = el; n; n = n.parentElement)
       expect(n.style.backgroundColor).toBe("");
   });
@@ -63,6 +63,14 @@ describe("YourWords", () => {
     Object.assign(look, { accent: id, scheme });
     renderComponent(<YourWords text="Hi" />);
     expect(looks("Hi").color).toBe(rgb(themeFor(scheme, id).link));
+  });
+
+  it("is hidden while its words are on their way, but still read aloud", () => {
+    const { rerender } = renderComponent(<YourWords text="Hi" lifting />);
+    expect(looks("Hi").el!.parentElement!.style.opacity).toBe("0");
+    expect(screen.getByLabelText("You: Hi")).toBeTruthy();
+    rerender(<YourWords text="Hi" />);
+    expect(looks("Hi").el!.parentElement!.style.opacity).not.toBe("0");
   });
 
   it("keeps clear of a card above it, which brings no space of its own", () => {
