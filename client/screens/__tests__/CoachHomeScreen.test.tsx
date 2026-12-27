@@ -457,7 +457,15 @@ vi.mock("@/components/coach/CoachVoiceCallBar", () => ({
   default: () => <p>call bar</p>,
 }));
 vi.mock("@/components/coach/CoachLiveExchange", () => ({
-  CoachLiveExchange: (p: { sentText: string }) => <p>{p.sentText}</p>,
+  CoachLiveExchange: (p: {
+    sentText: string;
+    lifting?: boolean;
+    wordsRef?: unknown;
+  }) => (
+    <p data-lifting={p.lifting} data-place={p.wordsRef === lift.place}>
+      {p.sentText}
+    </p>
+  ),
 }));
 vi.mock("@/components/coach/CoachPlusMenu", () => ({
   default: () => null,
@@ -514,6 +522,7 @@ const { listEnd, lift } = vi.hoisted(() => ({
     now: null as object | null,
     off: false,
     flying: false,
+    place: () => {},
     begin: vi.fn(),
     end: vi.fn(),
   },
@@ -525,7 +534,8 @@ vi.mock("@/components/coach/SendLift", () => ({
     return {
       lift: lift.now,
       wordsRef: { current: null },
-      messageRef: { current: null },
+      messageRef: lift.place,
+      screenRef: { current: null },
       chatRef: { current: null },
       begin: lift.begin,
       end: lift.end,
@@ -2207,6 +2217,9 @@ describe("CoachHomeScreen: the menu", () => {
   });
 });
 
+/** For tests that name something else `chat`. */
+const lineBar = () => chat.bar;
+
 describe("CoachHomeScreen: the message line", () => {
   const scan = () => screen.getByText("scan icon");
   afterEach(() => {
@@ -2288,6 +2301,20 @@ describe("CoachHomeScreen: the message line", () => {
     lift.now = null;
     rerender(<CoachHomeScreen />);
     expect(chat.bar?.leaving).toBe(false);
+  });
+
+  it("hides the message its words are on their way to, and shows it after", () => {
+    const sent = () => {
+      const { container } = render(<>{list.props.footer}</>);
+      return container.querySelector("p")!.dataset;
+    };
+    turn.sentText = "a soup";
+    lift.now = { id: 1 };
+    const { rerender } = render(<CoachHomeScreen />);
+    expect(sent()).toMatchObject({ lifting: "true", place: "true" });
+    lift.now = null;
+    rerender(<CoachHomeScreen />);
+    expect(sent().lifting).toBe("false");
   });
 
   it("has no lift with a screen reader", () => {
@@ -2471,6 +2498,17 @@ describe("CoachHomeScreen: cooking", () => {
       expect(button()!.dataset.on).toBe("true");
       act(() => endChatCook());
       expect(words.args.allowed).toBe(false);
+    });
+
+    it("lets a typed question go while it listens", () => {
+      const view = tapCard(start);
+      words.state.on = true;
+      view.rerender(<CoachHomeScreen />);
+      expect(lineBar()?.button).toBe("stop");
+      turn.inputText = "how long?";
+      view.rerender(<CoachHomeScreen />);
+      expect(lineBar()?.button).toBe("send");
+      turn.inputText = "";
     });
 
     it("moves the step on a word, and sends nothing it hears", () => {

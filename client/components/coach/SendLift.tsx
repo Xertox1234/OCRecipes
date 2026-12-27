@@ -4,7 +4,7 @@
  * hidden until they land, and shown in the same step that takes them away.
  * Spec: docs/superpowers/specs/2026-12-25-line-parts.md, SendLift.
  */
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { StyleSheet, Text, View, type ViewInstance } from "react-native";
 import Animated, {
   interpolateColor,
@@ -34,12 +34,18 @@ const placeOf = (view: ViewInstance): Rect => {
   const { x, y, width, height } = view.getBoundingClientRect();
   return { x, y, width, height };
 };
+/** Within the screen, whose column starts further in on a tablet. */
+const within = (screen: ViewInstance | null, { x, y, ...size }: Rect): Rect => {
+  const corner = screen ? placeOf(screen) : { x: 0, y: 0 };
+  return { x: x - corner.x, y: y - corner.y, ...size };
+};
 
 /** @param off Reduce Motion or a screen reader: the message just appears. */
 export function useSendLift(off: boolean) {
   const [lift, setLift] = useState<Lift | null>(null);
   const wordsRef = useRef<ViewInstance>(null);
-  const messageRef = useRef<ViewInstance>(null);
+  const message = useRef<ViewInstance>(null);
+  const screenRef = useRef<ViewInstance>(null);
   const chatRef = useRef<ViewInstance>(null);
   const count = useRef(0);
   const flying = useRef(false);
@@ -49,11 +55,18 @@ export function useSendLift(off: boolean) {
     flying.current = false;
     setLift(null);
   };
+  /** The message going takes its words along: not sent, or saved already. */
+  const messageRef = useCallback((view: ViewInstance | null) => {
+    message.current = view;
+    if (view || !flying.current) return;
+    flying.current = false;
+    setLift(null);
+  }, []);
   /** Just before the words leave the line. One still in the air lands. */
   const begin = (typed: string) => {
     const text = typed.trim();
     if (off || !text || !wordsRef.current) return end();
-    const line = placeOf(wordsRef.current);
+    const line = within(screenRef.current, placeOf(wordsRef.current));
     count.current += 1;
     flying.current = true;
     setLift({
@@ -75,12 +88,13 @@ export function useSendLift(off: boolean) {
       setLift((prev) => (prev?.id === waiting ? null : prev));
     };
     const look = () => {
-      const now = messageRef.current ? placeOf(messageRef.current) : null;
+      const now = message.current ? placeOf(message.current) : null;
       if (now && samePlace(before, now)) {
         // Taller than the chat: the words would fly over what is above it.
         const top = chatRef.current ? placeOf(chatRef.current).y : 0;
         if (now.y < top) return giveUp();
-        setLift((prev) => (prev?.id === waiting ? { ...prev, to: now } : prev));
+        const to = within(screenRef.current, now);
+        setLift((prev) => (prev?.id === waiting ? { ...prev, to } : prev));
         return;
       }
       if (Date.now() - started > PLACE_WAIT_MS) return giveUp();
@@ -95,6 +109,8 @@ export function useSendLift(off: boolean) {
     lift,
     wordsRef,
     messageRef,
+    /** What `SendLift` is drawn over. */
+    screenRef,
     /** What the messages are clipped to. */
     chatRef,
     begin,
@@ -104,7 +120,7 @@ export function useSendLift(off: boolean) {
   };
 }
 
-/** Over the whole screen, which `getBoundingClientRect` measures from. */
+/** Over the whole of `screenRef`, whose corner its places are from. */
 export function SendLift({
   lift,
   onLanded,

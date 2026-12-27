@@ -454,6 +454,7 @@ export default function CoachHomeScreen() {
     lift,
     wordsRef,
     messageRef,
+    screenRef,
     chatRef,
     begin: beginLift,
     end: endLift,
@@ -1352,7 +1353,7 @@ export default function CoachHomeScreen() {
   );
 
   return (
-    <View style={styles.root}>
+    <View ref={screenRef} collapsable={false} style={styles.root}>
       {/* TalkBack has no accessibilityViewIsModal: hide the chat itself
           while the menu, the day or the week is open so focus stays there. */}
       <View
@@ -1381,7 +1382,9 @@ export default function CoachHomeScreen() {
               busy={composerBusy}
               button={lineButton({
                 text: inputText,
-                talking: talk.mode !== "off" || listening,
+                // Typed words can go while the step listens.
+                talking:
+                  talk.mode !== "off" || (listening && !inputText.trim()),
                 micAvailable: true,
               })}
               leaving={lift !== null}

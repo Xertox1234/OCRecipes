@@ -5,6 +5,15 @@ import type { ViewInstance } from "react-native";
 import { renderComponent } from "../../../../test/utils/render-component";
 import { SendLift, useSendLift } from "../SendLift";
 
+// The shared mock never says that a spring has finished.
+vi.mock("react-native-reanimated", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("react-native-reanimated")>()),
+  withSpring: (to: number, _config: object, done?: (ok: boolean) => void) => {
+    done?.(true);
+    return to;
+  },
+}));
+
 const view = (rect: () => { x: number; y: number; width: number }) =>
   ({
     getBoundingClientRect: () => ({ height: 24, ...rect() }),
@@ -20,7 +29,8 @@ describe("useSendLift", () => {
 
   function setup(off = false) {
     const hook = renderHook(() => useSendLift(off));
-    const { wordsRef, messageRef } = hook.result.current;
+    const { wordsRef, messageRef: place } = hook.result.current;
+    const messageRef = (at: ViewInstance | null) => act(() => place(at));
     wordsRef.current = view(() => ({ x: 16, y: 688, width: 250 }));
     return { ...hook, messageRef, now: () => hook.result.current };
   }
@@ -28,7 +38,7 @@ describe("useSendLift", () => {
   it("waits for the message to hold still, then goes there", () => {
     const { now, messageRef } = setup();
     let y = 560;
-    messageRef.current = view(() => ({ x: 280, y: (y -= 10), width: 80 }));
+    messageRef(view(() => ({ x: 280, y: (y -= 10), width: 80 })));
     act(() => now().begin(" a soup "));
     // From where the words are, inside the line's own space above them.
     expect(now().lift).toMatchObject({
@@ -39,7 +49,7 @@ describe("useSendLift", () => {
     expect(now().isFlying()).toBe(true);
     frames(100);
     expect(now().lift?.to).toBeNull();
-    messageRef.current = view(() => ({ x: 280, y: 500, width: 80 }));
+    messageRef(view(() => ({ x: 280, y: 500, width: 80 })));
     frames(60);
     expect(now().lift?.to).toEqual({ x: 280, y: 500, width: 80, height: 24 });
     act(() => now().end(now().lift?.id));
@@ -60,11 +70,34 @@ describe("useSendLift", () => {
   it("gives up on a message that starts above the chat", () => {
     const { now, messageRef } = setup();
     now().chatRef.current = view(() => ({ x: 0, y: 110, width: 402 }));
-    messageRef.current = view(() => ({ x: 80, y: 60, width: 296 }));
+    messageRef(view(() => ({ x: 80, y: 60, width: 296 })));
     act(() => now().begin("a very long soup"));
     frames(60);
     expect(now().lift).toBeNull();
     expect(now().isFlying()).toBe(false);
+  });
+
+  it("ends when the message goes, as when it wasn't sent", () => {
+    const { now, messageRef } = setup();
+    act(() => now().begin("a soup"));
+    messageRef(view(() => ({ x: 280, y: 500, width: 80 })));
+    frames(60);
+    expect(now().lift?.to).not.toBeNull();
+    messageRef(null);
+    expect(now().lift).toBeNull();
+    expect(now().isFlying()).toBe(false);
+  });
+
+  it("goes by the screen's own corner, as in a tablet's column", () => {
+    const { now, messageRef } = setup();
+    now().screenRef.current = view(() => ({ x: 137, y: 20, width: 560 }));
+    act(() => now().begin("a soup"));
+    messageRef(view(() => ({ x: 500, y: 500, width: 80 })));
+    frames(60);
+    expect(now().lift).toMatchObject({
+      from: { x: 16 - 137, y: 680 },
+      to: { x: 363, y: 480 },
+    });
   });
 
   it("a second send ends the first, whose landing then changes nothing", () => {
@@ -85,6 +118,18 @@ describe("useSendLift", () => {
 });
 
 describe("SendLift", () => {
+  it("says it has landed, once there is a place to go", () => {
+    const at = { x: 280, y: 500, width: 80, height: 24 };
+    const lift = { id: 7, text: "a soup", from: { ...at, x: 16 } };
+    const onLanded = vi.fn();
+    const { rerender } = renderComponent(
+      <SendLift lift={{ ...lift, to: null }} onLanded={onLanded} />,
+    );
+    expect(onLanded).not.toHaveBeenCalled();
+    rerender(<SendLift lift={{ ...lift, to: at }} onLanded={onLanded} />);
+    expect(onLanded).toHaveBeenCalledExactlyOnceWith(7);
+  });
+
   it("draws the words as wide as the message, out of a screen reader's way", () => {
     const at = { x: 280, y: 500, width: 80, height: 24 };
     renderComponent(

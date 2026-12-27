@@ -1,25 +1,26 @@
 ---
-title: "Coach v2: two phone checks left over from the audit Low findings"
+title: "Coach v2: three phone checks"
 status: backlog
 priority: low
 created: 2026-12-24
-updated: 2026-12-24
+updated: 2026-12-27
 assignee:
 labels: [coach, performance, accessibility]
 github_issue:
 human_led: true
 ---
 
-# Coach v2: two phone checks left over from the audit Low findings
+# Coach v2: three phone checks
 
 ## Summary
 
 Measure the cost of the card layout animations, and check where screen-reader focus lands
-when a Coach card or the side menu opens. Both need a real phone.
+when a Coach card or the side menu opens, and feel the message line's send. All need a real
+phone.
 
 ## Background
 
-These are L18 and part of the review notes in
+The first two are L18 and part of the review notes in
 `todos/archive/P3-2026-12-19-coach-v2-audit-low-findings.md` (its criteria 12 and 20). Neither
 can be settled by reading code or by Vitest.
 

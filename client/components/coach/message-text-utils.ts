@@ -70,7 +70,7 @@ const ABOUT_THE_LOG = /\b(?:logged|undo)\b/i;
  * it is said, as any answer can hold a number and "today".
  */
 const DAY_TOTAL =
-  /^(?:that['’]s|that (?:brings|puts|makes) you|you['’]re (?:now )?at|your (?:day|total))\b.*\d|\bso far\b.*\d|\d.*\bso far\b/i;
+  /^(?:that (?:brings|puts|makes|leaves) you|you['’]re (?:now )?at|you['’]ve (?:now )?had|(?:your|today['’]s) (?:daily |new )?total|total (?:for )?today|today you['’](?:re at|ve had)|your day (?:is|stands|comes))\b.*\d|^that['’]s\b.*\d.*\b(?:today|for the day|(?:kcal|calories) in total)\b|^you (?:now |still )?have\b.*\d.*\bleft (?:for )?today\b|\bso far\b.*\d|\d.*\bso far\b/i;
 
 /**
  * A reply without the paragraphs that say a food was logged, for when it was
