@@ -88,9 +88,20 @@ vi.mock("@/hooks/useAccessibility", () => ({
   useAccessibility: () => mockAccessibility,
 }));
 
+// The app's own layout, with one flag to try the tab bar it no longer draws.
 const mockCoachV2 = vi.hoisted(() => ({ enabled: false }));
-vi.mock("@/hooks/useCoachV2", () => ({
-  useCoachV2: () => ({ enabled: mockCoachV2.enabled, setEnabled: vi.fn() }),
+vi.mock("@/navigation/main-tabs-layout", () => ({
+  MAIN_TABS_LAYOUT: {
+    get startOnCoach() {
+      return mockCoachV2.enabled;
+    },
+    get tabBarHidden() {
+      return mockCoachV2.enabled;
+    },
+    get sheetLocked() {
+      return mockCoachV2.enabled;
+    },
+  },
 }));
 
 vi.mock("@/hooks/useTheme", () => ({

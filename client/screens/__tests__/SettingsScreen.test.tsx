@@ -802,7 +802,15 @@ describe("SettingsScreen legal links", () => {
   });
 });
 
-describe("SettingsScreen — New Coach home switch in a release build", () => {
+describe("SettingsScreen — one Coach", () => {
+  it("has no switch between two Coaches", () => {
+    renderComponent(<SettingsScreen />);
+
+    expect(screen.queryByRole("button", { name: /New Coach home/ })).toBeNull();
+  });
+});
+
+describe("SettingsScreen — development-only rows in a release build", () => {
   const g = globalThis as Record<string, unknown>;
   let wasDev: unknown;
   beforeEach(() => {
@@ -813,50 +821,13 @@ describe("SettingsScreen — New Coach home switch in a release build", () => {
     g.__DEV__ = wasDev;
   });
 
-  it("shows the switch, and still hides the development-only rows", () => {
+  it("hides them", () => {
     renderComponent(<SettingsScreen />);
 
-    expect(
-      screen.getByRole("button", { name: "New Coach home (preview)" }),
-    ).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Kit gallery" })).toBeNull();
     expect(
       screen.queryByRole("button", { name: "Realtime voice test" }),
     ).toBeNull();
-  });
-
-  it("says the new home is on now, not after a reopen", async () => {
-    renderComponent(<SettingsScreen />);
-
-    fireEvent.click(
-      screen.getByRole("button", { name: "New Coach home (preview)" }),
-    );
-
-    await waitFor(() =>
-      expect(mockToast.success).toHaveBeenCalledWith("New Coach home on"),
-    );
-  });
-
-  it("says so when the switch could not be saved", async () => {
-    const AsyncStorage = (
-      await import("@react-native-async-storage/async-storage")
-    ).default;
-    const setItem = vi
-      .spyOn(AsyncStorage, "setItem")
-      .mockRejectedValueOnce(new Error("disk full"));
-    renderComponent(<SettingsScreen />);
-
-    fireEvent.click(
-      screen.getByRole("button", { name: "New Coach home (preview)" }),
-    );
-
-    await waitFor(() =>
-      expect(mockToast.error).toHaveBeenCalledWith(
-        "Couldn't save that. Try again.",
-      ),
-    );
-    expect(mockToast.success).not.toHaveBeenCalled();
-    setItem.mockRestore();
   });
 });
 

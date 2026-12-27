@@ -7,8 +7,7 @@ import { renderComponent } from "../../../test/utils/render-component";
 import AiSendScreen from "../AiSendScreen";
 import AiSendsScreen from "../AiSendsScreen";
 
-const { coach, focus, log, navigate, openAt, params } = vi.hoisted(() => ({
-  coach: { v2: true },
+const { focus, log, navigate, openAt, params } = vi.hoisted(() => ({
   openAt: vi.fn(),
   focus: vi.fn(),
   log: { value: {} as Record<string, unknown> },
@@ -16,9 +15,6 @@ const { coach, focus, log, navigate, openAt, params } = vi.hoisted(() => ({
   params: { value: {} as Record<string, unknown> },
 }));
 vi.mock("@/hooks/useAiSends", () => ({ useAiSends: () => log.value }));
-vi.mock("@/hooks/useCoachV2", () => ({
-  useCoachV2: () => ({ enabled: coach.v2 }),
-}));
 vi.mock("@/navigation/openCoachConversation", () => ({
   openCoachAtMessage: openAt,
 }));
@@ -180,8 +176,7 @@ describe("AiSendScreen", () => {
 });
 
 describe("Open this in the chat", () => {
-  const open = (over: Partial<AiSendEntry>, v2 = true) => {
-    coach.v2 = v2;
+  const open = (over: Partial<AiSendEntry>) => {
     params.value = { entry: entry(over) };
     renderComponent(<AiSendScreen />);
     return screen.queryByRole("button", { name: "Open this in the chat" });
@@ -193,10 +188,9 @@ describe("Open this in the chat", () => {
   });
 
   it.each([
-    ["the message is gone", { messageId: null }, true],
-    ["it was the recipe chat", { occasion: "recipe_chat", messageId: 7 }, true],
-    ["the old Coach is on", { messageId: 7 }, false],
-  ] as const)("isn't there when %s", (_why, over, v2) => {
-    expect(open(over, v2)).toBeNull();
+    ["the message is gone", { messageId: null }],
+    ["it was the recipe chat", { occasion: "recipe_chat", messageId: 7 }],
+  ] as const)("isn't there when %s", (_why, over) => {
+    expect(open(over)).toBeNull();
   });
 });

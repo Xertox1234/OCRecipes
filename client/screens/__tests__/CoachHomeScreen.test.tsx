@@ -1903,9 +1903,7 @@ describe("CoachHomeScreen: the menu", () => {
     pick("pantry");
     expect(navigate).toHaveBeenLastCalledWith("Pantry");
     pick("sideChats");
-    expect(navigate).toHaveBeenLastCalledWith("AllConversations", {
-      sideChats: true,
-    });
+    expect(navigate).toHaveBeenLastCalledWith("AllConversations");
     pick("scan");
     expect(navigate).toHaveBeenLastCalledWith("HomeTab");
   });

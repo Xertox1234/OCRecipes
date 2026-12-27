@@ -1,117 +1,60 @@
 // @vitest-environment jsdom
-// Task 14: Coach Pro renders the offer + adjust blocks with the real finder
-// components and sends their taps through its existing finder action path.
+// The Coach draws the offer + adjust blocks with the real finder components,
+// and their taps go out through its finder action path.
 import React from "react";
-import { screen, fireEvent } from "@testing-library/react";
+import { act, screen, fireEvent } from "@testing-library/react";
 import { renderComponent } from "../../../../test/utils/render-component";
 import * as Haptics from "expo-haptics";
-import CoachChat from "@/components/coach/CoachChat";
+import { CoachCardHost } from "@/components/coach/CoachCardHost";
+import { useCoachHomeFinder } from "@/hooks/useCoachHomeFinder";
+import type { CoachBlock } from "@shared/schemas/coach-blocks";
 import { finderActionSchema } from "@shared/schemas/recipe-finder";
 
-const { chat } = vi.hoisted(() => ({
-  chat: { messages: [] as unknown[], startStream: vi.fn() },
-}));
+const send = vi.fn(async (_action: unknown, _label: string) => true);
 
-// The camera button's send path (picker, compression, upload); the real
-// modules load Expo's native runtime.
-vi.mock("@/hooks/useCoachPhotoSend", () => {
-  // One object for every render: the real hook's callbacks are stable.
-  const value = {
-    openPhotoChooser: vi.fn(),
-    isSendingPhoto: false,
-    isPhotoBusy: () => false,
-  };
-  return { useCoachPhotoSend: () => value };
-});
-
-vi.mock("@/hooks/useCoachStream", () => ({
-  useCoachStream: () => ({
-    startStream: chat.startStream,
-    abortStream: vi.fn(),
-    streamingContent: "",
-    statusText: "",
-    isStreaming: false,
-    textStore: {
-      get: () => ({ content: "", status: "" }),
-      subscribe: () => () => {},
-      setContent: () => {},
-      setStatus: () => {},
-    },
-  }),
-}));
-vi.mock("@/components/UpgradeModal", () => ({ UpgradeModal: () => null }));
-// The chat's voice-call notice sheet (always mounted) draws its own Cancel.
-vi.mock("@/components/ConfirmationModal", () => ({
-  useConfirmationModal: () => ({
-    confirm: vi.fn(),
-    ConfirmationModal: () => null,
-    behindContentA11yProps: {},
-  }),
-}));
-vi.mock("@/hooks/useChat", () => ({
-  useChatMessages: () => ({ data: chat.messages }),
-  useDeleteChatMessageForRetry: () => ({ mutateAsync: vi.fn() }),
-  useSaveRecipeFromChat: () => ({ mutateAsync: vi.fn() }),
-}));
-vi.mock("@/hooks/useSpeechToText", () => ({
-  useSpeechToText: () => ({
-    isListening: false,
-    transcript: "",
-    isFinal: false,
-    volume: -2,
-    startListening: vi.fn(),
-    stopListening: vi.fn(),
-    error: null,
-  }),
-}));
-vi.mock("@/hooks/useTTS", () => ({
-  useTTS: () => ({
-    isSpeaking: false,
-    speakingMessageId: null,
-    speak: vi.fn(),
-    stop: vi.fn(),
-  }),
-}));
 vi.mock("@/hooks/usePremiumFeatures", () => ({
   usePremiumFeature: () => true,
 }));
 vi.mock("@/hooks/usePlanCheck", () => {
-  // One object, like the real hook's memoised callback — a fresh function per
-  // render would churn every useCallback that lists recheckPlan.
+  // One object, like the real hook's memoised callback.
   const plan = { planUnknown: false, recheckPlan: () => {} };
   return { usePlanCheck: () => plan };
 });
 vi.mock("@react-navigation/native", () => ({
   useNavigation: () => ({ navigate: vi.fn() }),
-  useIsFocused: () => true,
 }));
-// Thin stub to satisfy render; "Make this mine" is not under test here.
-// One stable mutateAsync, like useMutation's, so callback identities hold.
-const mockMakeSuggestion = vi.hoisted(() => ({ mutateAsync: vi.fn() }));
-vi.mock("@/hooks/useInspiredSuggestions", () => ({
-  useMakeSuggestion: () => mockMakeSuggestion,
-}));
-vi.mock("@/context/ToastContext", () => ({
-  useToast: () => ({ success: vi.fn(), error: vi.fn(), info: vi.fn() }),
+vi.mock("@/hooks/useMakeSuggestionFlow", () => ({
+  useMakeSuggestionFlow: () => ({ make: vi.fn(), makingId: null }),
 }));
 
-const warmUpHook = {
-  sendWarmUp: vi.fn(),
-  sendTextWarmUp: vi.fn(),
-  getWarmUpId: () => null,
-  reset: vi.fn(),
-};
+type Message = { id: number; content: string; blocks: unknown[] };
 
-function renderCoach() {
-  return renderComponent(
-    <CoachChat
-      conversationId={1}
-      onCreateConversation={vi.fn().mockResolvedValue(1)}
-      isCoachPro
-      warmUpHook={warmUpHook}
-    />,
+function Reply({ reply }: { reply: Message }) {
+  const search = useCoachHomeFinder({ send, onUpgrade: vi.fn() });
+  return (
+    <CoachCardHost
+      {...search}
+      finderPaused={false}
+      messageId={reply.id}
+      blocks={reply.blocks as CoachBlock[]}
+      content={reply.content}
+      live
+      liveCardId={null}
+      replyInFlight={false}
+      usedKeys={new Set()}
+      onAction={vi.fn()}
+      onQuickReply={vi.fn()}
+      cardEdits={{}}
+      onWriteCardEdit={vi.fn()}
+    />
   );
 }
+
+const show = (reply: Message) => renderComponent(<Reply reply={reply} />);
+const tap = (name: string) =>
+  act(async () => {
+    fireEvent.click(screen.getByRole("button", { name }));
+  });
 
 const FLOW = "00000000-0000-4000-8000-000000000000";
 const OFFER =
@@ -126,15 +69,11 @@ const flow = {
   dish: "Spaghetti & meatballs",
 };
 
-function message(id: number, content: string, blocks: unknown[]) {
-  return {
-    id,
-    role: "assistant",
-    content,
-    metadata: { blocks },
-    createdAt: new Date().toISOString(),
-  };
-}
+const message = (id: number, content: string, blocks: unknown[]): Message => ({
+  id,
+  content,
+  blocks,
+});
 
 const offerMessage = message(2, OFFER, [{ type: "recipe_offer", flow }]);
 const adjustMessage = message(
@@ -153,96 +92,77 @@ const adjustMessage = message(
 );
 
 beforeEach(() => {
-  chat.startStream.mockReset();
-  chat.messages = [];
+  vi.clearAllMocks();
 });
 
 describe("Coach — offer + adjust", () => {
-  it("shows the offer text and sends Search through the finder action path", () => {
-    chat.messages = [offerMessage];
-    renderCoach();
-    expect(screen.getByText(OFFER)).toBeDefined();
-    fireEvent.click(screen.getByRole("button", { name: "Search" }));
-    expect(chat.startStream).toHaveBeenCalledWith(1, "Search", {
-      finderAction: { type: "offer_search", flowId: FLOW },
-      writeCards: true,
-    });
+  it("sends Search through the finder action path", async () => {
+    show(offerMessage);
+    await tap("Search");
+    expect(send).toHaveBeenCalledExactlyOnceWith(
+      { type: "offer_search", flowId: FLOW },
+      "Search",
+    );
   });
 
-  it("renders the adjust card and Generate sends a schema-valid action", () => {
-    chat.messages = [offerMessage, adjustMessage];
-    renderCoach();
+  it("renders the adjust card and Generate sends a schema-valid action", async () => {
+    show(adjustMessage);
     expect(screen.getByText("Vegetarian")).toBeDefined();
-    expect(
-      screen.getByRole("button", { name: "No" }).getAttribute("aria-disabled"),
-    ).toBe("true");
     fireEvent.click(screen.getByRole("radio", { name: "Hot" }));
-    fireEvent.click(screen.getByRole("button", { name: "Generate" }));
-    expect(chat.startStream).toHaveBeenCalledTimes(1);
-    const [convId, label, opts] = chat.startStream.mock.calls[0];
-    expect(convId).toBe(1);
-    expect(label).toBe("Generate: 8 servings · hot · 30-60 minutes");
-    expect(opts.finderAction).toEqual({
-      type: "adjust_generate",
-      flowId: FLOW,
-      settings: { servings: 8, spice: "hot", time: "moderate" },
-    });
-    expect(finderActionSchema.safeParse(opts.finderAction).success).toBe(true);
+    await tap("Generate");
+    expect(send).toHaveBeenCalledExactlyOnceWith(
+      {
+        type: "adjust_generate",
+        flowId: FLOW,
+        settings: { servings: 8, spice: "hot", time: "moderate" },
+      },
+      "Generate: 8 servings · hot · 30-60 minutes",
+    );
+    expect(finderActionSchema.safeParse(send.mock.calls[0][0]).success).toBe(
+      true,
+    );
   });
 
-  it("Cancel sends adjust_cancel", () => {
-    chat.messages = [adjustMessage];
-    renderCoach();
-    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
-    expect(chat.startStream).toHaveBeenCalledWith(1, "Cancel", {
-      finderAction: { type: "adjust_cancel", flowId: FLOW },
-      writeCards: true,
-    });
+  it("Cancel sends adjust_cancel", async () => {
+    show(adjustMessage);
+    await tap("Cancel");
+    expect(send).toHaveBeenCalledExactlyOnceWith(
+      { type: "adjust_cancel", flowId: FLOW },
+      "Cancel",
+    );
   });
 
-  it("still renders old results and questions messages", () => {
-    chat.messages = [
-      message(4, "No community recipes matched.", [
-        {
-          type: "recipe_results",
-          source: "community",
-          items: [],
-          actions: ["generate"],
-          notice: "no_matches",
-          flow: { ...flow, stage: "results" },
-        },
-      ]),
-      message(5, "A few quick questions", [
-        {
-          type: "recipe_questions",
-          questions: [{ question: "Diet?", options: ["Vegan", "None"] }],
-          flow: { ...flow, stage: "clarifying" },
-        },
-      ]),
-    ];
-    renderCoach();
-    expect(screen.getByText("From the community")).toBeDefined();
-    expect(screen.getByText("Diet?")).toBeDefined();
+  it.each([
+    [
+      "results",
+      {
+        type: "recipe_results",
+        source: "community",
+        items: [],
+        actions: ["generate"],
+        notice: "no_matches",
+        flow: { ...flow, stage: "results" },
+      },
+      "From the community",
+    ],
+    [
+      "questions",
+      {
+        type: "recipe_questions",
+        questions: [{ question: "Diet?", options: ["Vegan", "None"] }],
+        flow: { ...flow, stage: "clarifying" },
+      },
+      "Diet?",
+    ],
+  ])("still renders an old %s message", (_kind, block, text) => {
+    show(message(4, "Here", [block]));
+    expect(screen.getByText(text)).toBeDefined();
   });
 
-  it("an unknown future block type falls back to the message text", () => {
-    chat.messages = [
-      message(6, "Here is something new.", [
-        { type: "recipe_future_thing", flow },
-      ]),
-    ];
-    renderCoach();
-    expect(screen.getByText("Here is something new.")).toBeDefined();
-  });
-});
-
-describe("Coach — finder tap haptic", () => {
-  it("a finder tap buzzes once, like RecipeChef's", () => {
-    chat.messages = [offerMessage];
-    renderCoach();
-    fireEvent.click(screen.getByRole("button", { name: "Yes" }));
-    expect(Haptics.impactAsync).toHaveBeenCalledTimes(1);
-    expect(Haptics.impactAsync).toHaveBeenCalledWith(
+  it("a finder tap buzzes once, like RecipeChef's", async () => {
+    show(offerMessage);
+    await tap("Yes");
+    expect(Haptics.impactAsync).toHaveBeenCalledExactlyOnceWith(
       Haptics.ImpactFeedbackStyle.Light,
     );
   });
