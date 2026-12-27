@@ -24,7 +24,7 @@ The cooking timer's ring was correct in the unit tests and wrong on an Android 1
 
 Four separate rules of the platform or the library:
 
-1. **A channel is permanent.** Android ignores later changes to sound, vibration and importance for a channel id that exists.
+1. **A channel is permanent.** For a channel id that exists, Android ignores later changes to sound and vibration, and never raises importance. (An app can still lower importance, as long as the user has not changed the channel, and update the name and description.)
 2. **Vibration is off unless asked for.** The channel needed `enableVibrate: true`; HIGH importance does not turn it on.
 3. **`channelId` is read from the `trigger`.** In `content` it is ignored without a warning.
 4. **Alarm usage is not enough on Android 16.** Android plays `USAGE_ALARM` as an ordinary notification unless the notification's category is alarm. expo-notifications 58 cannot set that (expo/expo#55844), so it needs our own native code.
