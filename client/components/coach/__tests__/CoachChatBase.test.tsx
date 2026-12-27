@@ -5,7 +5,7 @@
 // Paste — user report 2026-09-30). jsdom drops RN's boolean props, so the
 // TextInput double records what it receives.
 import React from "react";
-import { act } from "@testing-library/react";
+import { act, screen } from "@testing-library/react";
 import { renderComponent } from "../../../../test/utils/render-component";
 import { CoachChatBase } from "../CoachChatBase";
 
@@ -62,6 +62,25 @@ describe("CoachChatBase — input Return behaviour", () => {
     );
     expect(lastInput().multiline).toBe(true);
     expect(lastInput().blurOnSubmit).toBe(true);
+  });
+});
+
+describe("CoachChatBase — a bar of the caller's own", () => {
+  it("takes the place of the shared one, with the room it is given", () => {
+    renderComponent(
+      <CoachChatBase
+        {...base}
+        inputBar={<span>OWN-BAR</span>}
+        inputBarStyle={{ paddingBottom: 34 }}
+      >
+        {null}
+      </CoachChatBase>,
+    );
+    expect(screen.getByText("OWN-BAR").parentElement!.style.paddingBottom).toBe(
+      "34px",
+    );
+    expect(screen.queryByTestId("coach-composer-field")).toBeNull();
+    expect(textInputProps).toHaveLength(0);
   });
 });
 

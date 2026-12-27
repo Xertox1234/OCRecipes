@@ -32,11 +32,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { CoachChatBase } from "@/components/coach/CoachChatBase";
 import MemoryRefsTag from "@/components/coach/MemoryRefsTag";
-import {
-  HoldToTalkMic,
-  VoicePanel,
-  useHoldToTalk,
-} from "@/components/coach/HoldToTalk";
+import { HoldToTalkMic, useHoldToTalk } from "@/components/coach/HoldToTalk";
 import { CoachDrawer } from "@/components/coach/CoachDrawer";
 import { NewDot } from "@/components/NewDot";
 import { useHasUnreadGeneratedRecipe } from "@/hooks/useGeneratedRecipeNotices";
@@ -84,6 +80,7 @@ import { Button, KitText } from "@/components/kit";
 import { UpgradeModal } from "@/components/UpgradeModal";
 import { EmptyState } from "@/components/EmptyState";
 import { useAccessibility } from "@/hooks/useAccessibility";
+import { TalkBloom, TalkWords } from "@/components/coach/TalkBloom";
 import { useSpokenWords } from "@/hooks/useSpokenWords";
 import { messageSent } from "@/lib/composed-uses";
 import { useSpeaking } from "@/lib/speaking";
@@ -141,6 +138,7 @@ import { useStaleReminders } from "@/hooks/useStaleReminders";
 import { useCoachTimeline } from "@/hooks/useCoachTimeline";
 import SavedToNotebookPopup from "@/components/coach/SavedToNotebookPopup";
 import { useLocalToday } from "@/hooks/useLocalToday";
+import { placeUnsent } from "@/components/coach/unsent-utils";
 import { UnsentWords, YourWords } from "@/components/coach/Messages";
 import CoachPlusMenu, {
   CoachScanButton,
@@ -632,8 +630,9 @@ export default function CoachHomeScreen() {
     onError: (message) => toast.error(message),
     disabled: micDisabled,
   });
+  const talking = talk.mode !== "off";
   // The camera or a call would end the mic, and the words with it.
-  const plusOff = micDisabled || talk.mode !== "off";
+  const plusOff = micDisabled || talking;
   const plusMenu = usePlusMenu(plusOff || sheets.anyOpen);
   const scanButton = (
     <CoachScanButton
@@ -645,13 +644,18 @@ export default function CoachHomeScreen() {
           : () => navigation.navigate("Scan", { returnAfterLog: true })
       }
       buttonRef={plusMenu.buttonRef}
-      disabled={isCoachPro ? plusOff : talk.mode !== "off"}
+      disabled={isCoachPro ? plusOff : talking}
     />
   );
 
   // Whatever comes over the chat closes the calendar.
   const calendarCovered =
-    atStep || !isFocused || menuOpen || plusMenu.open || sheets.anyOpen;
+    atStep ||
+    !isFocused ||
+    menuOpen ||
+    plusMenu.open ||
+    sheets.anyOpen ||
+    talking;
   if (calendarOpen && calendarCovered) setCalendarOpen(false);
   const closeCalendar = () => {
     setCalendarOpen(false);
@@ -917,6 +921,8 @@ export default function CoachHomeScreen() {
       speaking ||
       micOn ||
       composerBusy ||
+      // Typed words turn the mic into Send: nothing would show it is on.
+      inputText.trim().length > 0 ||
       photoUnderWay ||
       showUpgrade ||
       voice.noticeOpen ||
@@ -998,14 +1004,35 @@ export default function CoachHomeScreen() {
     }
   };
 
+  // The scan menu, or the words being said, lie over the chat.
+  const bodyCovered = plusMenu.open || talking;
   const replyInFlight = sentText !== null;
+  // Words that weren't sent stay where they were said: above what was saved
+  // since, or at the end.
+  const { passed, waiting } = useMemo(
+    () => placeUnsent(unsent, rows),
+    [unsent, rows],
+  );
+  const passedBusy = passed.size > 0 && composerBusy;
+  const unsentRef = useRef({ retryUnsent, editUnsent });
+  useEffect(() => {
+    unsentRef.current = { retryUnsent, editUnsent };
+  });
+  const onRetryUnsent = useCallback(
+    (id: string) => void unsentRef.current.retryUnsent(id),
+    [],
+  );
+  const onEditUnsent = useCallback(
+    (id: string) => unsentRef.current.editUnsent(id),
+    [],
+  );
   // An older reply's menu grows down from where it was held. A message sent
   // follows the end again, whether or not the menu is still open.
   const [olderMenuOpen, setOlderMenuOpen] = useState(false);
   if (olderMenuOpen && replyInFlight) setOlderMenuOpen(false);
   // Drawn big. It shrinks as a message is sent, while the chat moves anyway,
   // and stays small above a question that got no answer.
-  const askedSince = replyInFlight || unsent.length > 0;
+  const askedSince = replyInFlight || waiting.length > 0;
   const newestReplyId = useMemo(
     () => (askedSince ? null : closingReplyId(rows)),
     [askedSince, rows],
@@ -1191,14 +1218,37 @@ export default function CoachHomeScreen() {
       // draw the message's cards anew, and close those the user opened.
       return drawn ? (
         <View>
-          {row.message.id === foundId ? (
-            <FoundMark label={foundLabel} claimFocus={claimFocus} />
-          ) : null}
-          {drawn}
+          {passed.get(row.message.id)?.map((u) => (
+            <UnsentWords
+              key={u.id}
+              id={u.id}
+              text={u.text}
+              reason={u.reason}
+              canRetry={u.canRetry}
+              busy={passedBusy}
+              onRetry={onRetryUnsent}
+              onEdit={onEditUnsent}
+            />
+          ))}
+          <View>
+            {row.message.id === foundId ? (
+              <FoundMark label={foundLabel} claimFocus={claimFocus} />
+            ) : null}
+            {drawn}
+          </View>
         </View>
       ) : null;
     },
-    [drawMessage, foundId, foundLabel, claimFocus],
+    [
+      drawMessage,
+      foundId,
+      foundLabel,
+      claimFocus,
+      passed,
+      passedBusy,
+      onRetryUnsent,
+      onEditUnsent,
+    ],
   );
   // The list redraws a row only when its data or this changes.
   const rowContext = useMemo(
@@ -1223,6 +1273,8 @@ export default function CoachHomeScreen() {
       readAloudOff,
       speakingMessageId,
       canRetry,
+      passed,
+      passedBusy,
     }),
     [
       foundId,
@@ -1245,15 +1297,29 @@ export default function CoachHomeScreen() {
       readAloudOff,
       speakingMessageId,
       canRetry,
+      passed,
+      passedBusy,
     ],
   );
 
   // The exchange in flight: the question at once, then the streaming reply,
   // held until the saved copy arrives in the timeline.
-  // Words that weren't sent come after it: it is saved above them.
+  // Words that weren't sent before it stay above it.
   const liveFooter =
-    sentText === null && unsent.length === 0 ? null : (
+    sentText === null && waiting.length === 0 ? null : (
       <>
+        {waiting.map((u) => (
+          <UnsentWords
+            key={u.id}
+            id={u.id}
+            text={u.text}
+            reason={u.reason}
+            canRetry={u.canRetry}
+            busy={composerBusy}
+            onRetry={onRetryUnsent}
+            onEdit={onEditUnsent}
+          />
+        ))}
         {sentText === null ? null : (
           <CoachLiveExchange
             sentText={sentText}
@@ -1266,15 +1332,6 @@ export default function CoachHomeScreen() {
             wordsRef={messageRef}
           />
         )}
-        {unsent.map((u) => (
-          <UnsentWords
-            key={u.id}
-            {...u}
-            busy={composerBusy}
-            onRetry={(id) => void retryUnsent(id)}
-            onEdit={editUnsent}
-          />
-        ))}
       </>
     );
 
@@ -1312,12 +1369,13 @@ export default function CoachHomeScreen() {
       <Pressable
         ref={dayPillRef}
         onPress={toggleCalendar}
+        disabled={talking}
         accessibilityRole="button"
         accessibilityLabel={shownDay}
         accessibilityHint={
           calendarOpen ? "Closes the calendar" : "Opens the calendar"
         }
-        accessibilityState={{ expanded: calendarOpen }}
+        accessibilityState={{ expanded: calendarOpen, disabled: talking }}
         style={styles.dayButton}
         testID="coach-day"
       >
@@ -1398,6 +1456,7 @@ export default function CoachHomeScreen() {
               onFocusChange={onFieldFocusChange}
               scan={scanButton}
               mic={micButton}
+              bloom={<TalkBloom on={talking} level={talk.level} />}
             />
           }
           streamingError={error}
@@ -1412,6 +1471,7 @@ export default function CoachHomeScreen() {
                   cook={cook}
                   onOpen={() => setCookStepOpen(true)}
                   takeFocus={dockFocus}
+                  disabled={talking}
                 />
               ) : null}
               <CoachTodayLine
@@ -1434,9 +1494,9 @@ export default function CoachHomeScreen() {
             {/* The step covers this, not the call bar under it. */}
             <View
               style={styles.root}
-              accessibilityElementsHidden={plusMenu.open}
+              accessibilityElementsHidden={bodyCovered}
               importantForAccessibility={
-                plusMenu.open ? "no-hide-descendants" : "auto"
+                bodyCovered ? "no-hide-descendants" : "auto"
               }
               testID="coach-body"
             >
@@ -1661,7 +1721,7 @@ export default function CoachHomeScreen() {
                 onClose={plusMenu.close}
               />
             ) : null}
-            <VoicePanel talk={talk} />
+            <TalkWords talk={talk} />
             <CoachVoiceCallBar
               status={voice.status}
               minutesLeft={voice.minutesLeft}

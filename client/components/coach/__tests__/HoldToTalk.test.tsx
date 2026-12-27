@@ -3,9 +3,12 @@ import React from "react";
 import { act, fireEvent, screen } from "@testing-library/react";
 import { AccessibilityInfo } from "react-native";
 import { renderComponent } from "../../../../test/utils/render-component";
-import { HoldToTalkMic, VoicePanel, useHoldToTalk } from "../HoldToTalk";
+import { Colors, FontFamily } from "@/constants/theme";
+import { HoldToTalkMic, useHoldToTalk } from "../HoldToTalk";
+import { TalkWords } from "../TalkBloom";
 
-const { speech, impact, notification } = vi.hoisted(() => ({
+const { speech, impact, notification, scroll } = vi.hoisted(() => ({
+  scroll: { toEnd: vi.fn() },
   impact: vi.fn(),
   notification: vi.fn(),
   speech: {
@@ -20,6 +23,33 @@ const { speech, impact, notification } = vi.hoisted(() => ({
     },
   },
 }));
+// The shared stand-ins drop a Pressable's style and a list's scrolling.
+vi.mock("react-native", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("react-native")>();
+  type Props = React.ComponentProps<typeof actual.Pressable>;
+  const Pressable = (props: Props) => {
+    const look = actual.StyleSheet.flatten(props.style as object) as {
+      backgroundColor?: string;
+    };
+    const more = { ...props, "data-fill": look?.backgroundColor };
+    return <actual.Pressable {...more} />;
+  };
+  const ScrollView = ({
+    ref,
+    onContentSizeChange,
+    showsVerticalScrollIndicator: _bar,
+    ...props
+  }: {
+    ref?: React.Ref<object>;
+    onContentSizeChange?: () => void;
+    showsVerticalScrollIndicator?: boolean;
+  }) => {
+    React.useImperativeHandle(ref, () => ({ scrollToEnd: scroll.toEnd }));
+    React.useEffect(() => onContentSizeChange?.());
+    return <actual.View {...props} />;
+  };
+  return { ...actual, Pressable, ScrollView };
+});
 vi.mock("@/hooks/useSpeechToText", () => ({
   useSpeechToText: () => speech.current,
 }));
@@ -47,10 +77,11 @@ function Harness({
   return (
     <>
       <HoldToTalkMic talk={talk} disabled={disabled} listen={listen} />
-      <VoicePanel talk={talk} />
+      <TalkWords talk={talk} />
       <button onClick={talk.begin}>gesture: hold</button>
       <button onClick={() => talk.move("lock")}>gesture: slide up</button>
       <button onClick={() => talk.move("cancel")}>gesture: slide left</button>
+      <button onClick={() => talk.move("hold")}>gesture: slide back</button>
       <button onClick={() => talk.release()}>gesture: let go</button>
       <button
         onClick={() => {
@@ -139,6 +170,51 @@ describe("hold to talk", () => {
     expect(onSend).not.toHaveBeenCalled();
   });
 
+  it("warns once as it is about to be thrown away, and takes it back", () => {
+    renderComponent(<Harness onSend={vi.fn()} />);
+    gesture("hold");
+    const fill = () =>
+      screen.getByRole("button", { name: "Send what you said" }).dataset.fill;
+    // The line's own accent shows through.
+    expect(fill()).toBe("transparent");
+    impact.mockClear();
+    notification.mockClear();
+    gesture("slide left");
+    expect(fill()).toBe(Colors.light.text);
+    expect(notification).toHaveBeenCalledExactlyOnceWith("warning");
+    gesture("slide back");
+    expect(fill()).toBe("transparent");
+    gesture("slide left");
+    notification.mockClear();
+    gesture("let go");
+    // Said already, as the finger crossed the line.
+    expect(notification).not.toHaveBeenCalled();
+    expect(speech.current.cancelListening).toHaveBeenCalled();
+  });
+
+  it("shows the words as the message they will be", () => {
+    renderComponent(<Harness onSend={vi.fn()} />);
+    hear("a smoothie", { isListening: true });
+    gesture("hold");
+    expect(screen.getByText("a smoothie").style).toMatchObject({
+      fontSize: "16px",
+      fontFamily: FontFamily.medium,
+    });
+    // Wraps where the message will.
+    expect(screen.getByText("a smoothie").parentElement!.style).toMatchObject({
+      alignSelf: "flex-end",
+      maxWidth: "80%",
+    });
+    // However long, within the chat, with the newest words in view.
+    expect(screen.getByTestId("talk-words").style.maxHeight).toBe("100%");
+    expect(screen.getByText("a smoothie").parentElement!.style.flexShrink).toBe(
+      "1",
+    );
+    expect(scroll.toEnd).toHaveBeenCalledWith({ animated: false });
+    // Letting go sends, so there is nothing to cancel but the drag.
+    expect(screen.queryByText("Cancel")).toBeNull();
+  });
+
   it("sliding up locks it on: letting go keeps listening until Send", () => {
     const onSend = vi.fn();
     const { rerender } = renderComponent(<Harness onSend={onSend} />);
@@ -150,19 +226,19 @@ describe("hold to talk", () => {
     hear("give me a smoothie", { isListening: false, isFinal: true });
     rerender(<Harness onSend={onSend} />);
     expect(onSend).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByText("Send"));
+    fireEvent.click(screen.getByLabelText("Send what you said"));
     expect(onSend).toHaveBeenCalledWith("give me a smoothie");
   });
 
   it.each([
     ["Cancel", "warning"],
-    ["Send", "success"],
+    ["Send what you said", "success"],
   ])("%s buzzes once", (button, how) => {
     renderComponent(<Harness onSend={vi.fn()} />);
     fireEvent.click(screen.getByLabelText("Talk to the Coach"));
     impact.mockClear();
     notification.mockClear();
-    fireEvent.click(screen.getByText(button));
+    fireEvent.click(screen.getByRole("button", { name: button }));
     expect(notification).toHaveBeenCalledExactlyOnceWith(how);
     expect(impact).not.toHaveBeenCalled();
   });
@@ -247,7 +323,7 @@ describe("hold to talk", () => {
     fireEvent.click(screen.getByLabelText("Talk to the Coach"));
     hear("a smoothie", { isListening: true });
     rerender(<Harness onSend={onSend} />);
-    fireEvent.click(screen.getByText("Send"));
+    fireEvent.click(screen.getByLabelText("Send what you said"));
     fireEvent.click(screen.getByLabelText("Send what you said"));
     hear("a smoothie", { isListening: false, isFinal: true });
     rerender(<Harness onSend={onSend} />);

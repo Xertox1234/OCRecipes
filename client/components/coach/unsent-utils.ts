@@ -97,3 +97,39 @@ export function sendFates(
   }
   return fates;
 }
+
+/**
+ * Where each message that wasn't sent stands in the chat (`rows`, oldest
+ * first): above the first question saved after it, by that message's id, or
+ * still waiting at the end. An answer alone may be a late one, to a question
+ * from before it.
+ */
+export function placeUnsent<
+  T extends Pick<CoachSend, "after" | "loaded" | "sentAt">,
+>(
+  unsent: readonly T[],
+  rows: readonly (
+    | { kind: "message"; message: TimelineMessage }
+    | { kind: "day" }
+  )[],
+): { passed: ReadonlyMap<number, readonly T[]>; waiting: readonly T[] } {
+  const passed = new Map<number, T[]>();
+  const waiting: T[] = [];
+  for (const u of unsent) {
+    const next = rows.find(
+      (r) =>
+        r.kind === "message" &&
+        r.message.role === "user" &&
+        (u.loaded
+          ? u.after === null || r.message.id > u.after
+          : Date.parse(r.message.createdAt) > u.sentAt),
+    );
+    if (next?.kind !== "message") {
+      waiting.push(u);
+      continue;
+    }
+    const { id } = next.message;
+    passed.set(id, [...(passed.get(id) ?? []), u]);
+  }
+  return { passed, waiting };
+}

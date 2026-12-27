@@ -5,6 +5,7 @@
  */
 import React from "react";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import * as ReactNative from "react-native";
 import { AccessibilityInfo, Alert, AppState, Keyboard } from "react-native";
 import { OpenWeekContext } from "@/components/coach/open-week-context";
 import { messageSent } from "@/lib/composed-uses";
@@ -127,6 +128,7 @@ const {
   phone: {
     speaking: false,
     screenReader: false,
+    reducedMotion: false,
     focused: true,
     picking: false,
   },
@@ -200,6 +202,9 @@ const {
       text: string;
       reason: string;
       canRetry: boolean;
+      after: number | null;
+      loaded: boolean;
+      sentAt: number;
     }[],
     retryUnsent: vi.fn(),
     editUnsent: vi.fn(),
@@ -293,6 +298,7 @@ vi.mock("@/components/coach/CoachChatBase", () => ({
         {props.inlineBanner}
         {bar.scan}
         {bar.mic}
+        {bar.bloom}
       </div>
     );
   },
@@ -304,11 +310,16 @@ vi.mock("@/components/coach/HoldToTalk", () => ({
         listen
       </button>
     ) : null,
-  VoicePanel: () => null,
   useHoldToTalk: (p: typeof mic.props) => {
     mic.props = p;
     return { mode: mic.mode };
   },
+}));
+vi.mock("@/components/coach/TalkBloom", () => ({
+  TalkBloom: (p: { on: boolean }) => <i data-testid="bloom" data-on={p.on} />,
+  TalkWords: (p: { talk: { mode: string } }) => (
+    <i data-testid="talk-words" data-mode={p.talk.mode} />
+  ),
 }));
 vi.mock("@/hooks/useSpokenWords", () => ({
   useSpokenWords: (args: typeof words.args) => {
@@ -319,7 +330,7 @@ vi.mock("@/hooks/useSpokenWords", () => ({
 vi.mock("@/lib/speaking", () => ({ useSpeaking: () => phone.speaking }));
 vi.mock("@/hooks/useAccessibility", () => ({
   useAccessibility: () => ({
-    reducedMotion: false,
+    reducedMotion: phone.reducedMotion,
     screenReaderEnabled: phone.screenReader,
   }),
 }));
@@ -376,8 +387,12 @@ vi.mock("@/components/coach/chat-cook/CoachCookPanel", () => ({
   ),
 }));
 vi.mock("@/components/coach/chat-cook/CoachCookDock", () => ({
-  CoachCookDock: (p: { onOpen: () => void; takeFocus: boolean }) => (
-    <button onClick={p.onOpen} data-focus={p.takeFocus}>
+  CoachCookDock: (p: {
+    onOpen: () => void;
+    takeFocus: boolean;
+    disabled: boolean;
+  }) => (
+    <button onClick={p.onOpen} data-focus={p.takeFocus} disabled={p.disabled}>
       docked
     </button>
   ),
@@ -905,11 +920,18 @@ describe("CoachHomeScreen: under a reply", () => {
   });
 
   describe("with a message that wasn't sent", () => {
+    /** Failed after the newest message, unless said otherwise. */
+    const unsent = (id: string, text: string, after = 6) => ({
+      id,
+      text,
+      reason: "No.",
+      canRetry: true,
+      after,
+      loaded: true,
+      sentAt: 0,
+    });
     beforeEach(() => {
-      turn.unsent = [
-        { id: "send-1", text: "a soup", reason: "No.", canRetry: true },
-        { id: "send-2", text: "a stew", reason: "No.", canRetry: true },
-      ];
+      turn.unsent = [unsent("send-1", "a soup"), unsent("send-2", "a stew")];
     });
     afterEach(() => {
       turn.unsent = [];
@@ -939,15 +961,42 @@ describe("CoachHomeScreen: under a reply", () => {
       expect(turn.retryUnsent).not.toHaveBeenCalled();
     });
 
-    it("draws what is being sent above it, where it will be saved", () => {
+    it("draws what is being sent below it, in the order it was said", () => {
       turn.sentText = "and now?";
       render(<CoachHomeScreen />);
       const drawn = footer();
       const text = drawn.container.textContent ?? "";
-      expect(text.indexOf("a soup")).toBeGreaterThan(text.indexOf("and now?"));
+      expect(text.indexOf("and now?")).toBeGreaterThan(text.indexOf("a stew"));
       turn.retryUnsent.mockClear();
       fireEvent.click(drawn.getAllByLabelText("Try again")[0]);
       expect(turn.retryUnsent).not.toHaveBeenCalled();
+    });
+
+    it("keeps it above what was saved after it, and that reply big", () => {
+      // Failed after 4; 5 and 6 were asked and answered since.
+      turn.unsent = [unsent("send-1", "a soup", 4)];
+      const view = render(<CoachHomeScreen />);
+      expect(list.props.footer).toBeNull();
+      expect(list.props.extraData).toMatchObject({ newestReplyId: 6 });
+      const row = (message: typeof asked) =>
+        render(<>{list.props.renderMessage({ message })}</>);
+      const drawn = row(asked);
+      const text = drawn.container.textContent ?? "";
+      expect(text.indexOf("a soup")).toBeGreaterThan(-1);
+      expect(text.indexOf(asked.content)).toBeGreaterThan(
+        text.indexOf("a soup"),
+      );
+      fireEvent.click(drawn.getByLabelText("Try again"));
+      expect(turn.retryUnsent).toHaveBeenCalledWith("send-1");
+      fireEvent.click(drawn.getByText("a soup"));
+      expect(turn.editUnsent).toHaveBeenCalledWith("send-1");
+      drawn.unmount();
+      expect(row(answer).container.textContent).not.toContain("a soup");
+      // Gone or busy, the list has to draw the row again.
+      const before = list.props.extraData;
+      turn.checkingChat = true;
+      view.rerender(<CoachHomeScreen />);
+      expect(list.props.extraData).not.toEqual(before);
     });
   });
 
@@ -1271,6 +1320,7 @@ describe("CoachHomeScreen: the calendar", () => {
     turn.sentText = null;
     phone.focused = true;
     plus.open = false;
+    mic.mode = "off";
     days.lines = {};
     endChatCook();
   });
@@ -1420,6 +1470,33 @@ describe("CoachHomeScreen: the calendar", () => {
     expect(isOpen()).toBe(false);
   });
 
+  // The words being said lie over it, and hide it from a screen reader.
+  it("closes when you talk, and neither it nor the step opens then", () => {
+    const view = open();
+    mic.mode = "locked";
+    view.rerender(<CoachHomeScreen />);
+    expect(isOpen()).toBe(false);
+    expect(pill().getAttribute("aria-disabled")).toBe("true");
+    fireEvent.click(pill());
+    expect(isOpen()).toBe(false);
+    mic.mode = "off";
+    view.rerender(<CoachHomeScreen />);
+    act(() => {
+      startChatCook({
+        recipeId: 5,
+        recipeType: "community",
+        title: "Chili",
+        servings: 4,
+      });
+    });
+    fireEvent.click(pill());
+    const docked = () => screen.getByText<HTMLButtonElement>("docked");
+    expect(docked().disabled).toBe(false);
+    mic.mode = "locked";
+    view.rerender(<CoachHomeScreen />);
+    expect(docked().disabled).toBe(true);
+  });
+
   it("opens over the + menu and a cook step, which step aside", () => {
     plus.open = true;
     const view = open();
@@ -1526,6 +1603,7 @@ describe("CoachHomeScreen: the search", () => {
     timeline.value = loaded;
   });
   afterEach(() => {
+    turn.unsent = [];
     past.value = null;
     phone.focused = true;
     endChatCook();
@@ -1543,6 +1621,30 @@ describe("CoachHomeScreen: the search", () => {
       menu.props.onSelect(DRAWER_AREAS.find((a) => a.key === "search")!),
     );
     expect(isOpen()).toBe(true);
+  });
+
+  it("doesn't outline words that weren't sent above it", async () => {
+    const question = { ...reply, id: 7, role: "user" as const, content: "Hi" };
+    timeline.value = {
+      ...loaded,
+      data: { pages: [{ messages: [question, reply] }] },
+    } as typeof loaded;
+    turn.unsent = [
+      {
+        id: "send-1",
+        text: "a soup",
+        reason: "No.",
+        canRetry: true,
+        after: reply.id,
+        loaded: true,
+        sentAt: 0,
+      },
+    ];
+    await goTo(7);
+    const row = render(<>{list.props.renderMessage({ message: question })}</>);
+    const outlined = row.getByTestId("coach-found").parentElement!;
+    expect(outlined.textContent).toBe("Hi");
+    expect(row.getByText("a soup")).toBeTruthy();
   });
 
   it("leaves Android's Back alone while another screen is in front", () => {
@@ -2138,7 +2240,17 @@ describe("CoachHomeScreen: the AI notice", () => {
     expect(keys().at(-1)).toBe("ai-after-start");
     // The first question of all didn't go: it is there, and so is the notice.
     turn.sentText = null;
-    turn.unsent = [{ id: "s", text: "Hi", reason: "No.", canRetry: true }];
+    turn.unsent = [
+      {
+        id: "s",
+        text: "Hi",
+        reason: "No.",
+        canRetry: true,
+        after: null,
+        loaded: true,
+        sentAt: 0,
+      },
+    ];
     rerender(<CoachHomeScreen />);
     expect(screen.queryByText("What are we cooking today?")).toBeNull();
     expect(keys().at(-1)).toBe("ai-after-start");
@@ -2265,6 +2377,32 @@ describe("CoachHomeScreen: the message line", () => {
     expect(chat.bar?.button).toBe("stop");
   });
 
+  it("swells the mic and shows the words while talking", () => {
+    const { rerender } = render(<CoachHomeScreen />);
+    const parts = () => [
+      screen.getByTestId("bloom").dataset.on,
+      screen.getByTestId("talk-words").dataset.mode,
+    ];
+    expect(parts()).toEqual(["false", "off"]);
+    mic.mode = "locked";
+    rerender(<CoachHomeScreen />);
+    expect(parts()).toEqual(["true", "locked"]);
+  });
+
+  // The words being said cover the end of the chat, "Try again" and all.
+  it("hides the chat from a screen reader while talking", () => {
+    const { rerender } = render(<CoachHomeScreen />);
+    const hidden = () =>
+      screen.getByTestId("coach-body").getAttribute("aria-hidden");
+    expect(hidden()).toBeNull();
+    mic.mode = "locked";
+    rerender(<CoachHomeScreen />);
+    expect(hidden()).toBe("true");
+    mic.mode = "off";
+    rerender(<CoachHomeScreen />);
+    expect(hidden()).toBeNull();
+  });
+
   it("lifts typed words into the chat, and lands them if they weren't sent", async () => {
     turn.inputText = "a soup";
     mic.send.mockResolvedValueOnce(true).mockResolvedValueOnce(false);
@@ -2315,6 +2453,23 @@ describe("CoachHomeScreen: the message line", () => {
     lift.now = null;
     rerender(<CoachHomeScreen />);
     expect(sent().lifting).toBe("false");
+  });
+
+  it.each([
+    ["is there at the usual text size", false, 1, false],
+    ["is there at double size", false, 2, false],
+    ["is off with Reduce Motion", true, 1, true],
+    ["is off with text above double size", false, 2.2, true],
+  ])("the lift %s", (_name, reducedMotion, fontScale, off) => {
+    phone.reducedMotion = reducedMotion;
+    const size = { width: 402, height: 874, scale: 3, fontScale };
+    const sized = vi
+      .spyOn(ReactNative, "useWindowDimensions")
+      .mockReturnValue(size);
+    render(<CoachHomeScreen />);
+    expect(lift.off).toBe(off);
+    sized.mockRestore();
+    phone.reducedMotion = false;
   });
 
   it("has no lift with a screen reader", () => {
@@ -2508,7 +2663,11 @@ describe("CoachHomeScreen: cooking", () => {
       turn.inputText = "how long?";
       view.rerender(<CoachHomeScreen />);
       expect(lineBar()?.button).toBe("send");
+      // The mic is out of sight then, so it isn't left on.
+      expect(words.args.paused).toBe(true);
       turn.inputText = "";
+      view.rerender(<CoachHomeScreen />);
+      expect(words.args.paused).toBe(false);
     });
 
     it("moves the step on a word, and sends nothing it hears", () => {

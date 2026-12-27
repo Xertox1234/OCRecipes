@@ -29,11 +29,14 @@ export function CoachCookDock({
   cook,
   onOpen,
   takeFocus,
+  disabled,
 }: {
   cook: ChatCookSession;
   onOpen: () => void;
   /** The step was closed from its own button: a screen reader follows. */
   takeFocus: boolean;
+  /** What you are saying lies over where the step would open. */
+  disabled: boolean;
 }) {
   const { theme } = useTheme();
   const { reducedMotion } = useKitMotion();
@@ -74,6 +77,8 @@ export function CoachCookDock({
       <Pressable
         ref={openRef}
         onPress={onOpen}
+        disabled={disabled}
+        accessibilityState={{ disabled }}
         accessibilityRole="button"
         accessibilityLabel={[
           name,

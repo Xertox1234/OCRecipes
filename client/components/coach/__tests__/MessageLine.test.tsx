@@ -139,4 +139,15 @@ describe("MessageLine", () => {
     (input.props.onBlur as (e: object) => void)({});
     expect(onFocusChange.mock.calls).toEqual([[true], [false]]);
   });
+
+  it("draws the bloom behind the round button, which would cut it off", () => {
+    renderComponent(line({ bloom: <i data-testid="bloom" /> }));
+    const bloom = screen.getByTestId("bloom");
+    const round = role("mic")!.parentElement!.parentElement!;
+    expect(round.style.overflow).toBe("hidden");
+    expect(round.contains(bloom)).toBe(false);
+    expect(
+      bloom.compareDocumentPosition(round) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
 });

@@ -259,5 +259,7 @@ const styles = StyleSheet.create({
   older: { fontFamily: FontFamily.medium, fontSize: 14, lineHeight: 21 },
 });
 
+/** How wide your words get before they wrap. */
+export const yourPlaceStyle = styles.yourPlace;
 /** Also what `SendLift` draws, so the words land as they are. */
 export const yourTextStyle = styles.yourText;

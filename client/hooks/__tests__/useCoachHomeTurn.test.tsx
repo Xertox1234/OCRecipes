@@ -1171,6 +1171,10 @@ describe("useCoachHomeTurn: words that weren't sent", () => {
         text: "a soup",
         reason: "The Coach couldn't answer just now. Try again.",
         canRetry: true,
+        // Where it was said.
+        after: expect.toSatisfy((v) => v === null || typeof v === "number"),
+        loaded: expect.any(Boolean),
+        sentAt: expect.any(Number),
       },
     ]);
     expect(turn().inputText).toBe("");

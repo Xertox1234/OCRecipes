@@ -4,7 +4,7 @@
  * goes up whole. The screen draws what this returns and owns nothing of the
  * turn itself (audit 2026-12-19, M2).
  */
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { AccessibilityInfo, Platform } from "react-native";
 import {
   type QueryClient,
@@ -86,9 +86,8 @@ interface UnsureRetry {
 type RefreshOutcome = "saved" | "question" | "nothing" | "unread";
 
 /** Words that weren't sent, kept in the chat where they were. */
-export interface UnsentMessage {
-  id: string;
-  text: string;
+export interface UnsentMessage
+  extends Pick<CoachSend, "id" | "text" | "after" | "loaded" | "sentAt"> {
   reason: string;
   canRetry: boolean;
 }
@@ -154,7 +153,7 @@ export function useCoachHomeTurn({
   const sendCount = useRef(0);
   /** The send in flight, or the last one. */
   const sendIdRef = useRef("");
-  const fates = sendFates(sends, pages);
+  const fates = useMemo(() => sendFates(sends, pages), [sends, pages]);
   // Answered after all: from here on it is a message like any other, also if
   // the exchange is deleted later. (Set during render: never drawn twice.)
   if (sends.some((s) => s.failed && fates.get(s.id)?.answered)) {
@@ -162,11 +161,16 @@ export function useCoachHomeTurn({
       prev.map((s) => (fates.get(s.id)?.answered ? { ...s, failed: null } : s)),
     );
   }
-  const unsent: UnsentMessage[] = [];
-  for (const { id, text, failed } of sends) {
-    if (failed && fates.get(id)?.question === null)
-      unsent.push({ id, text, ...failed });
-  }
+  // The same list until it changes: the chat's rows are drawn from it.
+  const unsent = useMemo(
+    () =>
+      sends.flatMap(({ failed, ...send }): UnsentMessage[] =>
+        failed && fates.get(send.id)?.question === null
+          ? [{ ...send, ...failed }]
+          : [],
+      ),
+    [sends, fates],
+  );
   const setFailed = (id: string, failed: CoachSend["failed"]) =>
     setSends((prev) => prev.map((s) => (s.id === id ? { ...s, failed } : s)));
   /**
