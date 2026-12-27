@@ -37,8 +37,9 @@ env:
 # Back to the chat with the button, then You.
 - tapOn: "Back to your Coach(, new reply)?"
 - extendedWaitUntil:
-    visible: "Message your Coach.*"
+    notVisible: "Back to your Coach(, new reply)?"
     timeout: 10000
+- assertVisible: "Message your Coach.*"
 - runFlow:
     file: ../../helpers/open-area.yaml
     env:
@@ -48,5 +49,6 @@ env:
 # And back again: the chat is where the app rests.
 - tapOn: "Back to your Coach(, new reply)?"
 - extendedWaitUntil:
-    visible: "Message your Coach.*"
+    notVisible: "Back to your Coach(, new reply)?"
     timeout: 10000
+- assertVisible: "Message your Coach.*"

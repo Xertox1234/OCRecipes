@@ -25,5 +25,6 @@ tags:
 
 - tapOn: "Back to your Coach(, new reply)?"
 - extendedWaitUntil:
-    visible: "Message your Coach.*"
+    notVisible: "Back to your Coach(, new reply)?"
     timeout: 10000
+- assertVisible: "Message your Coach.*"
