@@ -7,6 +7,7 @@ module: client
 applies_to: ["e2e/**"]
 symptoms: ["tapOn a switch's text is COMPLETED and the switch does not change", "tapOn with a regex and index 0 is COMPLETED and no sheet opens", "the next assertion fails although the tap step is green"]
 created: 2026-11-16
+last_updated: 2026-12-27
 severity: medium
 ---
 
@@ -53,6 +54,7 @@ For a scrolled grid or list, reach the target through an element that is known t
 
 - A control whose accessibility label repeats nearby visible text gets a `testID`, and the flow taps the id.
 - Before committing a flow, run its steps against the live app (`maestro --device <udid> test <file>` with the dev build's `appId`), in parts if the account state does not allow one run. A selector copied from the source is not a checked selector.
+- On Android a page kept mounted **under** the one in front is in Maestro's tree too, so `assertVisible` on its text passes while it is covered (2026-12-27, Home under the Coach chat, Android emulator). Assert on a control that exists only on one side: `e2e/helpers/open-area.yaml` uses the "Back to your Coach" button.
 - When a step that should open something is followed by a failing wait, take a `simctl io` screenshot: the accessibility snapshot can return the previous screen's tree.
 
 ## Related Files

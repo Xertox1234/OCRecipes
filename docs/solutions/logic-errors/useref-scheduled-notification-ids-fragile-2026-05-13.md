@@ -8,6 +8,7 @@ tags: [expo-notifications, useref, react-native, component-lifecycle]
 symptoms: [Notifications fire after the user ended the fast, ID list is empty when handleEndFast tries to cancel, Bug only reproduces after navigating away and back]
 applies_to: [client/screens/**/*.tsx, client/hooks/**/*.ts]
 created: '2026-03-21'
+last_updated: '2026-12-27'
 ---
 
 # useRef for scheduled notification IDs leaks orphans across remounts
@@ -48,6 +49,8 @@ await Notifications.cancelAllScheduledNotificationsAsync();
 ## Caveat
 
 `cancelAllScheduledNotificationsAsync()` cancels **all** scheduled notifications, not just fasting ones. This is acceptable while fasting is the only notification source. When other categories are added, switch to category-scoped cancellation.
+
+**That is the case since 2026-12-27.** Coach reminders and cooking timers' rings share the phone's list, so a cancel-all takes both. Cancel by an identifier prefix, or set the others again afterwards: [match scheduled notifications to app state](../design-patterns/match-scheduled-notifications-to-app-state-2026-12-27.md).
 
 ## Related Files
 
