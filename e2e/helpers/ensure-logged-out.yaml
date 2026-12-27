@@ -18,7 +18,7 @@ appId: com.ocrecipes.app
 #
 # Three entry states are possible:
 #   Sign In   — already logged out: both gated blocks skip, contract holds.
-#   Search the chat — the signed-in app, on the Coach: the logout block walks
+#   Menu — the signed-in app, on the Coach: the logout block walks
 #               menu → Settings → Sign Out → confirms the in-app
 #               confirmation sheet.
 #   wizard    — a PREVIOUS attempt died mid-onboarding, leaving an account
@@ -42,13 +42,13 @@ appId: com.ocrecipes.app
 #               block.
 ---
 - extendedWaitUntil:
-    visible: "(Sign In|Search the chat|Get Started|Go back)"
+    visible: "(Sign In|Menu(, new recipe)?|Get Started|Go back)"
     timeout: 30000
 
 # Wizard-escape — only when neither Sign In nor the chat is showing (see header)
 - runFlow:
     when:
-      notVisible: "(Sign In|Search the chat)"
+      notVisible: "(Sign In|Menu(, new recipe)?)"
     commands:
       - tapOn:
           text: "Skip.*for now"
@@ -87,7 +87,7 @@ appId: com.ocrecipes.app
           text: "Skip.*for now"
           optional: true
       - extendedWaitUntil:
-          visible: "Search the chat"
+          visible: "Menu(, new recipe)?"
           timeout: 30000
 
 # UI logout — only when authenticated (Main app showing)

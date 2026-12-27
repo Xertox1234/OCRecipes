@@ -59,9 +59,14 @@ export const fullDay = (day: string, today: string): string =>
     ...(day.slice(0, 4) === today.slice(0, 4) ? {} : { year: "numeric" }),
   });
 
-/** Food or chat. A day with only a plan or a list has none. */
-export const hasDot = (day: CoachDay | undefined): boolean =>
-  day !== undefined && (day.chat || day.meals > 0);
+/**
+ * How big a day's dot is: a bigger one for more meals logged, the smallest
+ * for only chat. A day with only a plan or a list has none.
+ */
+export function dotSize(day: CoachDay | undefined): 5 | 7 | 9 | null {
+  if (!day || (!day.chat && day.meals === 0)) return null;
+  return day.meals >= 4 ? 9 : day.meals >= 2 ? 7 : 5;
+}
 
 /** Where the picked day's button goes. */
 export function dayButton(day: CoachDay | undefined): "chat" | "log" | null {

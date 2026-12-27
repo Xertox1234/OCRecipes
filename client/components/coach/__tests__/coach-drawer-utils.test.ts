@@ -10,6 +10,7 @@ describe("DRAWER_AREAS", () => {
   it("lists the app's areas in order, with Settings last", () => {
     expect(DRAWER_AREAS.map((a) => a.label)).toEqual([
       "Search the chat",
+      "Calendar",
       "Side chats",
       "Today",
       "Scan & log",
@@ -31,12 +32,13 @@ describe("DRAWER_AREAS", () => {
     expect(inChat).toEqual(["recipes", "pantry"]);
   });
 
-  it("opens search, the day, the week and the list over the chat, not in a tab", () => {
+  it("opens search, the calendar, the day, the week and the list over the chat, not in a tab", () => {
     const views = DRAWER_AREAS.flatMap((a) =>
       a.target.kind === "view" ? [[a.key, a.target.view]] : [],
     );
     expect(views).toEqual([
       ["search", "search"],
+      ["calendar", "calendar"],
       ["today", "day"],
       ["plan", "week"],
       ["grocery", "grocery"],
@@ -50,6 +52,11 @@ describe("DRAWER_AREAS", () => {
       tab: "HomeTab",
       screen: "Home",
     });
+  });
+
+  it("gives every area an icon of its own", () => {
+    const icons = DRAWER_AREAS.map((a) => a.icon);
+    expect(new Set(icons).size).toBe(icons.length);
   });
 
   it("gives every area a unique key", () => {

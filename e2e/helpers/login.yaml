@@ -10,7 +10,7 @@ appId: com.ocrecipes.app
 # - Flows don't clear app state between each other, so the app may already be
 #   authenticated from an earlier flow in the same job. The entry gate waits
 #   for EITHER known state (Maestro text matching is full-string regex; the
-#   signed-in app opens on the Coach, whose header has a "Search the chat"
+#   signed-in app opens on the Coach, whose header has a "Menu"
 #   button). The old shape —
 #   an optional 90s wait for "Sign In" alone — burned its entire timeout
 #   staring at the signed-in app in every already-authenticated flow.
@@ -26,7 +26,7 @@ appId: com.ocrecipes.app
 # - After submit, iOS can raise the system "Save Password?" dialog. While a
 #   system alert is up the app hierarchy is entirely absent from Maestro's
 #   view, so the dialog must be dismissed ("Not Now") before asserting the
-#   chat. The wait targets "(Search the chat|Not Now)" — whichever appears first — and the
+#   chat. The wait targets "(Menu|Not Now)" — whichever appears first — and the
 #   gated tap only fires when the dialog is actually there.
 #
 # - The final wait is this helper's contract: it exits on the Coach chat,
@@ -59,7 +59,7 @@ appId: com.ocrecipes.app
 # that dialog — while it is up the app hierarchy is absent, so neither
 # "Sign In" nor the chat can match). Accept it as a known state and dismiss.
 - extendedWaitUntil:
-    visible: "(Sign In|Search the chat|Not Now)"
+    visible: "(Sign In|Menu(, new recipe)?|Not Now)"
     # 60s, not 30s: launch-app's readiness gate can pass on a transient
     # overlay (dev-menu "Continue") while the app is still on its splash
     # screen — the splash stays up until the session check against the API
@@ -72,7 +72,7 @@ appId: com.ocrecipes.app
     commands:
       - tapOn: "Not Now"
 - extendedWaitUntil:
-    visible: "(Sign In|Search the chat)"
+    visible: "(Sign In|Menu(, new recipe)?)"
     timeout: 30000
 - runFlow:
     when:
@@ -164,7 +164,7 @@ appId: com.ocrecipes.app
             text: "Sign In"
           timeout: 30000
       - extendedWaitUntil:
-          visible: "(Search the chat|Not Now)"
+          visible: "(Menu(, new recipe)?|Not Now)"
           timeout: 30000
       - runFlow:
           when:
@@ -178,7 +178,7 @@ appId: com.ocrecipes.app
 # dialog, and the last wait is the contract. When the chat is already showing, the
 # first wait returns at once and the gate costs its ~3s look.
 - extendedWaitUntil:
-    visible: "Search the chat"
+    visible: "Menu(, new recipe)?"
     timeout: 15000
     optional: true
 - runFlow:
@@ -187,5 +187,5 @@ appId: com.ocrecipes.app
     commands:
       - tapOn: "Not Now"
 - extendedWaitUntil:
-    visible: "Search the chat"
+    visible: "Menu(, new recipe)?"
     timeout: 15000

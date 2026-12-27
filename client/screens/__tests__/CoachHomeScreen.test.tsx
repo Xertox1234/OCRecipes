@@ -29,7 +29,8 @@ import { OFFER_TEXT } from "@shared/lib/finder-fallback-text";
 const {
   timeline,
   turn,
-  line,
+  left,
+  day,
   list,
   plus,
   week,
@@ -184,6 +185,7 @@ const {
       onGo: (day: string) => Promise<string>;
       onOpenLog: (day: string) => void;
       onClose: () => void;
+      titleRef: object;
     },
   },
   days: {
@@ -217,12 +219,13 @@ const {
     setInputText: vi.fn(),
     readChat: vi.fn(async () => true),
   },
-  line: {
+  left: {
+    props: {} as { onOpen: (button: { current: null }) => void },
+  },
+  day: {
     props: {} as {
-      hidden: boolean;
       open: boolean;
       date: string | null;
-      onOpen: (button: { current: null }) => void;
       onClosed: () => void;
     },
   },
@@ -510,9 +513,15 @@ vi.mock("@/components/coach/CoachPlusMenu", () => ({
     };
   },
 }));
-vi.mock("@/components/coach/CoachTodayLine", () => ({
-  default: (props: typeof line.props) => {
-    line.props = props;
+vi.mock("@/components/coach/CaloriesLeft", () => ({
+  default: (props: typeof left.props) => {
+    left.props = props;
+    return null;
+  },
+}));
+vi.mock("@/components/coach/CoachDaySheet", () => ({
+  default: (props: typeof day.props) => {
+    day.props = props;
     return null;
   },
 }));
@@ -789,45 +798,21 @@ beforeEach(() => {
   sendFinderAction.mockClear();
 });
 
-describe("CoachHomeScreen: the Today line", () => {
-  it("steps aside at the day log and follows it once scrolled back", () => {
-    render(<CoachHomeScreen />);
-    expect(list.props.watchedId).toBe(4);
-    expect(line.props.hidden).toBe(true);
-    act(() => list.props.onAwayFromEndChange(true));
-    expect(line.props.hidden).toBe(false);
-    act(() => list.props.onWatchedVisibleChange(true));
-    expect(line.props.hidden).toBe(true);
-  });
+/** From the menu, as a tap on its row does it. */
+const pickArea = (key: string) =>
+  act(() => menu.props.onSelect(DRAWER_AREAS.find((a) => a.key === key)!));
 
-  it("shows while a new answer pushes the day log up", () => {
-    turn.sentText = "and tomorrow?";
-    render(<CoachHomeScreen />);
-    expect(line.props.hidden).toBe(false);
-  });
-
-  it("waits for the chat to load, but not for a connection", () => {
-    const first = { ...loaded, data: undefined, isPending: true };
-    timeline.value = { ...first, isLoading: true, fetchStatus: "fetching" };
-    const { rerender } = render(<CoachHomeScreen />);
-    expect(line.props.hidden).toBe(true);
-    // Offline: the read is paused, still pending.
-    timeline.value = { ...first, isLoading: false, fetchStatus: "paused" };
-    rerender(<CoachHomeScreen />);
-    act(() => list.props.onAwayFromEndChange?.(false));
-    expect(line.props.hidden).toBe(false);
-  });
-
+describe("CoachHomeScreen: calories left", () => {
   it("hides the chat from screen readers and closes the + menu while the day is open", () => {
     render(<CoachHomeScreen />);
     const chatHidden = () =>
       screen.getByTestId("chat").parentElement?.getAttribute("aria-hidden");
     expect(chatHidden()).toBeNull();
     expect(plus.disabled).toBe(false);
-    act(() => line.props.onOpen({ current: null }));
+    act(() => left.props.onOpen({ current: null }));
     expect(chatHidden()).toBe("true");
     expect(plus.disabled).toBe(true);
-    act(() => line.props.onClosed());
+    act(() => day.props.onClosed());
     expect(chatHidden()).toBeNull();
   });
 });
@@ -1228,11 +1213,10 @@ describe("CoachHomeScreen: in the past", () => {
     expect(recipes.options).toMatchObject({ newestReplyId: 4 });
   });
 
-  it("names the day on screen, and keeps the Today line in reach", () => {
+  it("names the day on screen", () => {
     render(<CoachHomeScreen />);
     act(() => list.props.onTopDayChange("2026-11-20"));
     expect(screen.getByText("Fri, Nov 20")).toBeTruthy();
-    expect(line.props.hidden).toBe(false);
   });
 
   it("goes back by the button, by sending, or by scrolling to the very end", () => {
@@ -1293,19 +1277,17 @@ describe("CoachHomeScreen: in the past", () => {
     ]);
   });
 
-  it("starts today's list fresh: at its end, no day log seen yet", () => {
+  it("starts today's list fresh, at its end", () => {
     past.value = null;
     const view = render(<CoachHomeScreen />);
-    act(() => {
-      list.props.onAwayFromEndChange(true);
-      list.props.onWatchedVisibleChange(true);
-    });
+    act(() => list.props.onAwayFromEndChange(true));
+    expect(screen.getByText("Latest")).toBeTruthy();
     past.value = stretch;
     view.rerender(<CoachHomeScreen />);
-    expect(line.props.hidden).toBe(false);
+    expect(screen.queryByText("Latest")).toBeNull();
     past.value = null;
     view.rerender(<CoachHomeScreen />);
-    expect(screen.queryByLabelText("Back to the newest message")).toBeNull();
+    expect(screen.queryByText("Latest")).toBeNull();
   });
 });
 
@@ -1315,9 +1297,20 @@ describe("CoachHomeScreen: the calendar", () => {
   const area = () => screen.getByTestId("coach-chat-area");
   const open = () => {
     const view = render(<CoachHomeScreen />);
-    fireEvent.click(pill());
+    pickArea("calendar");
     expect(isOpen()).toBe(true);
     return view;
+  };
+  /** Who a screen reader is sent to while `during` runs. */
+  const focusedBy = async (during: () => unknown) => {
+    const read: (string | null)[] = [];
+    const info = AccessibilityInfo as { sendAccessibilityEvent?: unknown };
+    const before = info.sendAccessibilityEvent;
+    info.sendAccessibilityEvent = (node: HTMLElement) =>
+      read.push(node.getAttribute("aria-label"));
+    await act(async () => void (await during()));
+    info.sendAccessibilityEvent = before;
+    return read;
   };
   beforeEach(() => {
     vi.clearAllMocks();
@@ -1334,8 +1327,27 @@ describe("CoachHomeScreen: the calendar", () => {
     endChatCook();
   });
 
-  it("opens and closes at the day on top, over the chat", () => {
-    open();
+  it("shows the day only when scrolled back, or while the calendar is open", () => {
+    render(<CoachHomeScreen />);
+    const shown = () => screen.queryByTestId("coach-day") !== null;
+    expect(shown()).toBe(false);
+    act(() => list.props.onAwayFromEndChange(true));
+    expect(shown()).toBe(true);
+    // Beside the chat, not in it: it moves nothing there.
+    expect(area().contains(pill())).toBe(false);
+    act(() => list.props.onAwayFromEndChange(false));
+    expect(shown()).toBe(false);
+    pickArea("calendar");
+    expect(pill().textContent).toContain("Today");
+    fireEvent.click(pill());
+    expect(shown()).toBe(false);
+  });
+
+  it("opens and closes at the day, over the chat", () => {
+    render(<CoachHomeScreen />);
+    act(() => list.props.onAwayFromEndChange(true));
+    fireEvent.click(pill());
+    expect(isOpen()).toBe(true);
     expect(calendar.props).toMatchObject({ startDay: null, active: true });
     expect(pill().getAttribute("aria-expanded")).toBe("true");
     expect(area().getAttribute("aria-hidden")).toBe("true");
@@ -1344,11 +1356,27 @@ describe("CoachHomeScreen: the calendar", () => {
     expect(area().getAttribute("aria-hidden")).not.toBe("true");
   });
 
-  it("moves a screen reader to the day once it says the new one", async () => {
-    const read: (string | null)[] = [];
-    const info = AccessibilityInfo as { sendAccessibilityEvent?: unknown };
-    const before = info.sendAccessibilityEvent;
-    info.sendAccessibilityEvent = () => read.push(pill().textContent);
+  it("takes the focus from the menu, once that is gone", () => {
+    open();
+    expect(calendar.props?.titleRef).toBeTruthy();
+    expect(menu.props.returnFocusRef).toBe(calendar.props?.titleRef);
+  });
+
+  it("gives the focus back to what opened it", async () => {
+    render(<CoachHomeScreen />);
+    act(() => list.props.onAwayFromEndChange(true));
+    pickArea("calendar");
+    expect(await focusedBy(() => calendar.props?.onClose())).toEqual(["Menu"]);
+    fireEvent.click(pill());
+    expect(await focusedBy(() => calendar.props?.onClose())).toEqual(["Today"]);
+  });
+
+  it("gives it to the menu button when the day has gone", async () => {
+    open();
+    expect(await focusedBy(() => fireEvent.click(pill()))).toEqual(["Menu"]);
+  });
+
+  it("moves a screen reader to the day the chat went to", async () => {
     open();
     past.open.mockImplementation(async () => {
       past.value = {
@@ -1364,10 +1392,8 @@ describe("CoachHomeScreen: the calendar", () => {
       };
       return "opened";
     });
-    await act(async () => void (await calendar.props?.onGo("2026-11-20")));
-    info.sendAccessibilityEvent = before;
-    expect(read).toHaveLength(1);
-    expect(read[0]).toContain("20");
+    const read = await focusedBy(() => calendar.props?.onGo("2026-11-20"));
+    expect(read).toEqual(["Fri, Nov 20"]);
   });
 
   it("starts at the day the chat is at", () => {
@@ -1428,11 +1454,10 @@ describe("CoachHomeScreen: the calendar", () => {
     expect(isOpen()).toBe(false);
   });
 
-  it("moves a screen reader to Today when that is where it goes", async () => {
-    const read: (string | null)[] = [];
-    const info = AccessibilityInfo as { sendAccessibilityEvent?: unknown };
-    const before = info.sendAccessibilityEvent;
-    info.sendAccessibilityEvent = () => read.push(pill().textContent);
+  it("says it is back at today, and leaves the focus on the menu", async () => {
+    const say = vi
+      .spyOn(AccessibilityInfo, "announceForAccessibilityWithOptions")
+      .mockImplementation(() => {});
     render(<CoachHomeScreen />);
     // Scrolled back; the list says it is at the end only once it gets there.
     act(() => {
@@ -1441,24 +1466,33 @@ describe("CoachHomeScreen: the calendar", () => {
     });
     expect(pill().textContent).not.toContain("Today");
     fireEvent.click(pill());
-    await act(async () => void (await calendar.props?.onGo("2026-12-22")));
-    info.sendAccessibilityEvent = before;
-    expect(read).toHaveLength(1);
-    expect(read[0]).toContain("Today");
+    const read = await focusedBy(() => calendar.props?.onGo("2026-12-22"));
+    expect(read).toEqual(["Menu"]);
+    expect(say).toHaveBeenCalledExactlyOnceWith("Back to today", {
+      queue: true,
+    });
+    say.mockRestore();
   });
 
   it("gives way to the day log of a day", () => {
     open();
     act(() => calendar.props?.onOpenLog("2026-12-05"));
     expect(isOpen()).toBe(false);
-    expect(line.props).toMatchObject({ open: true, date: "2026-12-05" });
+    expect(day.props).toMatchObject({ open: true, date: "2026-12-05" });
+  });
+
+  // The day the calendar hung from goes with it at the newest messages.
+  it("gives the focus back past that day log", async () => {
+    open();
+    act(() => calendar.props?.onOpenLog("2026-12-05"));
+    expect(await focusedBy(() => day.props.onClosed())).toEqual(["Menu"]);
   });
 
   it.each([
     ["the message box is used", () => act(() => chat.focusField(true))],
     ["a message is sent", () => act(() => turn.scrollToEnd())],
     ["the menu opens", () => fireEvent.click(screen.getByLabelText("Menu"))],
-    ["a sheet opens", () => act(() => line.props.onOpen({ current: null }))],
+    ["a sheet opens", () => act(() => left.props.onOpen({ current: null }))],
   ])("closes when %s", (_, happen) => {
     open();
     happen();
@@ -1473,7 +1507,7 @@ describe("CoachHomeScreen: the calendar", () => {
     phone.focused = true;
     view.rerender(<CoachHomeScreen />);
     expect(isOpen()).toBe(false);
-    fireEvent.click(pill());
+    pickArea("calendar");
     plus.open = true;
     view.rerender(<CoachHomeScreen />);
     expect(isOpen()).toBe(false);
@@ -1482,6 +1516,7 @@ describe("CoachHomeScreen: the calendar", () => {
   // The words being said lie over it, and hide it from a screen reader.
   it("closes when you talk, and neither it nor the step opens then", () => {
     const view = open();
+    act(() => list.props.onAwayFromEndChange(true));
     mic.mode = "locked";
     view.rerender(<CoachHomeScreen />);
     expect(isOpen()).toBe(false);
@@ -1498,7 +1533,7 @@ describe("CoachHomeScreen: the calendar", () => {
         servings: 4,
       });
     });
-    fireEvent.click(pill());
+    pickArea("calendar");
     const docked = () => screen.getByText<HTMLButtonElement>("docked");
     expect(docked().disabled).toBe(false);
     mic.mode = "locked";
@@ -1530,7 +1565,7 @@ describe("CoachHomeScreen: the calendar", () => {
     fireEvent.click(screen.getByText("step"));
     expect(screen.getByText("docked").dataset.focus).toBe("true");
     fireEvent.click(screen.getByText("docked"));
-    fireEvent.click(pill());
+    pickArea("calendar");
     expect(screen.getByText("docked").dataset.focus).toBe("false");
   });
 
@@ -1576,7 +1611,7 @@ describe("CoachHomeScreen: the calendar", () => {
     expect(days.asked.newest).toBe(
       (timeline.value as { data: { pages: object[] } }).data.pages[0],
     );
-    act(() => line.props.onOpen({ current: null }));
+    act(() => left.props.onOpen({ current: null }));
     expect(days.asked.away).toBe(true);
   });
 });
@@ -1589,7 +1624,7 @@ describe("CoachHomeScreen: the search", () => {
     screen.getByTestId("chat").parentElement?.getAttribute("aria-hidden");
   const openPanel = () => {
     const view = render(<CoachHomeScreen />);
-    fireEvent.click(button("Search the chat"));
+    pickArea("search");
     expect(isOpen()).toBe(true);
     return view;
   };
@@ -1724,7 +1759,7 @@ describe("CoachHomeScreen: the search", () => {
     it("leaves no outline when a later search for it ends", async () => {
       past.value = around4;
       await openOn(4);
-      fireEvent.click(button("Search the chat"));
+      pickArea("search");
       await act(async () => void (await finding.props?.onOpen(4)));
       expect(bar()).not.toBeNull();
       act(() => turn.scrollToEnd());
@@ -1738,7 +1773,7 @@ describe("CoachHomeScreen: the search", () => {
         askFor(4);
         await act(async () => rerender(<CoachHomeScreen />));
       };
-      fireEvent.click(screen.getByTestId("coach-day"));
+      pickArea("calendar");
       expect(screen.queryByText("calendar")).not.toBeNull();
       await arrive();
       expect(screen.queryByText("calendar")).toBeNull();
@@ -1853,7 +1888,7 @@ describe("CoachHomeScreen: the search", () => {
 
     it("counts the open calendar as covering it", () => {
       render(<CoachHomeScreen />);
-      fireEvent.click(screen.getByTestId("coach-day"));
+      pickArea("calendar");
       expect(saved.asked.covered).toBe(true);
     });
 
@@ -2065,7 +2100,7 @@ describe("CoachHomeScreen: the search", () => {
     expect(past.close).not.toHaveBeenCalled();
   });
 
-  it.each(["Search the chat", "coach-day"])(
+  it.each(["search", "calendar"])(
     "drops a step still opening when %s opens",
     async (what) => {
       await goTo(4);
@@ -2074,12 +2109,10 @@ describe("CoachHomeScreen: the search", () => {
       past.open.mockReturnValue(new Promise((r) => (opened = r)));
       await step("Older result");
       past.cancel.mockClear();
-      fireEvent.click(
-        what === "coach-day" ? screen.getByTestId(what) : button(what),
-      );
+      pickArea(what);
       expect(past.cancel).toHaveBeenCalledTimes(1);
       await act(async () => opened("left"));
-      expect(isOpen()).toBe(what !== "coach-day");
+      expect(isOpen()).toBe(what === "search");
       expect(toastError).not.toHaveBeenCalled();
     },
   );
@@ -2090,7 +2123,7 @@ describe("CoachHomeScreen: the search", () => {
     finding.neighbour.mockReturnValue(new Promise((r) => (found = r)));
     await step("Older result");
     past.open.mockClear();
-    fireEvent.click(screen.getByTestId("coach-day"));
+    pickArea("calendar");
     await act(async () => found(2));
     expect(past.open).not.toHaveBeenCalled();
   });
@@ -2134,7 +2167,7 @@ describe("CoachHomeScreen: the search", () => {
 
   it("ends when a day is picked", async () => {
     await goTo(4);
-    fireEvent.click(screen.getByTestId("coach-day"));
+    pickArea("calendar");
     await act(async () => void (await calendar.props?.onGo("2026-11-20")));
     expect(bar()).toBeNull();
   });
@@ -2212,14 +2245,13 @@ describe("CoachHomeScreen: the AI notice", () => {
     expect(keys()).not.toContain("ai-after-4");
     voice.noticeOpen = false;
     // The day's sheet takes over from the voice notice.
-    const day = DRAWER_AREAS.find((area) => area.key === "today")!;
-    act(() => menu.props.onSelect(day));
+    pickArea("today");
     rerender(<CoachHomeScreen />);
     await act(async () => {
       await new Promise((done) => setTimeout(done, 5));
     });
     expect(keys()).not.toContain("ai-after-4");
-    act(() => line.props.onClosed());
+    act(() => day.props.onClosed());
     await act(async () => {
       await new Promise((done) => setTimeout(done, 5));
     });
@@ -2269,8 +2301,7 @@ describe("CoachHomeScreen: the AI notice", () => {
 });
 
 describe("CoachHomeScreen: the menu", () => {
-  const pick = (key: string) =>
-    act(() => menu.props.onSelect(DRAWER_AREAS.find((a) => a.key === key)!));
+  const pick = pickArea;
   beforeEach(() => {
     navigate.mockClear();
     lists.value = { data: [{ id: 12 }, { id: 9 }] };
@@ -2280,10 +2311,10 @@ describe("CoachHomeScreen: the menu", () => {
     render(<CoachHomeScreen />);
     expect(menu.props.returnFocusRef).toBeTruthy();
     pick("today");
-    expect(line.props.open).toBe(true);
+    expect(day.props.open).toBe(true);
     // The menu slides away after this: the focus stays on what it opened.
     expect(menu.props.returnFocusRef).toBeUndefined();
-    act(() => line.props.onClosed());
+    act(() => day.props.onClosed());
     pick("plan");
     expect(week.props.open).toBe(true);
     expect(navigate).not.toHaveBeenCalled();
@@ -2532,9 +2563,9 @@ describe("CoachHomeScreen: cooking", () => {
     // The chat stays mounted under it, out of a screen reader's way.
     expect(chatHidden()).toBe("true");
     expect(chat().dataset.placeholder).toBe("Ask about this step");
-    // Scrolled away from the day log, only cooking hides the line.
+    // The step covers the top of the chat, where the day would lie.
     act(() => list.props.onAwayFromEndChange(true));
-    expect(line.props.hidden).toBe(true);
+    expect(screen.queryByTestId("coach-day")).toBeNull();
   });
 
   it("docks the step when opened for a reply, which it would cover", async () => {
@@ -3163,11 +3194,11 @@ describe("a composed card's buttons", () => {
     expect([grocery.props.open, grocery.props.listId]).toEqual([true, 12]);
     act(() => grocery.props.onClosed());
     press("card: a day");
-    expect([line.props.open, line.props.date]).toEqual([true, "2026-12-20"]);
-    act(() => line.props.onClosed());
+    expect([day.props.open, day.props.date]).toEqual([true, "2026-12-20"]);
+    act(() => day.props.onClosed());
     press("card: today");
-    expect([line.props.open, line.props.date]).toEqual([true, null]);
-    act(() => line.props.onClosed());
+    expect([day.props.open, day.props.date]).toEqual([true, null]);
+    act(() => day.props.onClosed());
     expect(navigate).not.toHaveBeenCalled();
   });
 

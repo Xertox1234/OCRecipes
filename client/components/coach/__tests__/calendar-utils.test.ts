@@ -4,7 +4,7 @@ import {
   dayLine,
   daySpoken,
   fullDay,
-  hasDot,
+  dotSize,
   monthGrid,
   monthTitle,
   rowMonths,
@@ -73,10 +73,20 @@ it("names months and days in full, with the year when it isn't this one", () => 
 
 describe("a day", () => {
   it("has a dot for food or chat only", () => {
-    expect(hasDot(day({ chat: true }))).toBe(true);
-    expect(hasDot(day({ meals: 1 }))).toBe(true);
-    expect(hasDot(day({ recipes: 1, planned: 2, lists: 1 }))).toBe(false);
-    expect(hasDot(undefined)).toBe(false);
+    expect(dotSize(day({ chat: true }))).toBe(5);
+    expect(dotSize(day({ recipes: 1, planned: 2, lists: 1 }))).toBeNull();
+    expect(dotSize(undefined)).toBeNull();
+  });
+  it.each([
+    [1, 5],
+    [2, 7],
+    [3, 7],
+    [4, 9],
+    [5, 9],
+    [12, 9],
+  ])("has a bigger dot for more food: %s logged", (meals, size) => {
+    expect(dotSize(day({ meals }))).toBe(size);
+    expect(dotSize(day({ meals, chat: true }))).toBe(size);
   });
   it("opens the chat, or else its food, or nothing", () => {
     expect(dayButton(day({ chat: true, meals: 2 }))).toBe("chat");
