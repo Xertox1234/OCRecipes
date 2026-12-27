@@ -1,4 +1,4 @@
-import { splitLead } from "../message-text-utils";
+import { splitLead, withoutLogWords } from "../message-text-utils";
 
 const CASES: [name: string, text: string, lead: string, rest: string][] = [
   ["two sentences", "Good choice. Add rice.", "Good choice.", "Add rice."],
@@ -114,5 +114,36 @@ describe("splitLead", () => {
       lead: "Rice.",
       rest: "Boil it.",
     });
+  });
+});
+
+describe("withoutLogWords", () => {
+  it.each([
+    ["one paragraph goes whole", "I've logged two eggs. Tap **Undo**.", ""],
+    ["also when it is worded otherwise", "Added two eggs.", ""],
+    ["nothing", "", ""],
+    [
+      "what comes after stays",
+      "Logged two eggs.\n\nThat's 600 today.\n\nTap Undo to change it.\n\nFor dinner:\n- Soup\n- Rice",
+      "For dinner:\n- Soup\n- Rice",
+    ],
+    [
+      "so does what stands between two of them",
+      "Logged two eggs.\n\nFor dinner, try soup.\n\nTap Undo if that's wrong.",
+      "For dinner, try soup.",
+    ],
+    [
+      "a total goes wherever it stands",
+      "Logged two eggs.\n\nTry soup.\n\nYou're at 600 so far.",
+      "Try soup.",
+    ],
+    ["what comes before too", "Try soup.\n\nI logged the eggs.", "Try soup."],
+    [
+      "not a word that only looks like it",
+      "Eggs in.\n\nA blogged soup.",
+      "A blogged soup.",
+    ],
+  ])("%s", (_name, text, left) => {
+    expect(withoutLogWords(text)).toBe(left);
   });
 });

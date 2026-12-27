@@ -463,6 +463,7 @@ export default function CoachHomeScreen() {
     unsent,
     retryUnsent,
     editUnsent,
+    checkingChat,
     unsureQuestion,
     questionSaved,
     pendingReply,
@@ -555,7 +556,8 @@ export default function CoachHomeScreen() {
     turnLive: sentText !== null,
     dayLogVisible,
   });
-  const turnBusy = isStreaming || sentText !== null || isSendingPhoto;
+  const turnBusy =
+    isStreaming || sentText !== null || isSendingPhoto || checkingChat;
   useStaleReminders(isCoachPro);
   const { saves, undo: undoSaves } = useCoachHomeSaves({
     notebook: isCoachPro,
@@ -1347,7 +1349,7 @@ export default function CoachHomeScreen() {
             // through the same send.
             if (!voice.active) void send();
           }}
-          isStreaming={isStreaming || isSendingPhoto}
+          isStreaming={isStreaming || isSendingPhoto || checkingChat}
           leadingAdornment={plusButton}
           fieldAdornment={micButton}
           placeholder={

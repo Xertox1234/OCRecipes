@@ -19,6 +19,7 @@ import * as Clipboard from "expo-clipboard";
 import Animated, { FadeIn } from "react-native-reanimated";
 
 import { CoachWords } from "@/components/coach/Messages";
+import { withoutLogWords } from "@/components/coach/message-text-utils";
 import ReplyActions from "@/components/coach/ReplyActions";
 import {
   useLogTakenBack,
@@ -115,10 +116,11 @@ export function CoachHomeReply({
 
   // "Logged two eggs" goes when the eggs do. The card says what happened.
   const takenBack = useLogTakenBack(blocks);
-  const words = takenBack ? "" : text.trim();
+  const shown = takenBack ? withoutLogWords(text) : text;
+  const words = shown.trim();
   // A fixed safety reply is not the Coach's answer to rate.
   const canRate = !isSafetyReplyText(message.content);
-  const speak = words && onSpeak ? () => onSpeak(message.id, text) : undefined;
+  const speak = words && onSpeak ? () => onSpeak(message.id, shown) : undefined;
   // The button that stops it goes with the words.
   const stopSpeaking = useEffectEvent(() => {
     if (isSpeaking) onSpeak?.(message.id, text);
@@ -131,7 +133,7 @@ export function CoachHomeReply({
         setMenuOpen(false);
         setHeld(false);
         const copied = await Clipboard.setStringAsync(
-          copiedMarkdown(text),
+          copiedMarkdown(shown),
         ).catch(() => false);
         if (copied) toast.success("Copied");
         else toast.error("Couldn't copy that. Please try again.");
@@ -261,7 +263,7 @@ export function CoachHomeReply({
     >
       {words ? (
         <CoachWords
-          text={text}
+          text={shown}
           size={newest ? "newest" : "older"}
           onSpeak={speak}
           isSpeaking={isSpeaking}

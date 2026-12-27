@@ -199,6 +199,7 @@ const {
     }[],
     retryUnsent: vi.fn(),
     editUnsent: vi.fn(),
+    checkingChat: false,
     unsureQuestion: null as number | null,
     screenContext: undefined as string | undefined,
     pages: [] as { id: number }[][],
@@ -601,6 +602,7 @@ vi.mock("@/hooks/useCoachHomeTurn", () => ({
       unsent: turn.unsent,
       retryUnsent: turn.retryUnsent,
       editUnsent: turn.editUnsent,
+      checkingChat: turn.checkingChat,
       unsureQuestion: turn.unsureQuestion,
       pendingReply: null,
       photoKind: null,
@@ -854,6 +856,7 @@ describe("CoachHomeScreen: under a reply", () => {
     afterEach(() => {
       turn.unsent = [];
       turn.sentText = null;
+      turn.checkingChat = false;
     });
     const footer = () => render(<>{list.props.footer}</>);
 
@@ -868,6 +871,14 @@ describe("CoachHomeScreen: under a reply", () => {
       expect(turn.retryUnsent).toHaveBeenCalledWith("send-2");
       fireEvent.click(drawn.getByText("a soup"));
       expect(turn.editUnsent).toHaveBeenCalledWith("send-1");
+    });
+
+    it("sends nothing else while one is looked for in the chat", () => {
+      turn.checkingChat = true;
+      render(<CoachHomeScreen />);
+      turn.retryUnsent.mockClear();
+      fireEvent.click(footer().getAllByLabelText("Try again")[1]);
+      expect(turn.retryUnsent).not.toHaveBeenCalled();
     });
 
     it("draws what is being sent above it, where it will be saved", () => {

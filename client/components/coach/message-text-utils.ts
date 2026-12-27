@@ -62,3 +62,23 @@ export function splitLead(markdown: string): { lead: string; rest: string } {
   }
   return { lead: line.trimEnd(), rest: text.slice(line.length).trimStart() };
 }
+
+/** A paragraph about a food being logged. */
+const ABOUT_THE_LOG = /\b(?:logged|undo)\b/i;
+/** The day's total with that food in it: wrong once the food is out. */
+const DAY_TOTAL = /\d.*\b(?:today|so far|total)\b|\b(?:today|total)\b.*\d/i;
+
+/**
+ * A reply without the paragraphs that say a food was logged, for when it was
+ * taken out again. Worded otherwise, that is the first one. The answer to
+ * something else you asked stays, unless it shares their paragraph.
+ */
+export function withoutLogWords(markdown: string): string {
+  const paragraphs = markdown.trim().split(/\n\s*\n/);
+  const named = paragraphs.some((p) => ABOUT_THE_LOG.test(p));
+  return paragraphs
+    .filter((p, i) =>
+      named ? !ABOUT_THE_LOG.test(p) && !DAY_TOTAL.test(p) : i > 0,
+    )
+    .join("\n\n");
+}

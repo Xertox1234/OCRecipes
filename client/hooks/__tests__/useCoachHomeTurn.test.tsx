@@ -1230,6 +1230,38 @@ describe("useCoachHomeTurn: words that weren't sent", () => {
     expect(turn().error).toBeNull();
   });
 
+  it("nor while a photo is sent after it, or once that is answered", async () => {
+    const { turn, send, fail, saved, read } = open();
+    await send("a soup");
+    const question = row(11, "user");
+    saved(question);
+    await fail("INTERNAL_ERROR");
+    expect(turn().error).toMatch(/couldn't answer/);
+    act(() => photo.options?.onStart("photo"));
+    expect(turn().error).toBeNull();
+    const answered = [
+      question,
+      row(12, "user", "Sent a photo"),
+      row(13, "assistant"),
+    ];
+    saved(...answered);
+    await act(async () => void (await photo.options?.onSettled(7, null, null)));
+    await read(...answered);
+    expect(turn().sentText).toBeNull();
+    expect(turn().error).toBeNull();
+  });
+
+  it("leave the reason to the error line when their question was saved", async () => {
+    const { turn, send, fail, saved } = open();
+    await send("a soup");
+    say.mockClear();
+    saved(row(11, "user"));
+    await fail("INTERNAL_ERROR");
+    // InlineError says what it shows.
+    expect(turn().error).toMatch(/couldn't answer/);
+    expect(say).not.toHaveBeenCalled();
+  });
+
   describe("Try again", () => {
     it.each([
       ["its question", [row(11, "user")]],
@@ -1239,7 +1271,13 @@ describe("useCoachHomeTurn: words that weren't sent", () => {
       await send("a soup");
       await fail();
       saved(...rows);
+      say.mockClear();
       await retry();
+      expect(say.mock.calls).toEqual([
+        ["Trying again"],
+        ["That message was already sent."],
+      ]);
+      expect(turn().checkingChat).toBe(false);
       expect(stream.startStream).toHaveBeenCalledTimes(1);
       expect(kept(turn())).toEqual([]);
     });
@@ -1278,6 +1316,7 @@ describe("useCoachHomeTurn: words that weren't sent", () => {
         reason: "Trying again",
         canRetry: false,
       });
+      expect(turn().checkingChat).toBe(true);
       // Nor does another message go out meanwhile, or the words get moved.
       await send("a stew");
       act(() => turn().editUnsent(id));
@@ -1290,6 +1329,7 @@ describe("useCoachHomeTurn: words that weren't sent", () => {
         expect.not.objectContaining({ regenerateOf: expect.anything() }),
       );
       expect(turn().sentText).toBe("a soup");
+      expect(turn().checkingChat).toBe(false);
       expect(kept(turn())).toEqual([]);
       // It fails again: one copy.
       await fail();

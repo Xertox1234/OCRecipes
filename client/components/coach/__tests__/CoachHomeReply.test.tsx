@@ -642,10 +642,11 @@ describe("a food the Coach logged by itself, taken out again", () => {
   it("loses its words at once, and keeps its card and Report", () => {
     renderComponent(reply(logged()));
     expect(words()).toBeTruthy();
+    expect(screen.getByLabelText("Read aloud")).toBeTruthy();
     undo();
     expect(words()).toBeNull();
     expect(screen.getByText("cards")).toBeTruthy();
-    expect(button("Read aloud")).toBeNull();
+    expect(screen.queryByLabelText("Read aloud")).toBeNull();
     more();
     expect(items()).not.toContain("Copy");
     expect(items()).toContain("Report");
@@ -681,6 +682,21 @@ describe("a food the Coach logged by itself, taken out again", () => {
       expect(words()).toBeNull();
     },
   );
+
+  it("keeps what the reply said about something else", () => {
+    const dinner = "For dinner, try **lentil soup**.";
+    renderComponent(
+      reply(logged(), {
+        text: `Logged two eggs.\n\nTap **Undo** if that's wrong.\n\n${dinner}`,
+      }),
+    );
+    undo();
+    expect(
+      screen.getByLabelText("NutriCoach: For dinner, try lentil soup."),
+    ).toBeTruthy();
+    fireEvent.click(screen.getByLabelText("Read aloud"));
+    expect(onSpeak).toHaveBeenCalledWith(4, dinner);
+  });
 
   it("stops reading words that just went", () => {
     renderComponent(reply(logged(), { isSpeaking: true }));

@@ -168,35 +168,20 @@ export function useCoachHomeTurn({
     if (failed && fates.get(id)?.question === null)
       unsent.push({ id, text, ...failed });
   }
-  // The last message is in the chat with no answer under it. The server may
-  // yet drop it, and then its words come back.
-  const last = sends.at(-1);
-  const unanswered =
-    last?.failed && typeof fates.get(last.id)?.question === "number"
-      ? last.failed.reason === NO_SIGNAL
-        ? REPLY_NOT_LOADED
-        : last.failed.reason
-      : null;
   const setFailed = (id: string, failed: CoachSend["failed"]) =>
     setSends((prev) => prev.map((s) => (s.id === id ? { ...s, failed } : s)));
   /**
    * A message that didn't go through: it stays in the chat with the reason.
    * One asked again leaves the old question there, unless that is gone too.
    */
-  const keepWords = (
-    id: string,
-    retryOf: number | null,
-    reason: string,
-    canRetry = true,
-  ) => {
+  const keepWords = (id: string, retryOf: number | null, reason: string) => {
     if (retryOf !== null && timelineHasQuestion(queryClient, retryOf)) {
       setSends((prev) => prev.filter((s) => s.id !== id));
-      if (canRetry) setError(reason);
+      setError(reason);
       return;
     }
-    setFailed(id, { reason, canRetry });
-    // The limit says itself.
-    if (canRetry) announceTogether(reason);
+    setFailed(id, { reason, canRetry: true });
+    announceTogether(reason);
   };
   // At today's limit a retry cannot work: a banner with the way to more
   // messages replaces the error line.
@@ -220,7 +205,7 @@ export function useCoachHomeTurn({
   const [unsureRetry, setUnsureRetry] = useState<UnsureRetry | null>(null);
   // The streamed reply, held on screen until the saved copy is fetched.
   const [pendingReply, setPendingReply] = useState<string | null>(null);
-  // The photo or barcode on its way: its named steps stand in for the stream.
+  // The photo or barcode on its way: one line stands in for the stream.
   const [photoKind, setPhotoKind] = useState<CoachSendKind | null>(null);
   // The newest saved message when the question went out; the live exchange
   // is drawn by the screen until something newer reaches the timeline.
@@ -229,6 +214,19 @@ export function useCoachHomeTurn({
   // one: the live copy then stays.
   const [loadedAtSend, setLoadedAtSend] = useState(false);
   const newestId = newestMessageId(pages);
+  // The last message is in the chat with no answer under it. The server may
+  // yet drop it, and then its words come back. Only while it is the end of
+  // the chat: a photo sent since is not one of `sends`.
+  const last = sends.at(-1);
+  const unanswered =
+    last?.failed &&
+    sentText === null &&
+    newestId !== null &&
+    fates.get(last.id)?.question === newestId
+      ? last.failed.reason === NO_SIGNAL
+        ? REPLY_NOT_LOADED
+        : last.failed.reason
+      : null;
 
   const invalidateAll = (keys: readonly QueryKey[]) => {
     for (const queryKey of keys) {
@@ -401,7 +399,7 @@ export function useCoachHomeTurn({
       // voice hand-off's, nor a search card's button: it is there to tap.
       const typed = plan.restoreDraft && !finderTapRef.current;
       const keeps = typed && retryOf === null;
-      if (keeps) keepWords(sendId, null, reason, canRetry);
+      if (keeps) setFailed(sendId, { reason, canRetry });
       setSentText(null);
       if (plan.resend) onHandoffResend?.(plan.resend);
       // The remembered main chat was deleted: find a live one for the
@@ -417,6 +415,15 @@ export function useCoachHomeTurn({
       void refreshTurn().then((outcome) => {
         // Unread: the effect above looks again.
         if (unsure && outcome !== "unread") settleRetry(unsure);
+        // Said now, not at once: when the question was saved, the error line
+        // shows the reason and says it itself. The limit says itself too.
+        if (
+          keeps &&
+          canRetry &&
+          (outcome === "nothing" || outcome === "unread") &&
+          sendIdRef.current === sendId
+        )
+          announceTogether(reason);
         // Answered after all. Its own error only: a newer send may have one
         // by now.
         if (outcome === "saved")
@@ -466,10 +473,12 @@ export function useCoachHomeTurn({
   // Set while a send waits for the main conversation, so a photo or a
   // second send cannot start under it.
   const startingTurn = useRef(false);
+  // The same, for the screen, while "Try again" reads the chat.
+  const [checkingChat, setCheckingChat] = useState(false);
 
   // A photo or a scanned barcode: the same live exchange as a typed
   // message (the user's turn at once, handed to the timeline once saved),
-  // with the photo's named steps in place of the stream.
+  // with one line that names what was sent in place of the stream.
   const photoAnnounce = useRef<ReturnType<typeof setTimeout> | null>(null);
   const cancelPhotoAnnounce = () => {
     if (photoAnnounce.current) clearTimeout(photoAnnounce.current);
@@ -690,10 +699,13 @@ export function useCoachHomeTurn({
     const { failed } = send;
     // Nothing else is sent meanwhile, so `sends` stays as it is here.
     startingTurn.current = true;
+    setCheckingChat(true);
     setFailed(id, { reason: "Trying again", canRetry: false });
+    announceTogether("Trying again");
     const read = await refreshCoachTimeline(queryClient);
     startingTurn.current = false;
     if (!mountedRef.current) return;
+    setCheckingChat(false);
     const chat = lastRead(queryClient);
     if (!read) {
       setFailed(id, { reason: CHAT_NOT_READ, canRetry: true });
@@ -701,6 +713,8 @@ export function useCoachHomeTurn({
       return;
     }
     const arrived = sendFates(sends, chat).get(id)?.question !== null;
+    // The words and their button go from under a screen reader.
+    if (arrived) announceTogether("That message was already sent.");
     const sent =
       !arrived &&
       (await startTurn(send.text, null, undefined, undefined, {
@@ -750,6 +764,8 @@ export function useCoachHomeTurn({
     unsent,
     retryUnsent,
     editUnsent,
+    /** "Try again" is reading the chat: nothing else can be sent. */
+    checkingChat,
     atDailyLimit,
     clearDailyLimit: () => setAtDailyLimit(false),
     /** The question in flight; null when no turn is. */

@@ -34,11 +34,13 @@ const {
   undoWriteCard,
   getWriteCardsByIds,
   undoWindowOpen,
+  withdrawWriteCard,
+} = await import("../coach-write-cards");
+const {
   createLoggedWriteCard,
   withdrawLoggedWriteCard,
   getLatestLoggedFoodCard,
-  withdrawWriteCard,
-} = await import("../coach-write-cards");
+} = await import("../logged-food-cards");
 
 const foodPayload: FoodCardPayload = {
   items: [
