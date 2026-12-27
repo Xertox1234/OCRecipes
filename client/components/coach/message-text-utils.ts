@@ -65,8 +65,12 @@ export function splitLead(markdown: string): { lead: string; rest: string } {
 
 /** A paragraph about a food being logged. */
 const ABOUT_THE_LOG = /\b(?:logged|undo)\b/i;
-/** The day's total with that food in it: wrong once the food is out. */
-const DAY_TOTAL = /\d.*\b(?:today|so far|total)\b|\b(?:today|total)\b.*\d/i;
+/**
+ * The day's total with that food in it: wrong once the food is out. By how
+ * it is said, as any answer can hold a number and "today".
+ */
+const DAY_TOTAL =
+  /^(?:that (?:brings|puts|makes|leaves) you|you['’]re (?:now )?at|you['’]ve (?:now )?had|(?:your|today['’]s) (?:daily |new )?total|total (?:for )?today|today you['’](?:re at|ve had)|your day (?:is|stands|comes))\b.*\d|^that['’]s\b.*\d.*\b(?:today|for the day|(?:kcal|calories) in total)\b|^you (?:now |still )?have\b.*\d.*\bleft (?:for )?today\b|\bso far\b.*\d|\d.*\bso far\b/i;
 
 /**
  * A reply without the paragraphs that say a food was logged, for when it was

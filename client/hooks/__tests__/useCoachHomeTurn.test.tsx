@@ -180,7 +180,7 @@ describe("useCoachHomeTurn", () => {
     act(() => stream.options?.onError("boom", "INTERNAL_ERROR"));
     act(() => result.current.setInputText("lunch?"));
     await act(async () => void (await result.current.send()));
-    expect(buzz).toHaveBeenCalledTimes(1);
+    expect(buzz).toHaveBeenCalledExactlyOnceWith("medium");
   });
 
   it("does not track the reply's text on the screen", () => {
@@ -1190,6 +1190,23 @@ describe("useCoachHomeTurn: words that weren't sent", () => {
     await send("a stew");
     await fail("RATE_LIMITED");
     expect(turn().unsent[1].reason).toMatch(/too fast/);
+  });
+
+  it.each([
+    ["the connection broke", undefined, 1],
+    ["the server said no", "INTERNAL_ERROR", 0],
+  ])("look for a late answer when %s: %s", async (_why, code, looks) => {
+    vi.useFakeTimers();
+    try {
+      const { send, fail } = open();
+      await send("a soup");
+      await fail(code);
+      const before = vi.mocked(refreshCoachTimeline).mock.calls.length;
+      await act(async () => vi.advanceTimersByTime(3000));
+      expect(refreshCoachTimeline).toHaveBeenCalledTimes(before + looks);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("go once the answer is in the chat, however late, for good", async () => {

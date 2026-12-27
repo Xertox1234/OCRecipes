@@ -9,7 +9,6 @@ import {
 } from "react-native";
 import { Feather } from "@expo/vector-icons";
 import { useTheme } from "@/hooks/useTheme";
-import { PressableScale } from "@/components/PressableScale";
 import { ThemedText } from "@/components/ThemedText";
 import { BorderRadius, FontFamily, Shadows, Spacing } from "@/constants/theme";
 import type { PlusMenuItem } from "./coach-composer-utils";
@@ -27,7 +26,7 @@ const ITEMS: Record<
 type ButtonRef = React.RefObject<React.ComponentRef<typeof View> | null>;
 
 /**
- * The "+" menu's open state, shared by the button in the message box and the
+ * The scan menu's open state, shared by the icon in the message line and the
  * menu the chat draws over its messages.
  *
  * `disabled`: a turn is on its way, the mic is open or the chat is not in
@@ -37,7 +36,7 @@ export function usePlusMenu(disabled?: boolean) {
   const [open, setOpen] = useState(false);
   const buttonRef = useRef<React.ComponentRef<typeof View>>(null);
   // Closed in place (outside tap, back, second tap): a screen reader goes
-  // back to the "+", not to a menu that just went away. A pick moves on to
+  // back to the icon, not to a menu that just went away. A pick moves on to
   // the camera or picker instead.
   const restoreFocus = useRef(false);
 
@@ -73,53 +72,56 @@ export function usePlusMenu(disabled?: boolean) {
   return { open, toggle, close, buttonRef };
 }
 
-interface ButtonProps {
-  items: PlusMenuItem[];
-  open: boolean;
-  onToggle: () => void;
+interface ScanProps {
+  /** Coach Pro's choices. Without it a tap opens the ordinary scanner. */
+  menu?: { items: PlusMenuItem[]; open: boolean };
+  onPress: () => void;
   buttonRef: ButtonRef;
   disabled?: boolean;
 }
 
 /**
- * The "+" at the left of the Coach's message box (coach sheet slice 3, owner
- * pick C). A second tap closes the menu, since the menu's backdrop covers the
- * messages but not the box.
+ * The scan icon of the message line. For Coach Pro it opens the menu; a
+ * second tap closes it, since the menu's backdrop covers the messages but not
+ * the line.
  */
-export function CoachPlusButton({
-  items,
-  open,
-  onToggle,
+export function CoachScanButton({
+  menu,
+  onPress,
   buttonRef,
   disabled,
-}: ButtonProps) {
+}: ScanProps) {
   const { theme } = useTheme();
   return (
-    // PressableScale takes no ref; the wrapper is what gets focus back.
-    <View ref={buttonRef} collapsable={false}>
-      <PressableScale
-        scaleTo={0.85}
-        style={[
-          styles.plus,
-          {
-            backgroundColor: theme.backgroundSecondary,
-            opacity: disabled ? 0.5 : 1,
-          },
-        ]}
-        onPress={onToggle}
-        disabled={disabled}
-        accessibilityRole="button"
-        accessibilityLabel="Add a photo or scan"
-        accessibilityHint={
-          items.includes("voice-call")
+    <Pressable
+      ref={buttonRef}
+      onPress={onPress}
+      disabled={disabled}
+      style={({ pressed }) => [
+        styles.scan,
+        (pressed || disabled) && styles.faded,
+      ]}
+      accessibilityRole="button"
+      accessibilityLabel={menu ? "Scan or add a photo" : "Scan a barcode"}
+      accessibilityHint={
+        !menu
+          ? undefined
+          : menu.items.includes("voice-call")
             ? "Take or choose a photo, scan a barcode, or start a voice call"
             : "Take or choose a photo, or scan a barcode, for the Coach"
-        }
-        accessibilityState={{ disabled: !!disabled, expanded: open }}
-      >
-        <Feather name="plus" size={20} color={theme.text} accessible={false} />
-      </PressableScale>
-    </View>
+      }
+      accessibilityState={{
+        disabled: !!disabled,
+        ...(menu && { expanded: menu.open }),
+      }}
+    >
+      <Feather
+        name="maximize"
+        size={22}
+        color={theme.text}
+        accessible={false}
+      />
+    </Pressable>
   );
 }
 
@@ -131,7 +133,7 @@ interface MenuProps {
 }
 
 /**
- * The "+" menu: the camera chooser's three sources, and the voice call when
+ * The scan menu: the camera chooser's three sources, and the voice call when
  * its switch is on. A four-item list does not fit Android's three-button
  * alert, so it is a menu of its own.
  *
@@ -216,18 +218,18 @@ export default function CoachPlusMenu({
 }
 
 const styles = StyleSheet.create({
-  // A filled circle, so the "+" reads as a control inside the field.
-  plus: {
+  // As tall as the round button beside it, so the two line up.
+  scan: {
     width: 44,
-    height: 44,
-    borderRadius: 22,
+    height: 60,
     alignItems: "center",
     justifyContent: "center",
   },
-  // Just above the message box, over the "+".
+  faded: { opacity: 0.5 },
+  // Just above the message line, over the scan icon.
   menu: {
     position: "absolute",
-    left: Spacing.sm,
+    right: Spacing.lg,
     bottom: Spacing.sm,
     minWidth: 240,
     padding: Spacing.xs,

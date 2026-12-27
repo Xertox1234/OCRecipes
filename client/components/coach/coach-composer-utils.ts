@@ -46,7 +46,7 @@ export function composerControls(s: ComposerState): ComposerControls {
 
 export type PlusMenuItem = "camera" | "library" | "scan" | "voice-call";
 
-/** The "+" menu: the camera chooser's three sources, then the voice call. */
+/** The scan menu: the camera chooser's three sources, then the voice call. */
 export function plusMenuItems(opts: {
   canScan: boolean;
   showVoiceCall: boolean;
@@ -71,7 +71,7 @@ export function briefAnswersVisible(s: {
 }
 
 /**
- * The message list's Android importantForAccessibility while the "+" menu
+ * The message list's Android importantForAccessibility while the scan menu
  * may be open. The menu is drawn in the chat, not a Modal (a Modal took the
  * keyboard on the owner's Samsung, 2026-12-15), so Android gets no focus
  * trap for free. iOS needs nothing here: the menu's accessibilityViewIsModal

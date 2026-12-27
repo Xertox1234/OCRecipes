@@ -17,6 +17,7 @@ import {
   Pressable,
   StyleSheet,
   View,
+  useWindowDimensions,
   type TextInputInstance,
   type ViewInstance,
 } from "react-native";
@@ -142,10 +143,13 @@ import SavedToNotebookPopup from "@/components/coach/SavedToNotebookPopup";
 import { useLocalToday } from "@/hooks/useLocalToday";
 import { UnsentWords, YourWords } from "@/components/coach/Messages";
 import CoachPlusMenu, {
-  CoachPlusButton,
+  CoachScanButton,
   usePlusMenu,
 } from "@/components/coach/CoachPlusMenu";
 import { plusMenuItems } from "@/components/coach/coach-composer-utils";
+import { lineButton } from "@/components/coach/message-line-utils";
+import { LINE_MAX_SCALE, MessageLine } from "@/components/coach/MessageLine";
+import { SendLift, useSendLift } from "@/components/coach/SendLift";
 import {
   AiNotice,
   TimelineList,
@@ -443,13 +447,29 @@ export default function CoachHomeScreen() {
     cook?.recipeType ?? "community",
     cook?.servings,
   );
+  const { screenReaderEnabled, reducedMotion } = useAccessibility();
+  // Past this the line's words are smaller than the message's.
+  const { fontScale } = useWindowDimensions();
+  const {
+    lift,
+    wordsRef,
+    messageRef,
+    screenRef,
+    chatRef,
+    begin: beginLift,
+    end: endLift,
+    isFlying,
+  } = useSendLift(
+    reducedMotion || screenReaderEnabled || fontScale > LINE_MAX_SCALE,
+  );
   /** Back to the newest messages, from a past day, the calendar or a search. */
   const showNewest = () => {
     closePast();
     setCalendarOpen(false);
     // A voice call's answer comes in here too, also while one is typing.
     if (!sheets.searchOpen) endSearch();
-    listRef.current?.scrollToEnd();
+    // At once under words on their way: where they land must hold still.
+    listRef.current?.scrollToEnd(!isFlying());
   };
   const isFocused = useIsFocused();
   const {
@@ -489,7 +509,6 @@ export default function CoachHomeScreen() {
     screenContext: cook ? cookQuestionContext(cook, cookedRecipe) : undefined,
   });
 
-  const { screenReaderEnabled, reducedMotion } = useAccessibility();
   const months = useMemo(
     () => rowMonths([...pastRows, ...rows]),
     [pastRows, rows],
@@ -566,7 +585,7 @@ export default function CoachHomeScreen() {
     covered: atStep || calendarOpen,
   });
 
-  // The realtime voice call (V3), as today's Coach has it: in the "+" menu,
+  // The realtime voice call (V3), as today's Coach has it: in the scan menu,
   // with the bar and Stop above the message box while it runs.
   const voice = useCoachHomeVoice({
     conversationId,
@@ -581,7 +600,7 @@ export default function CoachHomeScreen() {
   });
   const VoiceNoticeModal = voice.VoiceNoticeModal;
 
-  // The "+" in the message box: camera, photo library, barcode scanner, and
+  // The scan icon of the message line: camera, photo library, barcode scanner, and
   // the voice call. Coach Pro's, as in today's Coach: its reply is a write
   // card. One voice at a time: nothing else while a call runs.
   const composerBusy = turnBusy || voice.active;
@@ -616,15 +635,19 @@ export default function CoachHomeScreen() {
   // The camera or a call would end the mic, and the words with it.
   const plusOff = micDisabled || talk.mode !== "off";
   const plusMenu = usePlusMenu(plusOff || sheets.anyOpen);
-  const plusButton = isCoachPro ? (
-    <CoachPlusButton
-      items={plusItems}
-      open={plusMenu.open}
-      onToggle={plusMenu.toggle}
+  const scanButton = (
+    <CoachScanButton
+      menu={isCoachPro ? { items: plusItems, open: plusMenu.open } : undefined}
+      // The Coach's own scanner is Coach Pro's, and spends a daily message.
+      onPress={
+        isCoachPro
+          ? plusMenu.toggle
+          : () => navigation.navigate("Scan", { returnAfterLog: true })
+      }
       buttonRef={plusMenu.buttonRef}
-      disabled={plusOff}
+      disabled={isCoachPro ? plusOff : talk.mode !== "off"}
     />
-  ) : null;
+  );
 
   // Whatever comes over the chat closes the calendar.
   const calendarCovered =
@@ -916,18 +939,17 @@ export default function CoachHomeScreen() {
   });
   const listening = atStep && spoken.on;
   const canListen = atStep && spoken.available && !screenReaderEnabled;
-  const micButton =
-    inputText.trim() && talk.mode === "off" && !listening ? null : (
-      <HoldToTalkMic
-        talk={talk}
-        disabled={micDisabled}
-        listen={
-          canListen
-            ? { on: listening, toggle: listening ? spoken.stop : spoken.start }
-            : undefined
-        }
-      />
-    );
+  const micButton = (
+    <HoldToTalkMic
+      talk={talk}
+      disabled={micDisabled}
+      listen={
+        canListen
+          ? { on: listening, toggle: listening ? spoken.stop : spoken.start }
+          : undefined
+      }
+    />
+  );
 
   const newestList = useGroceryLists().data?.[0]?.id;
   const openView = useCallback(
@@ -989,9 +1011,9 @@ export default function CoachHomeScreen() {
     [askedSince, rows],
   );
   const openScanner = () => {
-    // Coach Pro's, like the "+" menu: a card can outlive the plan.
+    // Coach Pro's, like the scan menu: a card can outlive the plan.
     if (!isCoachPro) setShowUpgrade(true);
-    // The call is the turn, as for the "+" menu.
+    // The call is the turn, as for the scan menu.
     else if (voice.active) toast.info("End the voice call to scan");
     else if (turnBusy) toast.info(SCAN_BUSY_MESSAGE);
     // The camera opening would end the mic, and the words with it.
@@ -1240,6 +1262,8 @@ export default function CoachHomeScreen() {
             isStreaming={isStreaming}
             textStore={textStore}
             pendingReply={pendingReply}
+            lifting={lift !== null}
+            wordsRef={messageRef}
           />
         )}
         {unsent.map((u) => (
@@ -1329,7 +1353,7 @@ export default function CoachHomeScreen() {
   );
 
   return (
-    <View style={styles.root}>
+    <View ref={screenRef} collapsable={false} style={styles.root}>
       {/* TalkBack has no accessibilityViewIsModal: hide the chat itself
           while the menu, the day or the week is open so focus stays there. */}
       <View
@@ -1342,28 +1366,40 @@ export default function CoachHomeScreen() {
         <CoachChatBase
           containerStyle={{ backgroundColor: theme.backgroundRoot }}
           header={header}
-          inputText={inputText}
-          onChangeText={setInputText}
-          onSend={() => {
-            // The call is the turn while it runs: its answers come in
-            // through the same send.
-            if (!voice.active) void send();
-          }}
-          isStreaming={isStreaming || isSendingPhoto || checkingChat}
-          leadingAdornment={plusButton}
-          fieldAdornment={micButton}
-          placeholder={
-            listening
-              ? "Say “next” or “repeat”"
-              : atStep
-                ? "Ask about this step"
-                : "Ask your Coach"
+          inputBar={
+            <MessageLine
+              value={inputText}
+              onChangeText={setInputText}
+              onSend={() => {
+                beginLift(inputText);
+                void send().then((sent) => {
+                  if (!sent) endLift();
+                });
+              }}
+              wordsRef={wordsRef}
+              // The call is the turn while it runs: its answers come in
+              // through the same send.
+              busy={composerBusy}
+              button={lineButton({
+                text: inputText,
+                // Typed words can go while the step listens.
+                talking:
+                  talk.mode !== "off" || (listening && !inputText.trim()),
+                micAvailable: true,
+              })}
+              leaving={lift !== null}
+              placeholder={
+                listening
+                  ? "Say “next” or “repeat”"
+                  : atStep
+                    ? "Ask about this step"
+                    : "Say or type anything"
+              }
+              onFocusChange={onFieldFocusChange}
+              scan={scanButton}
+              mic={micButton}
+            />
           }
-          inputAccessibilityLabel="Message your Coach"
-          multilineInput
-          submitOnReturn
-          inputBarAlign="flex-end"
-          onFieldFocusChange={onFieldFocusChange}
           streamingError={error}
           inlineBanner={
             <>
@@ -1406,6 +1442,7 @@ export default function CoachHomeScreen() {
             >
               {/* Kept mounted under the step, so its place is not lost. */}
               <View
+                ref={chatRef}
                 style={styles.root}
                 accessibilityElementsHidden={atStep || calendarOpen}
                 importantForAccessibility={
@@ -1687,6 +1724,7 @@ export default function CoachHomeScreen() {
         onClose={() => setShowUpgrade(false)}
         onUpgrade={clearDailyLimit}
       />
+      {lift ? <SendLift key={lift.id} lift={lift} onLanded={endLift} /> : null}
     </View>
   );
 }
