@@ -86,7 +86,12 @@ function Cooking({
     <>
       <CoachCookAlarm cook={cook} focused={focused} quiet={quiet} />
       {docked ? (
-        <CoachCookDock cook={cook} onOpen={onOpen} takeFocus={takeFocus} />
+        <CoachCookDock
+          cook={cook}
+          onOpen={onOpen}
+          takeFocus={takeFocus}
+          disabled={false}
+        />
       ) : (
         <CoachCookPanel
           cook={cook}

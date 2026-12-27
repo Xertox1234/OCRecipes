@@ -298,6 +298,7 @@ vi.mock("@/components/coach/CoachChatBase", () => ({
         {props.inlineBanner}
         {bar.scan}
         {bar.mic}
+        {bar.bloom}
       </div>
     );
   },
@@ -315,8 +316,10 @@ vi.mock("@/components/coach/HoldToTalk", () => ({
   },
 }));
 vi.mock("@/components/coach/TalkBloom", () => ({
-  TalkBloom: () => null,
-  TalkWords: () => null,
+  TalkBloom: (p: { on: boolean }) => <i data-testid="bloom" data-on={p.on} />,
+  TalkWords: (p: { talk: { mode: string } }) => (
+    <i data-testid="talk-words" data-mode={p.talk.mode} />
+  ),
 }));
 vi.mock("@/hooks/useSpokenWords", () => ({
   useSpokenWords: (args: typeof words.args) => {
@@ -384,8 +387,12 @@ vi.mock("@/components/coach/chat-cook/CoachCookPanel", () => ({
   ),
 }));
 vi.mock("@/components/coach/chat-cook/CoachCookDock", () => ({
-  CoachCookDock: (p: { onOpen: () => void; takeFocus: boolean }) => (
-    <button onClick={p.onOpen} data-focus={p.takeFocus}>
+  CoachCookDock: (p: {
+    onOpen: () => void;
+    takeFocus: boolean;
+    disabled: boolean;
+  }) => (
+    <button onClick={p.onOpen} data-focus={p.takeFocus} disabled={p.disabled}>
       docked
     </button>
   ),
@@ -1313,6 +1320,7 @@ describe("CoachHomeScreen: the calendar", () => {
     turn.sentText = null;
     phone.focused = true;
     plus.open = false;
+    mic.mode = "off";
     days.lines = {};
     endChatCook();
   });
@@ -1462,6 +1470,33 @@ describe("CoachHomeScreen: the calendar", () => {
     expect(isOpen()).toBe(false);
   });
 
+  // The words being said lie over it, and hide it from a screen reader.
+  it("closes when you talk, and neither it nor the step opens then", () => {
+    const view = open();
+    mic.mode = "locked";
+    view.rerender(<CoachHomeScreen />);
+    expect(isOpen()).toBe(false);
+    expect(pill().getAttribute("aria-disabled")).toBe("true");
+    fireEvent.click(pill());
+    expect(isOpen()).toBe(false);
+    mic.mode = "off";
+    view.rerender(<CoachHomeScreen />);
+    act(() => {
+      startChatCook({
+        recipeId: 5,
+        recipeType: "community",
+        title: "Chili",
+        servings: 4,
+      });
+    });
+    fireEvent.click(pill());
+    const docked = () => screen.getByText<HTMLButtonElement>("docked");
+    expect(docked().disabled).toBe(false);
+    mic.mode = "locked";
+    view.rerender(<CoachHomeScreen />);
+    expect(docked().disabled).toBe(true);
+  });
+
   it("opens over the + menu and a cook step, which step aside", () => {
     plus.open = true;
     const view = open();
@@ -1568,6 +1603,7 @@ describe("CoachHomeScreen: the search", () => {
     timeline.value = loaded;
   });
   afterEach(() => {
+    turn.unsent = [];
     past.value = null;
     phone.focused = true;
     endChatCook();
@@ -1585,6 +1621,30 @@ describe("CoachHomeScreen: the search", () => {
       menu.props.onSelect(DRAWER_AREAS.find((a) => a.key === "search")!),
     );
     expect(isOpen()).toBe(true);
+  });
+
+  it("doesn't outline words that weren't sent above it", async () => {
+    const question = { ...reply, id: 7, role: "user" as const, content: "Hi" };
+    timeline.value = {
+      ...loaded,
+      data: { pages: [{ messages: [question, reply] }] },
+    } as typeof loaded;
+    turn.unsent = [
+      {
+        id: "send-1",
+        text: "a soup",
+        reason: "No.",
+        canRetry: true,
+        after: reply.id,
+        loaded: true,
+        sentAt: 0,
+      },
+    ];
+    await goTo(7);
+    const row = render(<>{list.props.renderMessage({ message: question })}</>);
+    const outlined = row.getByTestId("coach-found").parentElement!;
+    expect(outlined.textContent).toBe("Hi");
+    expect(row.getByText("a soup")).toBeTruthy();
   });
 
   it("leaves Android's Back alone while another screen is in front", () => {
@@ -2315,6 +2375,18 @@ describe("CoachHomeScreen: the message line", () => {
     mic.mode = "locked";
     rerender(<CoachHomeScreen />);
     expect(chat.bar?.button).toBe("stop");
+  });
+
+  it("swells the mic and shows the words while talking", () => {
+    const { rerender } = render(<CoachHomeScreen />);
+    const parts = () => [
+      screen.getByTestId("bloom").dataset.on,
+      screen.getByTestId("talk-words").dataset.mode,
+    ];
+    expect(parts()).toEqual(["false", "off"]);
+    mic.mode = "locked";
+    rerender(<CoachHomeScreen />);
+    expect(parts()).toEqual(["true", "locked"]);
   });
 
   // The words being said cover the end of the chat, "Try again" and all.

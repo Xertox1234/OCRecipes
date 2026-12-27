@@ -78,16 +78,35 @@ const DAY_TOTALS = [
   /^total (?:for )?today\b.*\d/i,
   /^your day (?:is|stands|comes)\b.*\d/i,
   /^that['’]s\b.*\d.*\b(?:today|for the day|(?:kcal|calories) in total)\b/i,
-  /\bso far\b.*\d|\d.*\bso far\b/i,
 ];
+/** The number may be in the next sentence: "Your day so far. 1,200 kcal." */
+const SO_FAR = /\bso far\b.*\d|\d.*\bso far\b/i;
 const LEAD_IN = /^(?:[-•] )?(?:(?:great|nice|okay|ok|now|and|so(?! far)),? )*/i;
 
 function saysDayTotal(paragraph: string): boolean {
   return paragraph
     .replace(/[*_]/g, "")
-    .split(/(?<=[.!?]) +|\n/)
-    .map((sentence) => sentence.trim().replace(LEAD_IN, ""))
-    .some((sentence) => DAY_TOTALS.some((said) => said.test(sentence)));
+    .split("\n")
+    .some(
+      (line) =>
+        SO_FAR.test(line) ||
+        sentences(line).some((sentence) => {
+          const said = sentence.trim().replace(LEAD_IN, "");
+          return DAY_TOTALS.some((total) => total.test(said));
+        }),
+    );
+}
+
+/** A line's sentences. "approx. 600" doesn't end one. */
+function sentences(line: string): string[] {
+  const found: string[] = [];
+  for (const part of line.split(/(?<=[.!?]) +/)) {
+    const before = found.at(-1);
+    if (before !== undefined && SHORTENED.test(before)) {
+      found[found.length - 1] = `${before} ${part}`;
+    } else found.push(part);
+  }
+  return found;
 }
 
 /**

@@ -100,8 +100,9 @@ export function sendFates(
 
 /**
  * Where each message that wasn't sent stands in the chat (`rows`, oldest
- * first): above the first message saved after it, by that message's id, or
- * still waiting at the end.
+ * first): above the first question saved after it, by that message's id, or
+ * still waiting at the end. An answer alone may be a late one, to a question
+ * from before it.
  */
 export function placeUnsent<
   T extends Pick<CoachSend, "after" | "loaded" | "sentAt">,
@@ -118,8 +119,7 @@ export function placeUnsent<
     const next = rows.find(
       (r) =>
         r.kind === "message" &&
-        // Nothing else is drawn.
-        r.message.role !== "system" &&
+        r.message.role === "user" &&
         (u.loaded
           ? u.after === null || r.message.id > u.after
           : Date.parse(r.message.createdAt) > u.sentAt),

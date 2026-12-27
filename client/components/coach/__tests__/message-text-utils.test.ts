@@ -180,6 +180,9 @@ describe("withoutLogWords", () => {
       "Now you're at 600 calories.",
       "Good choice.\nYour total is now 600.",
       "- Total today: 1,450 kcal",
+      "Here's your day so far. 1,200 of 2,000 kcal.",
+      "So far today: breakfast and lunch. 1,200 kcal.",
+      "That brings you to approx. 600 calories today.",
     ].map((total): [string, string, string] => [
       `the day's total goes: ${total}`,
       `Logged two eggs.\n\n${total}\n\nTry soup.`,

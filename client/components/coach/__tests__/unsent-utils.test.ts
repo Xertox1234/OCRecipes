@@ -164,6 +164,14 @@ describe("placeUnsent", () => {
     });
   });
 
+  it("never comes between a question and its late answer", () => {
+    const rows = chat(row(10, "user", "a pie"), row(11, "assistant", "Apple."));
+    expect(place([send("a")], rows)).toEqual({ passed: [], waiting: ["a"] });
+    expect(
+      place([send("a")], [...rows, ...chat(row(12, "user", "a stew"))]).passed,
+    ).toEqual([[12, ["a"]]]);
+  });
+
   it("goes above everything when the chat was empty", () => {
     const rows = chat(row(3, "user", "a stew"));
     expect(place([send("a", { after: null })], rows).passed).toEqual([

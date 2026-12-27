@@ -630,8 +630,9 @@ export default function CoachHomeScreen() {
     onError: (message) => toast.error(message),
     disabled: micDisabled,
   });
+  const talking = talk.mode !== "off";
   // The camera or a call would end the mic, and the words with it.
-  const plusOff = micDisabled || talk.mode !== "off";
+  const plusOff = micDisabled || talking;
   const plusMenu = usePlusMenu(plusOff || sheets.anyOpen);
   const scanButton = (
     <CoachScanButton
@@ -643,13 +644,18 @@ export default function CoachHomeScreen() {
           : () => navigation.navigate("Scan", { returnAfterLog: true })
       }
       buttonRef={plusMenu.buttonRef}
-      disabled={isCoachPro ? plusOff : talk.mode !== "off"}
+      disabled={isCoachPro ? plusOff : talking}
     />
   );
 
   // Whatever comes over the chat closes the calendar.
   const calendarCovered =
-    atStep || !isFocused || menuOpen || plusMenu.open || sheets.anyOpen;
+    atStep ||
+    !isFocused ||
+    menuOpen ||
+    plusMenu.open ||
+    sheets.anyOpen ||
+    talking;
   if (calendarOpen && calendarCovered) setCalendarOpen(false);
   const closeCalendar = () => {
     setCalendarOpen(false);
@@ -999,7 +1005,7 @@ export default function CoachHomeScreen() {
   };
 
   // The scan menu, or the words being said, lie over the chat.
-  const bodyCovered = plusMenu.open || talk.mode !== "off";
+  const bodyCovered = plusMenu.open || talking;
   const replyInFlight = sentText !== null;
   // Words that weren't sent stay where they were said: above what was saved
   // since, or at the end.
@@ -1212,9 +1218,6 @@ export default function CoachHomeScreen() {
       // draw the message's cards anew, and close those the user opened.
       return drawn ? (
         <View>
-          {row.message.id === foundId ? (
-            <FoundMark label={foundLabel} claimFocus={claimFocus} />
-          ) : null}
           {passed.get(row.message.id)?.map((u) => (
             <UnsentWords
               key={u.id}
@@ -1227,7 +1230,12 @@ export default function CoachHomeScreen() {
               onEdit={onEditUnsent}
             />
           ))}
-          {drawn}
+          <View>
+            {row.message.id === foundId ? (
+              <FoundMark label={foundLabel} claimFocus={claimFocus} />
+            ) : null}
+            {drawn}
+          </View>
         </View>
       ) : null;
     },
@@ -1361,12 +1369,13 @@ export default function CoachHomeScreen() {
       <Pressable
         ref={dayPillRef}
         onPress={toggleCalendar}
+        disabled={talking}
         accessibilityRole="button"
         accessibilityLabel={shownDay}
         accessibilityHint={
           calendarOpen ? "Closes the calendar" : "Opens the calendar"
         }
-        accessibilityState={{ expanded: calendarOpen }}
+        accessibilityState={{ expanded: calendarOpen, disabled: talking }}
         style={styles.dayButton}
         testID="coach-day"
       >
@@ -1447,7 +1456,7 @@ export default function CoachHomeScreen() {
               onFocusChange={onFieldFocusChange}
               scan={scanButton}
               mic={micButton}
-              bloom={<TalkBloom on={talk.mode !== "off"} level={talk.level} />}
+              bloom={<TalkBloom on={talking} level={talk.level} />}
             />
           }
           streamingError={error}
@@ -1462,6 +1471,7 @@ export default function CoachHomeScreen() {
                   cook={cook}
                   onOpen={() => setCookStepOpen(true)}
                   takeFocus={dockFocus}
+                  disabled={talking}
                 />
               ) : null}
               <CoachTodayLine
