@@ -16,7 +16,7 @@ import CoachDaySheet from "../CoachDaySheet";
 
 /** With the open state its screen holds, which also hands the focus back. */
 const openChanges = vi.fn();
-function Top() {
+function Top({ disabled }: { disabled: boolean }) {
   const sheets = useCoachHomeSheets();
   const menu = React.useRef<ViewInstance>(null);
   React.useEffect(() => openChanges(sheets.dayOpen), [sheets.dayOpen]);
@@ -31,7 +31,7 @@ function Top() {
         onPress={() => sheets.openDay(menu, "2026-12-15")}
         accessibilityLabel="From the calendar"
       />
-      <CaloriesLeft onOpen={sheets.openDay} />
+      <CaloriesLeft onOpen={sheets.openDay} disabled={disabled} />
       <CoachDaySheet
         open={sheets.dayOpen}
         date={sheets.logDay}
@@ -110,7 +110,7 @@ beforeEach(() => {
   });
 });
 
-function draw(goal = 2100) {
+function draw(goal = 2100, disabled = false) {
   const { queryClient, wrapper } = createQueryWrapper();
   queryClient.setQueryDefaults(goalsKey, {
     queryFn: async () => ({
@@ -120,7 +120,7 @@ function draw(goal = 2100) {
       dailyFatGoal: 70,
     }),
   });
-  return { ...render(<Top />, { wrapper }), queryClient };
+  return { ...render(<Top disabled={disabled} />, { wrapper }), queryClient };
 }
 const LEFT = "945 calories left today";
 const settle = () => act(async () => void (await Promise.resolve()));
@@ -186,6 +186,14 @@ describe("calories left", () => {
     await settle();
     expect(api).toHaveBeenCalled();
     expect(screen.queryByTestId("coach-calories-left")).toBeNull();
+  });
+
+  it("does nothing while it is told to", async () => {
+    draw(2100, true);
+    const button = await screen.findByRole("button", { name: LEFT });
+    expect(button.getAttribute("aria-disabled")).toBe("true");
+    fireEvent.click(button);
+    expect(sheet.present).not.toHaveBeenCalled();
   });
 
   it("says so when the numbers can't load, and still opens the day", async () => {

@@ -24,9 +24,12 @@ import { caloriesLeft } from "./calories-left-utils";
 
 export default function CaloriesLeft({
   onOpen,
+  disabled,
 }: {
   /** With this button, which gets a screen reader's focus back afterwards. */
   onOpen: (button: RefObject<ViewInstance | null>) => void;
+  /** While you talk: the day would cover the words, with the mic still on. */
+  disabled: boolean;
 }) {
   const { theme } = useTheme();
   // The day log's own reads, minus the meals: logging a meal anywhere in the
@@ -47,7 +50,9 @@ export default function CaloriesLeft({
     <Pressable
       ref={ref}
       onPress={() => onOpen(ref)}
+      disabled={disabled}
       accessibilityRole="button"
+      accessibilityState={{ disabled }}
       // Unread, it is still the way to the day log, where Try again is.
       accessibilityLabel={left?.spoken ?? "Today"}
       accessibilityHint="Opens your day"

@@ -1368,7 +1368,7 @@ export default function CoachHomeScreen() {
         expanded={menuOpen}
         onPress={() => setMenuOpen(true)}
       />
-      <CaloriesLeft onOpen={sheets.openDay} />
+      <CaloriesLeft onOpen={sheets.openDay} disabled={talking} />
     </View>
   );
 

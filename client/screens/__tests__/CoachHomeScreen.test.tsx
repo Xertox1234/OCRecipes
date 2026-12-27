@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /**
- * How the new Coach home wires its docked "Today" line to the timeline, the
- * day sheet and the "+" menu. The parts have their own tests.
+ * How the new Coach home wires the calories at its top, the day, the calendar
+ * and the "+" menu to the timeline. The parts have their own tests.
  */
 import React from "react";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
@@ -220,7 +220,10 @@ const {
     readChat: vi.fn(async () => true),
   },
   left: {
-    props: {} as { onOpen: (button: { current: null }) => void },
+    props: {} as {
+      disabled: boolean;
+      onOpen: (button: { current: null }) => void;
+    },
   },
   day: {
     props: {} as {
@@ -233,9 +236,7 @@ const {
     props: {} as {
       rows: { key: string }[];
       stay: boolean;
-      watchedId: number | null;
       renderMessage: (row: { message: object }) => React.ReactNode;
-      onWatchedVisibleChange: (visible: boolean) => void;
       onAwayFromEndChange: (away: boolean) => void;
       extraData: object;
       footer: React.ReactNode;
@@ -814,6 +815,16 @@ describe("CoachHomeScreen: calories left", () => {
     expect(plus.disabled).toBe(true);
     act(() => day.props.onClosed());
     expect(chatHidden()).toBeNull();
+  });
+
+  // The day would cover the words and the way to stop, and the mic stays on.
+  it("does not open the day while you talk", () => {
+    const view = render(<CoachHomeScreen />);
+    expect(left.props.disabled).toBe(false);
+    mic.mode = "locked";
+    view.rerender(<CoachHomeScreen />);
+    expect(left.props.disabled).toBe(true);
+    mic.mode = "off";
   });
 });
 

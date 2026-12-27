@@ -113,7 +113,7 @@ export function TimelineList({
   // As it opened: the row's index grows as older messages load above it.
   const [startAt] = useState(past?.startAt);
 
-  // Report only changes, not every scroll event.
+  // Report only changes while it scrolls, not every scroll event.
   const awayRef = useRef(false);
   const lastScroll = useRef<NativeScrollEvent | null>(null);
   const contentHeight = useRef<number | null>(null);
@@ -153,9 +153,12 @@ export function TimelineList({
   const onPastEnd = past?.onEnd;
   const onScrollStop = useCallback(
     (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+      // Again, changed or not: the screen counts itself at the newest once it
+      // sends the list there, and a touch can stop that scroll on the way.
+      onAwayFromEndChange(awayRef.current);
       if (isAtEnd(e.nativeEvent)) onPastEnd?.();
     },
-    [onPastEnd],
+    [onAwayFromEndChange, onPastEnd],
   );
 
   const visibleRef = useRef<ReadonlySet<number>>(new Set());
