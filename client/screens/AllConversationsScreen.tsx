@@ -77,7 +77,10 @@ export default function AllConversationsScreen() {
   const navigation = useNavigation<AllConversationsNavigationProp>();
   const route = useRoute<RouteProp<RootStackParamList, "AllConversations">>();
 
-  const [activeSegment, setActiveSegment] = useState<ChatSegment>("coach");
+  const sideChats = route.params?.sideChats === true;
+  const [activeSegment, setActiveSegment] = useState<ChatSegment>(
+    sideChats ? "recipe" : "coach",
+  );
   const [search, setSearch] = useState("");
   const searchFocus = useFieldFocus();
   const [debouncedSearch, setDebouncedSearch] = useState("");
@@ -270,7 +273,7 @@ export default function AllConversationsScreen() {
     >
       <View style={[styles.header, { borderBottomColor: theme.border }]}>
         <ThemedText type="h4" style={styles.headerTitle}>
-          All Conversations
+          {sideChats ? "Side chats" : "All Conversations"}
         </ThemedText>
         <Pressable
           onPress={() =>
@@ -289,47 +292,49 @@ export default function AllConversationsScreen() {
         </Pressable>
       </View>
 
-      <View
-        style={[
-          styles.segmentContainer,
-          { backgroundColor: withOpacity(theme.text, 0.06) },
-        ]}
-        accessibilityRole="tablist"
-      >
-        {(["coach", "recipe"] as const).map((segment) => {
-          const isActive = activeSegment === segment;
-          return (
-            <Pressable
-              key={segment}
-              onPress={() => setActiveSegment(segment)}
-              style={[
-                styles.segmentTab,
-                isActive && [
-                  styles.segmentTabActive,
-                  { backgroundColor: theme.backgroundRoot },
-                ],
-              ]}
-              accessibilityRole="tab"
-              accessibilityState={{ selected: isActive }}
-              accessibilityLabel={
-                segment === "coach" ? "Coach chats" : "Recipe chats"
-              }
-            >
-              <ThemedText
-                type="caption"
-                style={{
-                  color: isActive ? theme.text : theme.textSecondary,
-                  fontFamily: isActive
-                    ? FontFamily.semiBold
-                    : FontFamily.regular,
-                }}
+      {sideChats ? null : (
+        <View
+          style={[
+            styles.segmentContainer,
+            { backgroundColor: withOpacity(theme.text, 0.06) },
+          ]}
+          accessibilityRole="tablist"
+        >
+          {(["coach", "recipe"] as const).map((segment) => {
+            const isActive = activeSegment === segment;
+            return (
+              <Pressable
+                key={segment}
+                onPress={() => setActiveSegment(segment)}
+                style={[
+                  styles.segmentTab,
+                  isActive && [
+                    styles.segmentTabActive,
+                    { backgroundColor: theme.backgroundRoot },
+                  ],
+                ]}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: isActive }}
+                accessibilityLabel={
+                  segment === "coach" ? "Coach chats" : "Recipe chats"
+                }
               >
-                {segment === "coach" ? "Coach" : "Recipes"}
-              </ThemedText>
-            </Pressable>
-          );
-        })}
-      </View>
+                <ThemedText
+                  type="caption"
+                  style={{
+                    color: isActive ? theme.text : theme.textSecondary,
+                    fontFamily: isActive
+                      ? FontFamily.semiBold
+                      : FontFamily.regular,
+                  }}
+                >
+                  {segment === "coach" ? "Coach" : "Recipes"}
+                </ThemedText>
+              </Pressable>
+            );
+          })}
+        </View>
+      )}
 
       <FocusField
         focus={searchFocus}

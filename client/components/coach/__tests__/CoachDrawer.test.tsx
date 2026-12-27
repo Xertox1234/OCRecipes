@@ -95,6 +95,20 @@ describe("CoachDrawer", () => {
     );
   });
 
+  it("sets You and Settings apart, below the areas", () => {
+    renderComponent(<CoachDrawer open onClose={vi.fn()} onSelect={vi.fn()} />);
+    const divider = screen.getByTestId("drawer-divider");
+    const after = (label: string) =>
+      !!(
+        divider.compareDocumentPosition(screen.getByLabelText(label)) &
+        Node.DOCUMENT_POSITION_FOLLOWING
+      );
+    expect(after("Side chats")).toBe(false);
+    expect(after("Progress")).toBe(false);
+    expect(after("You")).toBe(true);
+    expect(after("Settings")).toBe(true);
+  });
+
   it("closes from the dimmed backdrop", () => {
     const onClose = vi.fn();
     renderComponent(<CoachDrawer open onClose={onClose} onSelect={vi.fn()} />);

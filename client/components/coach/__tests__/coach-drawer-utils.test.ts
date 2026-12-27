@@ -10,6 +10,7 @@ describe("DRAWER_AREAS", () => {
   it("lists the app's areas in order, with Settings last", () => {
     expect(DRAWER_AREAS.map((a) => a.label)).toEqual([
       "Search the chat",
+      "Side chats",
       "Today",
       "Scan & log",
       "Recipes",
@@ -18,6 +19,7 @@ describe("DRAWER_AREAS", () => {
       "Pantry",
       "Family",
       "Progress",
+      "You",
       "Settings",
     ]);
   });

@@ -1,9 +1,9 @@
 /**
  * The Coach v2 side menu (Phase 2, PR 2): the app's areas, reached from the
  * chat now that the tab bar is gone. Today, Plan and Grocery open full height
- * over the chat (Phase 4, step 10); library screens open inside the Coach
- * stack, so back returns to the chat; the rest open in their own tab, with a
- * Coach button to return.
+ * over the chat (Phase 4, step 10); the side chats open above everything;
+ * library screens open inside the Coach stack, so back returns to the chat;
+ * the rest open in their own tab, with a Coach button to return.
  */
 import type { ComponentProps } from "react";
 import type { Feather } from "@expo/vector-icons";
@@ -13,15 +13,22 @@ type FeatherName = ComponentProps<typeof Feather>["name"];
 export type DrawerTarget =
   | { kind: "view"; view: "day" | "week" | "grocery" | "search" }
   | { kind: "chat"; screen: "RecipeBrowser" | "Pantry" }
+  | { kind: "root"; screen: "AllConversations" }
   | { kind: "tab"; tab: "HomeTab"; screen: "Home" }
   | { kind: "tab"; tab: "MealPlanTab"; screen: "FamilyProfiles" }
-  | { kind: "tab"; tab: "ProfileTab"; screen: "WeeklyReports" | "Settings" };
+  | {
+      kind: "tab";
+      tab: "ProfileTab";
+      screen: "WeeklyReports" | "Profile" | "Settings";
+    };
 
 export type DrawerArea = {
   key: string;
   label: string;
   icon: FeatherName;
   target: DrawerTarget;
+  /** About the person, not an area: below the line. */
+  personal?: true;
 };
 
 export const DRAWER_AREAS: readonly DrawerArea[] = [
@@ -30,6 +37,12 @@ export const DRAWER_AREAS: readonly DrawerArea[] = [
     label: "Search the chat",
     icon: "search",
     target: { kind: "view", view: "search" },
+  },
+  {
+    key: "sideChats",
+    label: "Side chats",
+    icon: "message-square",
+    target: { kind: "root", screen: "AllConversations" },
   },
   {
     key: "today",
@@ -82,9 +95,18 @@ export const DRAWER_AREAS: readonly DrawerArea[] = [
     target: { kind: "tab", tab: "ProfileTab", screen: "WeeklyReports" },
   },
   {
+    // Cookbooks, saved items, scan history, the photo and the colours.
+    key: "you",
+    label: "You",
+    icon: "user",
+    personal: true,
+    target: { kind: "tab", tab: "ProfileTab", screen: "Profile" },
+  },
+  {
     key: "settings",
     label: "Settings",
     icon: "settings",
+    personal: true,
     target: { kind: "tab", tab: "ProfileTab", screen: "Settings" },
   },
 ];

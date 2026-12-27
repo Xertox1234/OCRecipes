@@ -428,9 +428,18 @@ export default function CoachHomeScreen() {
     cook?.recipeType ?? "community",
     cook?.servings,
   );
+  /** Back to the newest messages, from a past day, the calendar or a search. */
+  const showNewest = () => {
+    closePast();
+    setCalendarOpen(false);
+    // A voice call's answer comes in here too, also while one is typing.
+    if (!sheets.searchOpen) endSearch();
+    listRef.current?.scrollToEnd();
+  };
   const {
     inputText,
     setInputText,
+    readChat,
     error,
     atDailyLimit,
     clearDailyLimit,
@@ -452,13 +461,7 @@ export default function CoachHomeScreen() {
   } = useCoachHomeTurn({
     pages,
     openCard,
-    scrollToEnd: () => {
-      closePast();
-      setCalendarOpen(false);
-      // A voice call's answer comes in here too, also while one is typing.
-      if (!sheets.searchOpen) endSearch();
-      listRef.current?.scrollToEnd();
-    },
+    scrollToEnd: showNewest,
     openScanner: () => navigation.navigate("CoachBarcodeScan"),
     onPickFailure: (message) => toast.error(message),
     onHandoffResend: (resend) => handoffResendRef.current(resend),
@@ -647,6 +650,43 @@ export default function CoachHomeScreen() {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- it sets state only once the messages have been read
     if (typeof askedFor === "number" && askedFor > 0) void openAsked(askedFor);
   }, [askedFor, navigation]);
+
+  // Opened with a question to ask (the weekly report's "Ask Coach about this
+  // week"). It waits for a reply or a call under way.
+  const handedOn: unknown = route.params?.initialMessage;
+  const askHandedOn = useEffectEvent(async (text: string) => {
+    setMenuOpen(false);
+    if (await send(text)) return;
+    setInputText((prev) => (prev.trim() ? prev : text));
+  });
+  useEffect(() => {
+    if (handedOn === undefined || composerBusy) return;
+    navigation.setParams({ initialMessage: undefined });
+    // Only typed as a string: nothing checks it on the way here.
+    if (typeof handedOn === "string" && handedOn.trim())
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- consumes a one-shot navigation param, cleared above
+      void askHandedOn(handedOn);
+  }, [handedOn, composerBusy, navigation]);
+
+  // Opened for one of the Coach's conversations ("See the full reply in
+  // Coach"). They are all in this chat by date; the reply was made elsewhere,
+  // so this phone's copy may not have it yet.
+  const wanted = route.params?.selectedConversationId;
+  const onWanted = useEffectEvent(() => {
+    setMenuOpen(false);
+    // As for a jump: the step waits docked, without the focus.
+    if (atStep) setCookStepOpen(false);
+    setDockFocus(false);
+    showNewest();
+    void readChat();
+  });
+  useEffect(() => {
+    if (wanted === undefined) return;
+    navigation.setParams({ selectedConversationId: undefined });
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- consumes a one-shot navigation param, cleared above
+    onWanted();
+  }, [wanted, navigation]);
+
   const stepResult = async (way: "older" | "newer") => {
     if (stepping) return;
     const ended = stepsDropped.current;
@@ -878,12 +918,17 @@ export default function CoachHomeScreen() {
       if (t.screen === "RecipeBrowser")
         navigation.navigate("RecipeBrowser", {});
       else navigation.navigate(t.screen);
+    } else if (t.kind === "root") {
+      navigation.navigate(t.screen, { sideChats: true });
     } else if (t.tab === "HomeTab") {
       navigation.navigate("HomeTab");
-    } else if (t.tab === "MealPlanTab") {
-      navigation.navigate("MealPlanTab", { screen: t.screen });
     } else {
-      navigation.navigate("ProfileTab", { screen: t.screen });
+      // The tab's first page underneath, so there is a way back, and a page
+      // already open there is returned to, not opened twice.
+      const how = { initial: false, pop: true };
+      if (t.tab === "MealPlanTab")
+        navigation.navigate("MealPlanTab", { screen: t.screen, ...how });
+      else navigation.navigate("ProfileTab", { screen: t.screen, ...how });
     }
   };
 

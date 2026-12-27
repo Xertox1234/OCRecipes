@@ -525,6 +525,19 @@ describe("useCoachHomeTurn", () => {
         expect(refreshCoachTimeline).toHaveBeenCalledTimes(looks);
       });
 
+      it("looks again for a second one that failed before the first was settled", async () => {
+        const result = await failWith(old);
+        await later(60000);
+        await act(async () => void (await result.current.sendAgain(retry)));
+        await act(async () =>
+          stream.options?.onError("boom", "INTERNAL_ERROR"),
+        );
+        expect(result.current.unsureQuestion).toBe(41);
+        vi.mocked(refreshCoachTimeline).mockResolvedValue(true);
+        await later(60000);
+        expect(result.current.unsureQuestion).toBeNull();
+      });
+
       it("gives the question back when a later look shows it is gone", async () => {
         const result = await failWith([
           { id: 40, role: "assistant", content: "Hello." },
