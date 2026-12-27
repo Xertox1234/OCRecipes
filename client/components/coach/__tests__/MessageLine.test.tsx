@@ -50,6 +50,7 @@ describe("MessageLine", () => {
       placeholder: "Say or type anything",
       accessibilityLabel: "Message your Coach",
       multiline: true,
+      maxFontSizeMultiplier: 2,
       maxLength: 2000,
     });
     expect(look()).toMatchObject({

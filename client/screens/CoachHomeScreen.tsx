@@ -17,6 +17,7 @@ import {
   Pressable,
   StyleSheet,
   View,
+  useWindowDimensions,
   type TextInputInstance,
   type ViewInstance,
 } from "react-native";
@@ -147,7 +148,7 @@ import CoachPlusMenu, {
 } from "@/components/coach/CoachPlusMenu";
 import { plusMenuItems } from "@/components/coach/coach-composer-utils";
 import { lineButton } from "@/components/coach/message-line-utils";
-import { MessageLine } from "@/components/coach/MessageLine";
+import { LINE_MAX_SCALE, MessageLine } from "@/components/coach/MessageLine";
 import { SendLift, useSendLift } from "@/components/coach/SendLift";
 import {
   AiNotice,
@@ -447,6 +448,8 @@ export default function CoachHomeScreen() {
     cook?.servings,
   );
   const { screenReaderEnabled, reducedMotion } = useAccessibility();
+  // Past this the line's words are smaller than the message's.
+  const { fontScale } = useWindowDimensions();
   const {
     lift,
     wordsRef,
@@ -455,7 +458,9 @@ export default function CoachHomeScreen() {
     begin: beginLift,
     end: endLift,
     isFlying,
-  } = useSendLift(reducedMotion || screenReaderEnabled);
+  } = useSendLift(
+    reducedMotion || screenReaderEnabled || fontScale > LINE_MAX_SCALE,
+  );
   /** Back to the newest messages, from a past day, the calendar or a search. */
   const showNewest = () => {
     closePast();

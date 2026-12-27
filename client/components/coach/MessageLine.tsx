@@ -33,6 +33,8 @@ const ROUND = 60;
 /** The message's own, so the words lift off as they are. */
 const LINE_HEIGHT = 24;
 const MAX_LINES = 5;
+/** Beside two buttons, longer words would break in the middle past this. */
+export const LINE_MAX_SCALE = 2;
 
 export function MessageLine({
   value,
@@ -109,7 +111,9 @@ export function MessageLine({
               styles.input,
               {
                 color: theme.text,
-                maxHeight: LINE_HEIGHT * lines * fontScale + 2 * Spacing.md,
+                maxHeight:
+                  LINE_HEIGHT * lines * Math.min(fontScale, LINE_MAX_SCALE) +
+                  2 * Spacing.md,
               },
             ]}
             value={value}
@@ -122,6 +126,7 @@ export function MessageLine({
             placeholderTextColor={leaving ? "transparent" : theme.textSecondary}
             selectionColor={theme.control}
             cursorColor={theme.control}
+            maxFontSizeMultiplier={LINE_MAX_SCALE}
             multiline
             submitBehavior="submit"
             returnKeyType="send"
