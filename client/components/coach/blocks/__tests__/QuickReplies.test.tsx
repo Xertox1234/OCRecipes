@@ -95,6 +95,8 @@ describe("QuickReplies — look", () => {
     const words = screen.getByText("Yes please");
     expect(words.style.fontSize).toBe("16px");
     expect(style("Yes please").minHeight).toBeGreaterThanOrEqual(44);
+    // "No" is narrower than a fingertip.
+    expect(style("Yes please").minWidth).toBeGreaterThanOrEqual(44);
     expect(style("Yes please").backgroundColor).toBeUndefined();
     expect(style("Yes please").borderWidth).toBeUndefined();
   });

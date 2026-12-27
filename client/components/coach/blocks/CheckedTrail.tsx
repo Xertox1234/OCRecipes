@@ -26,9 +26,5 @@ export default function CheckedTrail({ items }: { items: readonly string[] }) {
 
 const styles = StyleSheet.create({
   // Lines up with the reply text, like the "From your notebook" tag.
-  row: {
-    paddingLeft: Spacing.lg + 31,
-    paddingRight: Spacing.lg,
-    paddingBottom: Spacing.xs,
-  },
+  row: { paddingBottom: Spacing.xs },
 });

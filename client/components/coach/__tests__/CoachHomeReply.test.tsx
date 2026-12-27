@@ -262,6 +262,56 @@ describe("CoachHomeReply", () => {
     expect(button(CHAT_MESSAGE_REPORT_REASONS[0].label)).toBeTruthy();
   });
 
+  const older = (
+    <CoachHomeReply
+      onOlderMenu={onOlderMenu}
+      message={message}
+      text={message.content}
+      blocks={[]}
+      live={false}
+      newest={false}
+      recipeKept={false}
+      isSpeaking={false}
+    />
+  );
+
+  it("the dots still work under a report kept from when it was the newest", () => {
+    const { rerender } = draw();
+    more();
+    fireEvent.click(button("Report")!);
+    rerender(older);
+    expect(onOlderMenu).not.toHaveBeenCalled();
+    more();
+    expect(items()).toContain("Copy");
+    expect(onOlderMenu.mock.calls).toEqual([[true]]);
+    more();
+    expect(screen.queryByTestId("reply-menu-4")).toBeNull();
+    fireEvent.click(button("Cancel")!);
+    expect(onOlderMenu.mock.calls).toEqual([[true], [false]]);
+  });
+
+  it("holds the chat still while an older reply's report is filled in", async () => {
+    draw({ live: false, newest: false });
+    hold();
+    fireEvent.click(button("Report")!);
+    expect(onOlderMenu.mock.calls).toEqual([[true]]);
+    await act(async () =>
+      fireEvent.click(button(CHAT_MESSAGE_REPORT_REASONS[0].label)!),
+    );
+    expect(screen.getByText("Reported. Thank you.")).toBeTruthy();
+    expect(onOlderMenu.mock.calls).toEqual([[true], [false]]);
+  });
+
+  it("holds it still while an older reply is asked why it didn't help", async () => {
+    draw({ live: false, newest: false });
+    hold();
+    await act(async () => fireEvent.click(button("Not helpful")!));
+    expect(screen.getByText("What went wrong? (optional)")).toBeTruthy();
+    expect(onOlderMenu.mock.calls).toEqual([[true]]);
+    fireEvent.click(button("Skip")!);
+    expect(onOlderMenu.mock.calls).toEqual([[true], [false]]);
+  });
+
   it("copies through the reply's own action with a screen reader", async () => {
     a11y.screenReaderEnabled = true;
     draw({ live: false });

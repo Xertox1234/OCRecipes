@@ -48,6 +48,7 @@ export default function ReportReplyButton({
   inline = false,
   startOpen = false,
   onCancel,
+  onSent,
 }: {
   messageId: number;
   /** Sits in a reply's action row (ReplyActions): no own indent, and an
@@ -57,6 +58,7 @@ export default function ReportReplyButton({
   startOpen?: boolean;
   /** Cancel, where a menu opened this and takes it away again. */
   onCancel?: () => void;
+  onSent?: () => void;
 }) {
   const { theme } = useTheme();
   const haptics = useHaptics();
@@ -95,6 +97,7 @@ export default function ReportReplyButton({
     setSending(false);
     if (sent) {
       setDone(true);
+      onSent?.();
       haptics.notification(NotificationFeedbackType.Success);
       AccessibilityInfo.announceForAccessibility(DONE_TEXT);
     } else {

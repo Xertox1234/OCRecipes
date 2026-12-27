@@ -24,6 +24,7 @@ interface ReplyActionsProps {
   /** The report reasons are open. */
   reporting: boolean;
   onReportCancel: () => void;
+  onReportSent: () => void;
 }
 
 /**
@@ -41,6 +42,7 @@ export default function ReplyActions({
   rating,
   reporting,
   onReportCancel,
+  onReportSent,
 }: ReplyActionsProps) {
   const { theme } = useTheme();
   return (
@@ -84,6 +86,7 @@ export default function ReplyActions({
           inline
           startOpen
           onCancel={onReportCancel}
+          onSent={onReportSent}
         />
       ) : null}
     </View>

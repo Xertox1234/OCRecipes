@@ -26,6 +26,7 @@ const draw = (more: object = {}) =>
       onMenu={vi.fn()}
       reporting={false}
       onReportCancel={vi.fn()}
+      onReportSent={vi.fn()}
       {...more}
     />,
   );

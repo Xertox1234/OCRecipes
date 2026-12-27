@@ -5,9 +5,22 @@ import { FadeIn, FadeInUp } from "react-native-reanimated";
 import { renderComponent } from "../../../../test/utils/render-component";
 import { reactProps } from "../../../../test/utils/react-props";
 import { CoachWords, YourWords } from "../Messages";
-import { Colors, FontFamily } from "@/constants/theme";
+import { ACCENT_IDS, themeFor } from "@/constants/accents";
+import { FontFamily } from "@/constants/theme";
 
-const { a11y } = vi.hoisted(() => ({ a11y: { reducedMotion: false } }));
+const { a11y, look } = vi.hoisted(() => ({
+  a11y: { reducedMotion: false },
+  look: {
+    scheme: "light" as "light" | "dark",
+    accent: "orange" as Parameters<typeof themeFor>[1],
+  },
+}));
+vi.mock("@/hooks/useTheme", async () => {
+  const accents = await import("@/constants/accents");
+  return {
+    useTheme: () => ({ theme: accents.themeFor(look.scheme, look.accent) }),
+  };
+});
 vi.mock("@/hooks/useAccessibility", () => ({ useAccessibility: () => a11y }));
 
 const rgb = (hex: string) => {
@@ -23,6 +36,8 @@ const looks = (words: string) => {
 
 beforeEach(() => {
   a11y.reducedMotion = false;
+  look.scheme = "light";
+  look.accent = "orange";
 });
 afterEach(() => vi.restoreAllMocks());
 
@@ -33,11 +48,21 @@ describe("YourWords", () => {
     expect(row.style.alignItems).toBe("flex-end");
     const { el, size, color } = looks("What can I cook?");
     expect(size).toBe("16px");
-    expect(color).toBe(rgb(Colors.light.link));
+    expect(color).toBe(rgb(themeFor("light", "orange").link));
     expect(el!.style.fontFamily).toBe(FontFamily.medium);
     expect(el!.style.maxWidth).toBe("80%");
     for (let n: HTMLElement | null = el; n; n = n.parentElement)
       expect(n.style.backgroundColor).toBe("");
+  });
+
+  it.each(
+    ACCENT_IDS.flatMap((id) =>
+      (["light", "dark"] as const).map((scheme) => [id, scheme] as const),
+    ),
+  )("is in the colour you picked (%s, %s)", (id, scheme) => {
+    Object.assign(look, { accent: id, scheme });
+    renderComponent(<YourWords text="Hi" />);
+    expect(looks("Hi").color).toBe(rgb(themeFor(scheme, id).link));
   });
 
   it("keeps clear of a card above it, which brings no space of its own", () => {
@@ -70,11 +95,11 @@ describe("CoachWords", () => {
     );
     expect(looks("Good choice.")).toMatchObject({
       size: "18px",
-      color: rgb(Colors.light.text),
+      color: rgb(themeFor("light", "orange").text),
     });
     expect(looks("Add rice to it.")).toMatchObject({
       size: "16px",
-      color: rgb(Colors.light.text),
+      color: rgb(themeFor("light", "orange").text),
     });
     expect(looks("Good choice.").el!.style.fontFamily).toBe(FontFamily.medium);
   });
@@ -85,7 +110,7 @@ describe("CoachWords", () => {
     );
     expect(looks("Good choice. Add rice to it.")).toMatchObject({
       size: "14px",
-      color: rgb(Colors.light.textSecondary),
+      color: rgb(themeFor("light", "orange").textSecondary),
     });
   });
 

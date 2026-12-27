@@ -21,6 +21,20 @@ const CASES: [name: string, text: string, lead: string, rest: string][] = [
     "It keeps.",
   ],
   [
+    "the most of something",
+    "Aim for max. 2 cups a day. Then rest.",
+    "Aim for max. 2 cups a day.",
+    "Then rest.",
+  ],
+  [
+    "the least of something",
+    "Cook for min. 10 minutes. Then rest.",
+    "Cook for min. 10 minutes.",
+    "Then rest.",
+  ],
+  ["minutes", "Cook for 30 min. Then rest.", "Cook for 30 min.", "Then rest."],
+  ["a title", "Dr. Smith is right. Eat.", "Dr. Smith is right.", "Eat."],
+  [
     "a time of day",
     "You ate at 7 p.m. today. Nice.",
     "You ate at 7 p.m. today.",

@@ -61,7 +61,8 @@ export function CoachHomeReply({
   isSpeaking: boolean;
   /** Only where the question can be asked again. */
   onRetry?: () => void;
-  /** An older reply's menu opened, or is gone: the chat holds still for it. */
+  /** Something opened under an older reply, or is gone: the chat holds still
+   *  for it. */
   onOlderMenu: (open: boolean) => void;
   /** Its cards. */
   children?: React.ReactNode;
@@ -79,6 +80,7 @@ export function CoachHomeReply({
   const [held, setHeld] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [reporting, setReporting] = useState(false);
+  const [reported, setReported] = useState(false);
 
   // Asking again takes the reply's cards out of the chat. What was saved from
   // one would stay, with its receipt and Undo gone.
@@ -124,13 +126,19 @@ export function CoachHomeReply({
   const menuShown = menuOpen && (always || held);
   // Told in the same step that draws the menu, before the chat grows by it.
   const openMenu = (open: boolean) => {
-    if (open && !live) onOlderMenu(true);
+    if (open && !live) {
+      onOlderMenu(true);
+      // Its row may be there for a report alone: the menu needs the hold.
+      setHeld(true);
+    }
     setMenuOpen(open);
   };
-  const olderMenuShown = menuShown && !live;
+  // What a choice in the menu asks next takes the menu's place.
+  const olderOpen =
+    !live && (menuShown || (reporting && !reported) || rating.reasonsOpen);
   useEffect(
-    () => (olderMenuShown ? () => onOlderMenu(false) : undefined),
-    [olderMenuShown, onOlderMenu],
+    () => (olderOpen ? () => onOlderMenu(false) : undefined),
+    [olderOpen, onOlderMenu],
   );
   const hold = always
     ? undefined
@@ -249,12 +257,13 @@ export function CoachHomeReply({
             menuOpen={menuShown}
             onMenu={() => {
               haptics.selection();
-              openMenu(!menuOpen);
+              openMenu(!menuShown);
             }}
             menuRef={dotsRef}
             rating={canRate ? rating : undefined}
             reporting={reporting}
             onReportCancel={() => setReporting(false)}
+            onReportSent={() => setReported(true)}
           />
         </Animated.View>
       ) : null}

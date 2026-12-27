@@ -115,8 +115,8 @@ And the one that matters while a reply arrives: for every shorter piece of each 
 - [ ] **Step 2: Watch it fail.** `npx vitest run client/components/coach/__tests__/message-text-utils.test.ts`
 - [ ] **Step 3: Implement.** The lead ends at the first `.`, `!` or `?` followed by a space and another character, or at a
       line break. Closing `**`, quotes and brackets between the mark and the space belong to it. A small letter next means
-      the sentence goes on ("7 p.m. today"). Not after `e.g.`, `i.e.`, `vs.`, `approx.`, `tbsp.`, `tsp.`, `oz.`, `lb.`;
-      not inside open `**`, `*` or a link's words. Text that
+      the sentence goes on ("7 p.m. today"). Not after `e.g.`, `i.e.`, `vs.`, `approx.`, `tbsp.`, `tsp.`, `oz.`, `lb.`,
+      `Dr.`, `Mr.`, `Mrs.`, `Ms.`, nor after `max.` or `min.` before a number; not inside open `**`, `*` or a link's words. Text that
       starts with a list or a heading has no lead.
 - [ ] **Step 4: Watch it pass. Commit** `feat(coach): find a reply's first sentence`.
 

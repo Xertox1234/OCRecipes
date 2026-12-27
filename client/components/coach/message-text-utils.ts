@@ -5,7 +5,11 @@ import {
 } from "@shared/lib/markdown-text";
 
 /** Shortened words whose full stop doesn't end a sentence. */
-const SHORTENED = /(?:^|[\s(])(?:e\.g|i\.e|vs|approx|tbsp|tsp|oz|lb)\.$/i;
+const SHORTENED =
+  /(?:^|[\s(])(?:e\.g|i\.e|vs|approx|tbsp|tsp|oz|lb|dr|mr|mrs|ms)\.$/i;
+
+/** These too, before a number: "max. 2 cups", but "cook for 30 min. Then". */
+const SHORTENED_BEFORE_NUMBER = /(?:^|[\s(])(?:max|min)\.$/i;
 
 /** What may stand between a sentence's last mark and the space after it. */
 const CLOSERS = /["'”’)\]*]/;
@@ -45,7 +49,9 @@ export function splitLead(markdown: string): { lead: string; rest: string } {
     const next = line.slice(end).trimStart()[0];
     // "7 p.m. today": a small letter carries the sentence on.
     if (next === undefined || /\p{Ll}/u.test(next)) continue;
-    if (SHORTENED.test(line.slice(0, i + 1))) continue;
+    const upTo = line.slice(0, i + 1);
+    if (SHORTENED.test(upTo)) continue;
+    if (/\d/.test(next) && SHORTENED_BEFORE_NUMBER.test(upTo)) continue;
     if (hasOpenMark(line.slice(0, end))) continue;
     return { lead: line.slice(0, end), rest: text.slice(end).trimStart() };
   }
