@@ -6,9 +6,9 @@ import type { ImportedRecipeData } from "@shared/types/recipe-import";
 // Generating a recipe takes 11–13 s. The sheet that started it closes at
 // once (spec 2026-10-17 recipe-generate-argon-background-completion §5); the
 // request keeps running and, when it lands, the user is told by a toast and a
-// dot on the Profile tab. Three pieces of session state make that work:
+// dot on You in the menu. Three pieces of session state make that work:
 //
-//  - which generated recipes the user has not opened yet (the Profile dot),
+//  - which generated recipes the user has not opened yet (the dot),
 //  - whether a generation is in flight per entry point ("photo" sheet,
 //    "mealPlan" screen) — one at a time each (owner ruling 2026-10-17),
 //  - a "recipe ready" emitter the toast bridge subscribes to, because the
@@ -165,7 +165,7 @@ export function subscribeToGeneratedRecipeReady(
 
 /**
  * A generation finished and the server saved the recipe: record the unread
- * mark (Profile dot) and tell subscribers (toast). Call only for a confirmed
+ * mark (the dot) and tell subscribers (toast). Call only for a confirmed
  * save, and only for a request that belongs to the CURRENT session — the
  * caller compares the token it submitted with before calling this.
  */

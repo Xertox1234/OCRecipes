@@ -66,7 +66,7 @@ export function RecipeGenerationModal({
   const accentBg = useMemo(() => withOpacity(accentColor, 0.12), [accentColor]);
 
   // Generation runs in the background: `start` returns at once and the
-  // result arrives as a toast + Profile-tab dot (useGenerateRecipeInBackground).
+  // result arrives as a toast + a dot on You (useGenerateRecipeInBackground).
   const { start } = useGenerateRecipeInBackground();
   const isPending = usePendingGeneration("photo");
   // Same-frame double-tap guard: `isPending` only flips after the cache write

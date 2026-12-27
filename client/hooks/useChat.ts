@@ -329,7 +329,7 @@ export function useDeleteConversation(
     }),
     onSuccess: (_data, id) => {
       // A deleted conversation can never be opened, so nothing else would clear
-      // its "unread Coach reply" mark and the Coach tab dot would stick.
+      // its "unread Coach reply" mark and the Coach dot would stick.
       clearCoachReplyUnread(queryClient, id);
       void queryClient.invalidateQueries({
         queryKey: ["/api/chat/conversations"],

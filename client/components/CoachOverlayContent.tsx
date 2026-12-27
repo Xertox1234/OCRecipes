@@ -429,7 +429,7 @@ export function CoachOverlayContent({
     setFinishedReply(null);
     refusedEmptyRef.current = null;
     noteSent(text);
-    // No reminder clear here: this sheet never shows why the Coach tab dot is
+    // No reminder clear here: this sheet never shows why the Coach dot is
     // lit, so a send must not erase that reason (opening-brief spec).
     startStream(conversationId, text);
   }, [inputText, isStreaming, conversationId, startStream]);

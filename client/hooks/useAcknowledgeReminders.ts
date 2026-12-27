@@ -33,7 +33,7 @@ export function useAcknowledgeReminders() {
   });
 
   // The brief's "Not today": clear one reminder type only, then refresh the
-  // tab dot and the brief like a full acknowledge does.
+  // dot and the brief like a full acknowledge does.
   const acknowledgeType = async (type: ReminderType) => {
     await apiRequest("POST", "/api/reminders/acknowledge-type", { type });
     void queryClient.invalidateQueries({ queryKey: PENDING_REMINDERS_KEY });

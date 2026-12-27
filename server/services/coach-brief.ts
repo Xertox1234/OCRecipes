@@ -86,7 +86,7 @@ async function pickReminder(
   return null;
 }
 
-/** Whether the brief would lead with a reminder now: lights the Coach tab dot. */
+/** Whether the brief would lead with a reminder now: lights the Coach dot. */
 export async function hasShowableReminder(
   userId: string,
   features: PremiumFeatures,

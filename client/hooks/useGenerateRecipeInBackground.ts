@@ -167,7 +167,7 @@ export async function runPhotoGeneration(
  * (the closure outlives the sheet's unmount), then:
  *
  *  - success → Saved items refetch, unread mark + "recipe ready" event (toast
- *    and Profile dot via the bridge in MainTabNavigator), success haptic;
+ *    via the bridge in MainTabNavigator, dot on You in the menu), success haptic;
  *  - 4xx (limit, premium, validation) → error toast with static copy, nothing
  *    saved, nothing to refetch;
  *  - anything else (5xx, network, 90 s deadline) → the server may well have
