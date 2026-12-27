@@ -35,6 +35,7 @@ import {
   type CoachNotesChoice,
 } from "@/lib/health-consent";
 import { useDayNotes } from "@/hooks/useDayNotes";
+import { useDeleteCoachChat } from "@/hooks/useDeleteCoachChat";
 import { useNotebookEntries } from "@/hooks/useNotebook";
 import { usePremiumFeature } from "@/hooks/usePremiumFeatures";
 import { useRefreshOnFocus } from "@/hooks/useRefreshOnFocus";
@@ -111,6 +112,12 @@ const SETTINGS_ITEMS: SettingsItemConfig[] = [
     icon: "book-open",
     label: "What Coach knows",
     subtitle: "Its notes about you and your past days",
+  },
+  {
+    id: "deleteCoachChat",
+    icon: "message-square",
+    label: "Delete Coach chat",
+    subtitle: "Every message, for good. Its notes stay",
   },
   { id: "subscription", icon: "credit-card", label: "Subscription" },
   { id: "signInMethods", icon: "key", label: "Sign-in methods" },
@@ -210,6 +217,7 @@ export default function SettingsScreen() {
   const { confirm, ConfirmationModal, behindContentA11yProps, isOpen } =
     useConfirmationModal();
   const [isExporting, setIsExporting] = useState(false);
+  const { mutate: deleteCoachChat } = useDeleteCoachChat();
 
   const runWithdrawal = useCallback(
     (coachNotes?: CoachNotesChoice) => {
@@ -396,6 +404,21 @@ export default function SettingsScreen() {
         case "coachKnows":
           navigation.navigate("NotebookScreen");
           break;
+        case "deleteCoachChat":
+          confirm({
+            title: "Delete Coach chat?",
+            message:
+              "Every message in your Coach chat is deleted for good, on all your devices. This can't be undone. Your food logs, recipes, plans, side chats and the notes in What Coach knows stay.",
+            confirmLabel: "Delete for good",
+            destructive: true,
+            onConfirm: () =>
+              deleteCoachChat(undefined, {
+                onSuccess: () => toast.success("Coach chat deleted"),
+                onError: () =>
+                  toast.error("Couldn't delete the chat. Please try again."),
+              }),
+          });
+          break;
         case "aiSends":
           navigation.navigate("AiSends");
           break;
@@ -531,6 +554,7 @@ export default function SettingsScreen() {
       hasNoCoachNotes,
       aiSharingStatus,
       answerAiSharing,
+      deleteCoachChat,
     ],
   );
 

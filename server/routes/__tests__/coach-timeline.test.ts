@@ -14,6 +14,7 @@ import { writeDayNotes } from "../../services/day-notes/write-day-notes";
 vi.mock("../../storage", () => ({
   storage: {
     getOrCreateMainCoachConversation: vi.fn(),
+    deleteCoachChat: vi.fn(),
     getCoachTimeline: vi.fn(),
     getUser: vi.fn(),
   },
@@ -36,6 +37,27 @@ function createApp() {
   register(app);
   return app;
 }
+
+describe("DELETE /api/chat/coach", () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it("deletes the signed-in user's Coach chat", async () => {
+    vi.mocked(storage.deleteCoachChat).mockResolvedValue(undefined);
+    const res = await request(createApp())
+      .delete("/api/chat/coach")
+      .set("Authorization", "Bearer token");
+    expect(res.status).toBe(204);
+    expect(storage.deleteCoachChat).toHaveBeenCalledExactlyOnceWith("1");
+  });
+
+  it("is a 500 when it fails", async () => {
+    vi.mocked(storage.deleteCoachChat).mockRejectedValue(new Error("db"));
+    const res = await request(createApp())
+      .delete("/api/chat/coach")
+      .set("Authorization", "Bearer token");
+    expect(res.status).toBe(500);
+  });
+});
 
 describe("POST /api/chat/main", () => {
   beforeEach(() => vi.clearAllMocks());

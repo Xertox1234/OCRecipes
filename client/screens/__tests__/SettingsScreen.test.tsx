@@ -217,6 +217,11 @@ vi.mock("@/lib/query-client", () => ({
   apiRequest: vi.fn(),
 }));
 
+const mockDeleteCoachChat = vi.hoisted(() => vi.fn());
+vi.mock("@/hooks/useDeleteCoachChat", () => ({
+  useDeleteCoachChat: () => ({ mutate: mockDeleteCoachChat }),
+}));
+
 // Sibling modals are exercised by their own suites — stub to keep this render
 // focused on the settings list itself.
 vi.mock("@/components/UpgradeModal", () => ({
@@ -351,6 +356,41 @@ describe("SettingsScreen clear site data", () => {
 
     await waitFor(() => expect(mockToast.error).toHaveBeenCalledTimes(1));
     expect(mockToast.success).not.toHaveBeenCalled();
+  });
+});
+
+describe("SettingsScreen delete Coach chat", () => {
+  const ask = () => {
+    renderComponent(<SettingsScreen />);
+    fireEvent.click(screen.getByRole("button", { name: "Delete Coach chat" }));
+    return mockConfirm.mock.calls[0]?.[0];
+  };
+
+  it("asks first, and says what goes and what stays", () => {
+    const question = ask();
+    expect(mockDeleteCoachChat).not.toHaveBeenCalled();
+    expect(Alert.alert).not.toHaveBeenCalled();
+    expect(question).toEqual(
+      expect.objectContaining({
+        title: "Delete Coach chat?",
+        confirmLabel: "Delete for good",
+        destructive: true,
+      }),
+    );
+    expect(question?.message).toContain("can't be undone");
+    expect(question?.message).toContain("What Coach knows");
+  });
+
+  it("deletes on yes, and says how it went", () => {
+    ask()?.onConfirm();
+    expect(mockDeleteCoachChat).toHaveBeenCalledTimes(1);
+    const { onSuccess, onError } = mockDeleteCoachChat.mock.calls[0][1];
+    onSuccess();
+    expect(mockToast.success).toHaveBeenCalledWith("Coach chat deleted");
+    onError();
+    expect(mockToast.error).toHaveBeenCalledWith(
+      "Couldn't delete the chat. Please try again.",
+    );
   });
 });
 

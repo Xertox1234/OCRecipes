@@ -86,6 +86,12 @@ export function clearCoachReplyUnread(
   );
 }
 
+/** Drop every unread mark: the whole Coach chat was deleted. */
+export function clearAllCoachRepliesUnread(queryClient: QueryClient): void {
+  if (getUnreadCoachReplyIds(queryClient).length === 0) return;
+  queryClient.setQueryData<number[]>(UNREAD_COACH_REPLIES_KEY, []);
+}
+
 /**
  * Call from a `useFocusEffect` callback in the Coach chat screen: marks
  * `conversationId` as the one on screen (opening a conversation also clears

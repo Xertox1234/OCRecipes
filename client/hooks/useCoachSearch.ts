@@ -21,7 +21,7 @@ import {
 } from "@shared/schemas/chat-search";
 
 /** Not a QUERY_KEYS entry: App.tsx writes those to the phone's disk. */
-const SEARCH_KEY = "/api/chat/search";
+export const SEARCH_KEY = "/api/chat/search";
 const TYPING_STOPPED_MS = 350;
 
 async function fetchSearch(

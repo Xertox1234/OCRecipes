@@ -31,6 +31,7 @@ const {
   deleteChatConversation,
   getChatMessages,
 } = await import("../chat");
+const { deleteCoachChat } = await import("../coach-timeline");
 const quotaModule = await import("../chat-quota");
 const {
   createFinderUserMessage,
@@ -518,6 +519,14 @@ describe("chat quota — a deleted message does not hand its slot back", () => {
       messageId: number;
     }) => deleteChatConversation(ids.conversationId, testUser.id),
   };
+
+  it("deleting the whole Coach chat does not hand the slot back", async () => {
+    const conv = await createChatConversation(testUser.id, "A", "coach");
+    expect(await send(conv.id, "coach")).not.toBeNull();
+    await deleteCoachChat(testUser.id);
+    const next = await createChatConversation(testUser.id, "B", "coach");
+    expect(await send(next.id, "coach")).toBeNull();
+  });
 
   for (const type of ["coach", "recipe", "remix"] as const) {
     for (const [what, remove] of Object.entries(deletions)) {
