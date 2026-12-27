@@ -45,6 +45,7 @@ import {
 } from "@/lib/cook-mode-utils";
 import { timerSecondsLeft } from "@/lib/chat-cook-timers";
 import { stepIngredients } from "@/lib/step-ingredients";
+import { CookRingNote } from "./CookRingNote";
 import { CookTimerButton } from "./CookTimerButton";
 import { cookFill, spokenSeconds, type CookWord } from "./cook-panel-utils";
 import { stopCooking } from "./stopCooking";
@@ -329,6 +330,10 @@ export default function CoachCookPanel({
                 />
               );
             })}
+            {card.timers.length > 0 &&
+            cook.timers.some((t) => "endsAt" in t) ? (
+              <CookRingNote />
+            ) : null}
           </>
         )}
       </ScrollView>

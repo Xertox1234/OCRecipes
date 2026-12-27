@@ -162,6 +162,7 @@ import {
   type TimelineRow,
 } from "@/components/coach/timeline-utils";
 import {
+  getChatCook,
   initChatCook,
   setCookStepOpen,
   useChatCook,
@@ -707,19 +708,31 @@ export default function CoachHomeScreen() {
   // Coach"). They are all in this chat by date; the reply was made elsewhere,
   // so this phone's copy may not have it yet.
   const wanted = route.params?.selectedConversationId;
-  const onWanted = useEffectEvent(() => {
-    setMenuOpen(false);
+  const showChat = useEffectEvent(() => {
     // As for a jump: the step waits docked, without the focus.
     if (atStep) setCookStepOpen(false);
     setDockFocus(false);
     showNewest();
     void readChat();
   });
+  const onWanted = useEffectEvent((id: number) => {
+    setMenuOpen(false);
+    // 0: from a cooking timer that rang (cook-timer-rings.ts). After a cold
+    // start its recipe has still to be read from the phone.
+    if (id === 0 && userId) {
+      void initChatCook(userId).then(() => {
+        if (getChatCook()) setCookStepOpen(true);
+        else showChat();
+      });
+      return;
+    }
+    showChat();
+  });
   useEffect(() => {
     if (wanted === undefined) return;
     navigation.setParams({ selectedConversationId: undefined });
     // eslint-disable-next-line react-hooks/set-state-in-effect -- consumes a one-shot navigation param, cleared above
-    onWanted();
+    onWanted(wanted);
   }, [wanted, navigation]);
 
   const stepResult = async (way: "older" | "newer") => {

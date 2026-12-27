@@ -14,7 +14,9 @@
 // token, no network). A test that asserts on notification calls keeps using
 // its own `vi.mock("expo-notifications", factory)` — see
 // client/hooks/__tests__/useNotebookNotifications.test.ts.
-export const AndroidImportance = { DEFAULT: 3 } as const;
+export const AndroidImportance = { DEFAULT: 5, HIGH: 6 } as const;
+
+export const AndroidAudioUsage = { ALARM: 4 } as const;
 
 export const SchedulableTriggerInputTypes = { DATE: "date" } as const;
 
@@ -24,6 +26,7 @@ export const requestPermissionsAsync = () =>
 export const getExpoPushTokenAsync = () => Promise.resolve({ data: "" });
 export const setNotificationChannelAsync = () => Promise.resolve(null);
 export const scheduleNotificationAsync = () => Promise.resolve("");
+export const getAllScheduledNotificationsAsync = () => Promise.resolve([]);
 export const cancelScheduledNotificationAsync = () => Promise.resolve();
 export const setNotificationHandler = () => {};
 export const getLastNotificationResponse = () => null;

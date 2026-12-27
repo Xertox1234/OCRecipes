@@ -3,10 +3,12 @@
  * Platform-agnostic helpers for permission management and channel setup.
  */
 import * as Notifications from "expo-notifications";
-import { AndroidImportance } from "expo-notifications";
+import { AndroidAudioUsage, AndroidImportance } from "expo-notifications";
 import { Platform } from "react-native";
 
-/** Create the Android notification channel (no-op on iOS). Call once at app startup. */
+import { COOK_TIMER_CHANNEL, ringsWhileOpen } from "@/lib/cook-timer-rings";
+
+/** Create the Android notification channels (no-op on iOS). Call once at app startup. */
 export async function setupNotificationChannel(): Promise<void> {
   if (Platform.OS !== "android") return;
   // No `sound` key: a string value names a CUSTOM sound file bundled via the
@@ -20,25 +22,36 @@ export async function setupNotificationChannel(): Promise<void> {
     name: "Coach Reminders",
     importance: AndroidImportance.DEFAULT,
   });
+  // Heard as an alarm: at alarm volume, also with the ringer on silent, as
+  // the phone's own timers are.
+  await Notifications.setNotificationChannelAsync(COOK_TIMER_CHANNEL, {
+    name: "Cooking timers",
+    importance: AndroidImportance.HIGH,
+    audioAttributes: { usage: AndroidAudioUsage.ALARM },
+  });
 }
 
 /**
  * Keep notifications that arrive while the app is open hidden: no banner, no
  * list entry, no sound, no badge change (owner ruling, SDK 58 upgrade spec §9
- * ruling 2). Set explicitly so a library default can't change it. Tapping a
+ * ruling 2). The one exception is a cooking timer's ring while no chat is
+ * loaded to say it (Coach v2 Phase 6 spec, "App open"). Set explicitly so a
+ * library default can't change it. Tapping a
  * notification from the background is untouched — that goes through the
  * response listener in client/navigation/linking.ts. Call once at module
  * scope, before any notification can arrive.
  */
 export function installForegroundNotificationHandler(): void {
   Notifications.setNotificationHandler({
-    handleNotification: () =>
-      Promise.resolve({
-        shouldShowBanner: false,
-        shouldShowList: false,
-        shouldPlaySound: false,
+    handleNotification: (notification) => {
+      const show = ringsWhileOpen(notification.request.content.data);
+      return Promise.resolve({
+        shouldShowBanner: show,
+        shouldShowList: show,
+        shouldPlaySound: show,
         shouldSetBadge: false,
-      }),
+      });
+    },
   });
 }
 

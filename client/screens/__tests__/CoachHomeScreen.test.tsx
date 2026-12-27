@@ -18,6 +18,8 @@ import {
   clearChatCook,
   endChatCook,
   getChatCook,
+  isCookStepOpen,
+  setCookStepOpen,
   startChatCook,
 } from "@/lib/chat-cook-session";
 import { OFFER_TEXT } from "@shared/lib/finder-fallback-text";
@@ -1603,6 +1605,41 @@ describe("CoachHomeScreen: the search", () => {
     expect(past.close).toHaveBeenCalledTimes(1);
     expect(route.setParams).toHaveBeenCalledWith({
       selectedConversationId: undefined,
+    });
+  });
+
+  // A tap on a cooking timer's ring. After a cold start the recipe is still
+  // only on the phone when the tap arrives.
+  describe("opened from a timer that rang", () => {
+    const tapped = async () => {
+      route.params = { selectedConversationId: 0 };
+      route.setParams.mockImplementation(() => {
+        route.params = undefined;
+      });
+      await act(async () => render(<CoachHomeScreen />));
+    };
+
+    it("opens the step being cooked", async () => {
+      act(() => {
+        startChatCook({
+          recipeId: 7,
+          recipeType: "community",
+          title: "Bean chili",
+          servings: null,
+        });
+        setCookStepOpen(false);
+      });
+      turn.readChat.mockClear();
+      await tapped();
+      expect(isCookStepOpen()).toBe(true);
+      expect(turn.readChat).not.toHaveBeenCalled();
+    });
+
+    it("shows the newest messages when nothing is being cooked", async () => {
+      act(() => endChatCook());
+      turn.readChat.mockClear();
+      await tapped();
+      expect(turn.readChat).toHaveBeenCalledTimes(1);
     });
   });
 
