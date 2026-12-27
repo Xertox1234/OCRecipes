@@ -1498,11 +1498,13 @@ export default function CoachHomeScreen() {
                     onEnd={endSearch}
                   />
                 ) : null}
-                {/* In here, so an open step or calendar covers it. */}
+                {/* In here, so an open step or calendar covers it. Lower than
+                    the calendar by the difference in their corners, or this
+                    one's would show past it. */}
                 <SavedToNotebookPopup
                   saves={saves}
                   onUndo={undoSaves}
-                  top={Spacing.xs}
+                  top={Spacing.xs + BorderRadius.card - BorderRadius.sm}
                 />
               </View>
               {calendarOpen ? (
