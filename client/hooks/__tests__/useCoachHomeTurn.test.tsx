@@ -12,7 +12,9 @@ import { getViewedCoachConversation } from "@/hooks/useCoachUnreadReplies";
 import { clearCardTaps, recordCardTap } from "@/lib/coach-card-tap-store";
 import { QUERY_KEYS } from "@/lib/query-keys";
 
-const { stream, main, photo, buzz } = vi.hoisted(() => ({
+const { stream, main, photo, buzz, net, say } = vi.hoisted(() => ({
+  say: vi.fn(),
+  net: { isOffline: false },
   buzz: vi.fn(),
   photo: {
     options: null as null | {
@@ -53,6 +55,8 @@ vi.mock("@/hooks/useCoachStream", async (importOriginal) => ({
     };
   },
 }));
+vi.mock("@/lib/announce-together", () => ({ announceTogether: say }));
+vi.mock("@/hooks/useNetworkStatus", () => ({ useNetworkStatus: () => net }));
 vi.mock("@/hooks/useHaptics", () => ({
   useHaptics: () => ({ impact: buzz }),
 }));
@@ -74,6 +78,10 @@ vi.mock("@/hooks/useCoachTimeline", () => ({
 }));
 
 stream.textStore = createStreamTextStore();
+
+type Turn = ReturnType<typeof useCoachHomeTurn>;
+/** The words kept in the chat as not sent. */
+const kept = (turn: Turn) => turn.unsent.map((u) => u.text);
 
 type OpenCard = Parameters<typeof useCoachHomeTurn>[0]["openCard"];
 
@@ -210,7 +218,7 @@ describe("useCoachHomeTurn", () => {
     });
   });
 
-  it("gives the question back and shows the limit banner at the daily limit", async () => {
+  it("keeps the question and shows the limit banner at the daily limit", async () => {
     const { result } = setup();
     act(() => result.current.setInputText("one more"));
     await act(async () => {
@@ -220,7 +228,10 @@ describe("useCoachHomeTurn", () => {
     act(() => stream.options?.onError("limit", "DAILY_LIMIT_REACHED"));
 
     expect(result.current.sentText).toBeNull();
-    expect(result.current.inputText).toBe("one more");
+    expect(result.current.inputText).toBe("");
+    expect(result.current.unsent).toEqual([
+      expect.objectContaining({ text: "one more", canRetry: false }),
+    ]);
     expect(result.current.atDailyLimit).toBe(true);
     expect(result.current.error).toBeNull();
   });
@@ -235,7 +246,7 @@ describe("useCoachHomeTurn", () => {
     act(() => stream.options?.onError("gone", "NOT_FOUND"));
 
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ["/api/chat/main"] });
-    expect(result.current.error).toBeTruthy();
+    expect(result.current.unsent[0].reason).toBeTruthy();
     expect(result.current.atDailyLimit).toBe(false);
   });
 
@@ -403,10 +414,14 @@ describe("useCoachHomeTurn", () => {
       vi.mocked(refreshCoachTimeline).mockResolvedValueOnce(false);
       await act(async () => stream.options?.onDone(""));
       expect(result.current.sentText).toBeNull();
-      expect(result.current.inputText).toBe("dinner ideas");
-      expect(result.current.error).toBe(
-        "Couldn't load the reply. Check your connection.",
-      );
+      expect(result.current.inputText).toBe("");
+      expect(result.current.unsent).toEqual([
+        expect.objectContaining({
+          text: "dinner ideas",
+          reason: "Couldn't load the reply. Check your connection.",
+        }),
+      ]);
+      expect(result.current.error).toBeNull();
     });
 
     it("never puts a voice hand-off's words into the message box", async () => {
@@ -473,7 +488,7 @@ describe("useCoachHomeTurn", () => {
       expect(result.current.error).toBeTruthy();
     });
 
-    it("puts a failed typed question back as before", async () => {
+    it("keeps a failed typed question in the chat as before", async () => {
       const { result, onHandoffResend } = setup();
       act(() => result.current.setInputText("hello"));
       await act(async () => {
@@ -483,7 +498,7 @@ describe("useCoachHomeTurn", () => {
       act(() => stream.options?.onError("conflict", "CONFLICT"));
 
       expect(onHandoffResend).not.toHaveBeenCalled();
-      expect(result.current.inputText).toBe("hello");
+      expect(kept(result.current)).toEqual(["hello"]);
     });
   });
 
@@ -561,7 +576,9 @@ describe("useCoachHomeTurn", () => {
       const result = await failWith([
         { id: 40, role: "assistant", content: "Hello." },
       ]);
-      expect(result.current.inputText).toBe("what can I make?");
+      expect(kept(result.current)).toEqual(["what can I make?"]);
+      // Said once, under the words.
+      expect(result.current.error).toBeNull();
     });
 
     it("holds the question until the chat can be read, then gives it back if it is gone", async () => {
@@ -597,7 +614,7 @@ describe("useCoachHomeTurn", () => {
           })),
       );
       expect(result.current.unsureQuestion).toBeNull();
-      expect(result.current.inputText).toBe("what can I make?");
+      expect(kept(result.current)).toEqual(["what can I make?"]);
     });
 
     describe("when the chat can't be read after it failed", () => {
@@ -647,10 +664,10 @@ describe("useCoachHomeTurn", () => {
         const result = await failWith([
           { id: 40, role: "assistant", content: "Hello." },
         ]);
-        expect(result.current.inputText).toBe("");
+        expect(kept(result.current)).toEqual([]);
         vi.mocked(refreshCoachTimeline).mockResolvedValue(true);
         await later(3000);
-        expect(result.current.inputText).toBe("what can I make?");
+        expect(kept(result.current)).toEqual(["what can I make?"]);
       });
     });
 
@@ -704,8 +721,9 @@ describe("useCoachHomeTurn", () => {
         writeCards: true,
         homeCards: true,
       });
+      expect(kept(result.current)).toEqual([]);
       act(() => stream.options?.onError("boom", "INTERNAL_ERROR"));
-      expect(result.current.inputText).toBe("hello");
+      expect(kept(result.current)).toEqual(["hello"]);
     });
 
     // The server drops a tap it has no answer for, question included.
@@ -719,12 +737,12 @@ describe("useCoachHomeTurn", () => {
     });
   });
 
-  it("gives a typed question back when nothing was answered or saved", async () => {
+  it("keeps a typed question when nothing was answered or saved", async () => {
     const { result } = setup();
     await act(async () => void (await result.current.send("find ideas")));
     await act(async () => stream.options?.onDone(""));
     expect(result.current.sentText).toBeNull();
-    expect(result.current.inputText).toBe("find ideas");
+    expect(kept(result.current)).toEqual(["find ideas"]);
   });
 
   it("waits for the saved copy of a reply that is only a card", async () => {
@@ -848,10 +866,13 @@ describe("useCoachHomeTurn", () => {
       expect(result.current.sentText).toBe("a soup");
       await act(async () => vi.advanceTimersByTime(15000));
       expect(result.current.sentText).toBeNull();
-      expect(result.current.inputText).toBe("a soup");
-      expect(result.current.error).toBe(
-        "Couldn't load the reply. Check your connection.",
-      );
+      expect(result.current.unsent).toEqual([
+        expect.objectContaining({
+          text: "a soup",
+          reason: "Couldn't load the reply. Check your connection.",
+        }),
+      ]);
+      expect(result.current.error).toBeNull();
     });
   });
 });
@@ -971,26 +992,6 @@ describe("useCoachHomeTurn: the question saved before the answer", () => {
     expect(refreshCoachTimeline).toHaveBeenCalledTimes(before + 1);
   });
 
-  // Sent again, it would spend another message on an answer already there.
-  it.each([
-    [
-      "takes a failed question and its error back once it is answered",
-      answered,
-      "",
-    ],
-    ["leaves a failed question that may yet be dropped", asked, "a soup"],
-  ])("%s", async (_name, rows, box) => {
-    const { result, store } = open();
-    await act(async () => void (await result.current.send("a soup")));
-    vi.mocked(refreshCoachTimeline).mockImplementation(async () => {
-      store(rows);
-      return true;
-    });
-    await act(async () => stream.options?.onError("boom", "INTERNAL_ERROR"));
-    expect(result.current.inputText).toBe(box);
-    expect(result.current.error === null).toBe(box === "");
-  });
-
   it("looks for a late photo answer for a minute", async () => {
     vi.useFakeTimers();
     vi.mocked(refreshCoachTimeline).mockReset().mockResolvedValue(true);
@@ -1083,5 +1084,328 @@ describe("useCoachHomeTurn: a photo sent to a deleted chat", () => {
         (c) => JSON.stringify(c[0]?.queryKey) === '["/api/chat/main"]',
       ),
     ).toHaveLength(n);
+  });
+});
+
+describe("useCoachHomeTurn: words that weren't sent", () => {
+  const row = (
+    id: number,
+    role: "user" | "assistant",
+    content = role === "user" ? "a soup" : "Try this.",
+  ) => ({
+    id,
+    conversationId: 7,
+    role,
+    content,
+    createdAt: new Date().toISOString(),
+  });
+  type Row = ReturnType<typeof row>;
+  const old = row(10, "assistant", "Hi");
+
+  /** The chat on the phone, given oldest first; `saved` is the server's. */
+  function open() {
+    const client = new QueryClient();
+    let show: (rows: Row[]) => void = () => {};
+    const hook = renderHook(
+      () => {
+        const [rows, setRows] = React.useState<Row[]>([old]);
+        show = setRows;
+        return useCoachHomeTurn({
+          focused: true,
+          pages: [rows],
+          openCard: null,
+          scrollToEnd: vi.fn(),
+          openScanner: vi.fn(),
+          onPickFailure: vi.fn(),
+        });
+      },
+      {
+        wrapper: ({ children }) => (
+          <QueryClientProvider client={client}>{children}</QueryClientProvider>
+        ),
+      },
+    );
+    const store = (...rows: Row[]) => {
+      const newestFirst = [old, ...rows].reverse();
+      client.setQueryData(["/api/chat/timeline"], {
+        pages: [{ messages: newestFirst }],
+        pageParams: [undefined],
+      });
+      show(newestFirst);
+    };
+    /** What reading the chat again brings from now on. */
+    const saved = (...rows: Row[]) =>
+      vi.mocked(refreshCoachTimeline).mockImplementation(async () => {
+        store(...rows);
+        return true;
+      });
+    const read = (...rows: Row[]) => act(async () => store(...rows));
+    const turn = () => hook.result.current;
+    const send = (text: string) =>
+      act(async () => void (await turn().send(text)));
+    const fail = (code?: string) =>
+      act(async () => stream.options?.onError("boom", code));
+    const retry = (id = turn().unsent[0].id) =>
+      act(async () => void (await turn().retryUnsent(id)));
+    store();
+    return { ...hook, turn, read, saved, send, fail, retry };
+  }
+
+  beforeEach(() => {
+    main.data = { id: 7 };
+    stream.startStream.mockReset();
+  });
+  afterEach(() => {
+    net.isOffline = false;
+    vi.mocked(refreshCoachTimeline).mockReset().mockResolvedValue(true);
+  });
+
+  it("stay in the chat with the reason", async () => {
+    say.mockClear();
+    const { turn, send, fail } = open();
+    await send("a soup");
+    await fail("INTERNAL_ERROR");
+    expect(turn().unsent).toEqual([
+      {
+        id: expect.any(String),
+        text: "a soup",
+        reason: "The Coach couldn't answer just now. Try again.",
+        canRetry: true,
+      },
+    ]);
+    expect(turn().inputText).toBe("");
+    // Drawn, and said, under the words only.
+    expect(turn().error).toBeNull();
+    expect(say.mock.calls).toEqual([
+      ["The Coach couldn't answer just now. Try again."],
+    ]);
+  });
+
+  it("say so when there is no signal, unless the server answered", async () => {
+    net.isOffline = true;
+    const { turn, send, fail } = open();
+    await send("a soup");
+    await fail();
+    expect(turn().unsent[0].reason).toBe("Not sent. No signal.");
+    await send("a stew");
+    await fail("RATE_LIMITED");
+    expect(turn().unsent[1].reason).toMatch(/too fast/);
+  });
+
+  it("go once the answer is in the chat, however late, for good", async () => {
+    const { turn, send, fail, read } = open();
+    await send("a soup");
+    await fail();
+    expect(kept(turn())).toEqual(["a soup"]);
+    await read(row(11, "user"), row(12, "assistant"));
+    expect(kept(turn())).toEqual([]);
+    expect(turn().error).toBeNull();
+    // The exchange is deleted later: that is no lost message.
+    await read();
+    expect(kept(turn())).toEqual([]);
+  });
+
+  it("hide while their question is there, and come back if it goes", async () => {
+    const { turn, send, fail, saved, read, retry } = open();
+    await send("a soup");
+    saved(row(11, "user"));
+    await fail();
+    expect(kept(turn())).toEqual([]);
+    // The question alone would leave you wondering.
+    expect(turn().error).toBe("The Coach couldn't answer just now. Try again.");
+    await read();
+    expect(kept(turn())).toEqual(["a soup"]);
+    expect(turn().error).toBeNull();
+    saved();
+    await retry();
+    expect(stream.startStream).toHaveBeenCalledTimes(2);
+  });
+
+  it("don't leave an old reason behind once something else was sent", async () => {
+    const { turn, send, fail, saved } = open();
+    await send("a soup");
+    saved(row(11, "user"));
+    await fail();
+    await send("a stew");
+    expect(turn().error).toBeNull();
+  });
+
+  describe("Try again", () => {
+    it.each([
+      ["its question", [row(11, "user")]],
+      ["its answer", [row(11, "user"), row(12, "assistant")]],
+    ])("sends nothing when the chat already has %s", async (_n, rows) => {
+      const { turn, send, fail, saved, retry } = open();
+      await send("a soup");
+      await fail();
+      saved(...rows);
+      await retry();
+      expect(stream.startStream).toHaveBeenCalledTimes(1);
+      expect(kept(turn())).toEqual([]);
+    });
+
+    it("sends nothing when the chat can't be read, and keeps the words", async () => {
+      const { turn, send, fail, retry } = open();
+      await send("a soup");
+      await fail();
+      vi.mocked(refreshCoachTimeline).mockResolvedValue(false);
+      await retry();
+      expect(stream.startStream).toHaveBeenCalledTimes(1);
+      expect(turn().unsent).toEqual([
+        expect.objectContaining({
+          text: "a soup",
+          reason: "Couldn't check the chat. Check your connection.",
+          canRetry: true,
+        }),
+      ]);
+    });
+
+    it("sends once when it isn't there, also on two quick taps", async () => {
+      const { turn, send, fail, retry } = open();
+      await send("a soup");
+      await fail();
+      const tap = turn().retryUnsent;
+      const { id } = turn().unsent[0];
+      let done: (ok: boolean) => void = () => {};
+      vi.mocked(refreshCoachTimeline).mockReturnValueOnce(
+        new Promise((r) => (done = r)),
+      );
+      await act(async () => {
+        void tap(id);
+        void tap(id);
+      });
+      expect(turn().unsent[0]).toMatchObject({
+        reason: "Trying again",
+        canRetry: false,
+      });
+      // Nor does another message go out meanwhile, or the words get moved.
+      await send("a stew");
+      act(() => turn().editUnsent(id));
+      expect(turn().inputText).toBe("");
+      await act(async () => done(true));
+      expect(stream.startStream).toHaveBeenCalledTimes(2);
+      expect(stream.startStream).toHaveBeenLastCalledWith(
+        7,
+        "a soup",
+        expect.not.objectContaining({ regenerateOf: expect.anything() }),
+      );
+      expect(turn().sentText).toBe("a soup");
+      expect(kept(turn())).toEqual([]);
+      // It fails again: one copy.
+      await fail();
+      expect(kept(turn())).toEqual(["a soup"]);
+      await retry();
+      expect(stream.startStream).toHaveBeenCalledTimes(3);
+    });
+
+    it("sends the first of two, not taking the second's answer for its own", async () => {
+      const { turn, send, fail, saved, retry } = open();
+      await send("a soup");
+      await fail();
+      await send("a stew");
+      expect(kept(turn())).toEqual(["a soup"]);
+      saved(row(11, "user", "a stew"), row(12, "assistant", "Beef."));
+      await act(async () => stream.options?.onDone("Beef."));
+      expect(kept(turn())).toEqual(["a soup"]);
+      await retry();
+      expect(stream.startStream).toHaveBeenCalledTimes(2 + 1);
+      // What came since is no sign that this one was answered.
+      expect(turn().sentText).toBe("a soup");
+    });
+
+    it("isn't fooled by a reply that only now reached the phone", async () => {
+      const { turn, send, fail, saved, retry } = open();
+      await send("a soup");
+      await fail();
+      saved(row(11, "user", "a stew"), row(12, "assistant", "Beef."));
+      await retry();
+      expect(stream.startStream).toHaveBeenCalledTimes(2);
+      expect(turn().sentText).toBe("a soup");
+    });
+
+    it("keeps both of two that failed, each with its own words", async () => {
+      const { turn, send, fail, retry } = open();
+      await send("a soup");
+      await fail();
+      await send("a stew");
+      await fail();
+      expect(kept(turn())).toEqual(["a soup", "a stew"]);
+      await retry(turn().unsent[1].id);
+      expect(kept(turn())).toEqual(["a soup"]);
+    });
+
+    it("counts one saved question for one of two with the same words", async () => {
+      const { turn, send, fail, saved, retry } = open();
+      await send("a soup");
+      await fail();
+      await send("a soup");
+      saved(row(11, "user"), row(12, "assistant"));
+      await act(async () => stream.options?.onDone("Try this."));
+      expect(kept(turn())).toEqual(["a soup"]);
+      await retry();
+      expect(stream.startStream).toHaveBeenCalledTimes(3);
+    });
+
+    it("finds a question whose earlier twin was asked anew", async () => {
+      const { turn, send, fail, saved, read, retry } = open();
+      await send("a soup");
+      saved(row(11, "user"), row(12, "assistant"));
+      await act(async () => stream.options?.onDone("Try this."));
+      await act(
+        async () =>
+          void (await turn().sendAgain({ messageId: 11, content: "a soup" })),
+      );
+      saved(row(13, "user"), row(14, "assistant"));
+      await act(async () => stream.options?.onDone("Try this."));
+      await send("a soup");
+      saved(row(13, "user"), row(14, "assistant"));
+      await fail();
+      expect(kept(turn())).toEqual(["a soup"]);
+      const landed = [row(13, "user"), row(14, "assistant"), row(15, "user")];
+      saved(...landed);
+      await retry();
+      await read(...landed);
+      expect(kept(turn())).toEqual([]);
+      expect(stream.startStream).toHaveBeenCalledTimes(3);
+    });
+
+    it("keeps the words when the send is refused", async () => {
+      const { turn, send, fail, retry, rerender } = open();
+      await send("a soup");
+      await fail("NOT_FOUND");
+      main.data = undefined;
+      main.refetch.mockResolvedValue({ data: undefined, error: new Error() });
+      rerender();
+      await retry();
+      expect(stream.startStream).toHaveBeenCalledTimes(1);
+      expect(turn().unsent).toEqual([
+        expect.objectContaining({ text: "a soup", canRetry: true }),
+      ]);
+    });
+
+    it("does nothing at the daily limit", async () => {
+      const { turn, send, fail, retry } = open();
+      await send("a soup");
+      await fail("DAILY_LIMIT_REACHED");
+      expect(turn().unsent[0].reason).toBe(
+        "Not sent. You've reached today's limit.",
+      );
+      await retry();
+      expect(stream.startStream).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it("go back into the message box to be changed, before a draft", async () => {
+    const { turn, send, fail } = open();
+    await send("a soup");
+    await fail();
+    act(() => turn().editUnsent(turn().unsent[0].id));
+    expect(turn().inputText).toBe("a soup");
+    expect(kept(turn())).toEqual([]);
+    await send("a stew");
+    await fail();
+    act(() => turn().setInputText("and bread"));
+    act(() => turn().editUnsent(turn().unsent[0].id));
+    expect(turn().inputText).toBe("a stew\nand bread");
   });
 });

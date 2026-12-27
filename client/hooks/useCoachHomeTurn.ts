@@ -31,8 +31,10 @@ import {
   questionSavedAfter,
   replySavedAfter,
 } from "@/components/coach/timeline-utils";
+import { type CoachSend, sendFates } from "@/components/coach/unsent-utils";
 import { useCoachPhotoSend } from "@/hooks/useCoachPhotoSend";
 import { useHaptics } from "@/hooks/useHaptics";
+import { useNetworkStatus } from "@/hooks/useNetworkStatus";
 import { useReplySpeech } from "@/hooks/useReplySpeech";
 import { useCoachStream } from "@/hooks/useCoachStream";
 import { viewCoachConversation } from "@/hooks/useCoachUnreadReplies";
@@ -44,11 +46,12 @@ import {
   useMainCoachConversation,
 } from "@/hooks/useCoachTimeline";
 import {
+  COACH_STREAM_FALLBACK,
   coachStreamFailure,
-  keepUnsent,
   mainChatFailureCopy,
   mainChatIsGone,
 } from "@/screens/coach-home-utils";
+import { announceTogether } from "@/lib/announce-together";
 import {
   arrivedSavedRefreshKeys,
   loggedAtOnceReceipt,
@@ -67,17 +70,42 @@ const LATE_REFRESH_MS = [3000, 8000, 15000];
 // A photo's answer can take the server far longer than the upload.
 const LATE_PHOTO_MS = [...LATE_REFRESH_MS, 30_000, 45_000, 60_000];
 const REPLY_NOT_LOADED = "Couldn't load the reply. Check your connection.";
+const NO_SIGNAL = "Not sent. No signal.";
+const AT_LIMIT = "Not sent. You've reached today's limit.";
+const CHAT_NOT_READ = "Couldn't check the chat. Check your connection.";
+
+/** A failed "Try again" on a reply. */
+interface UnsureRetry {
+  /** The question it asked anew. */
+  messageId: number;
+  sendId: string;
+  reason: string;
+  canRetry: boolean;
+}
 
 /** What a fresh read of the chat found of the turn. */
 type RefreshOutcome = "saved" | "question" | "nothing" | "unread";
 
-/** A question no older than this one is in the chat as last read. */
-function timelineHasQuestion(client: QueryClient, messageId: number): boolean {
+/** Words that weren't sent, kept in the chat where they were. */
+export interface UnsentMessage {
+  id: string;
+  text: string;
+  reason: string;
+  canRetry: boolean;
+}
+
+/** The chat as last read, newest page and newest message first. */
+function lastRead(client: QueryClient): TimelineMessage[][] {
   const read = client.getQueryData<{ pages: TimelinePage[] }>(
     COACH_TIMELINE_KEY,
   );
-  return !!read?.pages.some((p) =>
-    p.messages.some((m) => m.role === "user" && m.id >= messageId),
+  return read?.pages.map((p) => p.messages) ?? [];
+}
+
+/** A question no older than this one is in the chat as last read. */
+function timelineHasQuestion(client: QueryClient, messageId: number): boolean {
+  return lastRead(client).some((page) =>
+    page.some((m) => m.role === "user" && m.id >= messageId),
   );
 }
 
@@ -120,6 +148,56 @@ export function useCoachHomeTurn({
   const [inputText, setInputText] = useState("");
   const [sentText, setSentText] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const { isOffline } = useNetworkStatus();
+  // Every message sent from here, so that each question in the chat is
+  // counted for the one it came from (unsent-utils).
+  const [sends, setSends] = useState<CoachSend[]>([]);
+  const sendCount = useRef(0);
+  /** The send in flight, or the last one. */
+  const sendIdRef = useRef("");
+  const fates = sendFates(sends, pages);
+  // Answered after all: from here on it is a message like any other, also if
+  // the exchange is deleted later. (Set during render: never drawn twice.)
+  if (sends.some((s) => s.failed && fates.get(s.id)?.answered)) {
+    setSends((prev) =>
+      prev.map((s) => (fates.get(s.id)?.answered ? { ...s, failed: null } : s)),
+    );
+  }
+  const unsent: UnsentMessage[] = [];
+  for (const { id, text, failed } of sends) {
+    if (failed && fates.get(id)?.question === null)
+      unsent.push({ id, text, ...failed });
+  }
+  // The last message is in the chat with no answer under it. The server may
+  // yet drop it, and then its words come back.
+  const last = sends.at(-1);
+  const unanswered =
+    last?.failed && typeof fates.get(last.id)?.question === "number"
+      ? last.failed.reason === NO_SIGNAL
+        ? REPLY_NOT_LOADED
+        : last.failed.reason
+      : null;
+  const setFailed = (id: string, failed: CoachSend["failed"]) =>
+    setSends((prev) => prev.map((s) => (s.id === id ? { ...s, failed } : s)));
+  /**
+   * A message that didn't go through: it stays in the chat with the reason.
+   * One asked again leaves the old question there, unless that is gone too.
+   */
+  const keepWords = (
+    id: string,
+    retryOf: number | null,
+    reason: string,
+    canRetry = true,
+  ) => {
+    if (retryOf !== null && timelineHasQuestion(queryClient, retryOf)) {
+      setSends((prev) => prev.filter((s) => s.id !== id));
+      if (canRetry) setError(reason);
+      return;
+    }
+    setFailed(id, { reason, canRetry });
+    // The limit says itself.
+    if (canRetry) announceTogether(reason);
+  };
   // At today's limit a retry cannot work: a banner with the way to more
   // messages replaces the error line.
   const [atDailyLimit, setAtDailyLimit] = useState(false);
@@ -139,10 +217,7 @@ export function useCoachHomeTurn({
   const retryRef = useRef<number | null>(null);
   // It failed, and whether the server still has that question isn't known
   // until the chat is read again.
-  const [unsureRetry, setUnsureRetry] = useState<{
-    messageId: number;
-    text: string | null;
-  } | null>(null);
+  const [unsureRetry, setUnsureRetry] = useState<UnsureRetry | null>(null);
   // The streamed reply, held on screen until the saved copy is fetched.
   const [pendingReply, setPendingReply] = useState<string | null>(null);
   // The photo or barcode on its way: its named steps stand in for the stream.
@@ -187,6 +262,8 @@ export function useCoachHomeTurn({
 
   const finishReply = (fullText: string, blocks?: CoachBlock[]) => {
     const typed = handoffRef.current === null && !finderTapRef.current;
+    const sendId = sendIdRef.current;
+    const retryOf = retryRef.current;
     handoffRef.current = null;
     setPendingReply(fullText);
     // A small food the Coach logged at once: no Save tap refreshed the day.
@@ -210,8 +287,14 @@ export function useCoachHomeTurn({
       // question back out (a tap on a search card another device already
       // used). Nothing will arrive to end the turn.
       if (wordless && !blocks) {
-        if (typed) setInputText((prev) => keepUnsent(prev, sentText));
-        if (outcome === "unread") setError(REPLY_NOT_LOADED);
+        const unread = outcome === "unread";
+        if (typed)
+          keepWords(
+            sendId,
+            retryOf,
+            unread ? REPLY_NOT_LOADED : COACH_STREAM_FALLBACK,
+          );
+        else if (unread) setError(REPLY_NOT_LOADED);
         letGo();
         return;
       }
@@ -231,8 +314,8 @@ export function useCoachHomeTurn({
         // The chat was read and the turn is not in it: a reply cut short,
         // which the server did not keep. Unread, the words stay.
         if (last !== "nothing") return;
-        if (typed) setInputText((prev) => keepUnsent(prev, sentText));
-        setError(REPLY_NOT_LOADED);
+        if (typed) keepWords(sendId, retryOf, REPLY_NOT_LOADED);
+        else setError(REPLY_NOT_LOADED);
         letGo();
       });
     });
@@ -247,10 +330,16 @@ export function useCoachHomeTurn({
 
   // A question asked again is still in the chat, the old one or the new,
   // unless the server let go of both.
-  const settleRetry = (unsure: { messageId: number; text: string | null }) => {
+  const settleRetry = (unsure: UnsureRetry) => {
     setUnsureRetry(null);
-    if (!timelineHasQuestion(queryClient, unsure.messageId))
-      setInputText((prev) => keepUnsent(prev, unsure.text));
+    if (timelineHasQuestion(queryClient, unsure.messageId)) {
+      setSends((prev) => prev.filter((s) => s.id !== unsure.sendId));
+      return;
+    }
+    const { sendId, reason, canRetry } = unsure;
+    setFailed(sendId, { reason, canRetry });
+    // Said once, under the words.
+    setError((prev) => (prev === unsure.reason ? null : prev));
   };
   const onTimelineRead = useEffectEvent(() => {
     if (unsureRetry) settleRetry(unsureRetry);
@@ -298,13 +387,21 @@ export function useCoachHomeTurn({
       speech.stop();
       const plan = handoffErrorPlan(handoffRef.current, code);
       handoffRef.current = null;
-      // Give the question back so the user can retry without retyping. A
-      // voice hand-off never goes into the message box, nor do a search
-      // card's button words: the button is still there to tap.
+      const failure = coachStreamFailure(code);
+      const canRetry = !failure.atDailyLimit;
+      const reason = !canRetry
+        ? AT_LIMIT
+        : code === undefined && isOffline
+          ? NO_SIGNAL
+          : (failure.message ?? COACH_STREAM_FALLBACK);
+      const sendId = sendIdRef.current;
       const retryOf = retryRef.current;
       retryRef.current = null;
-      if (plan.restoreDraft && !finderTapRef.current && retryOf === null)
-        setInputText((prev) => keepUnsent(prev, sentText));
+      // The words stay in the chat, to be sent again without retyping. Not a
+      // voice hand-off's, nor a search card's button: it is there to tap.
+      const typed = plan.restoreDraft && !finderTapRef.current;
+      const keeps = typed && retryOf === null;
+      if (keeps) keepWords(sendId, null, reason, canRetry);
       setSentText(null);
       if (plan.resend) onHandoffResend?.(plan.resend);
       // The remembered main chat was deleted: find a live one for the
@@ -313,22 +410,25 @@ export function useCoachHomeTurn({
         void queryClient.invalidateQueries({ queryKey: MAIN_COACH_KEY });
       }
       const unsure =
-        retryOf === null ? null : { messageId: retryOf, text: sentText };
+        retryOf === null
+          ? null
+          : { messageId: retryOf, sendId, reason, canRetry };
       if (unsure) setUnsureRetry(unsure);
-      const failure = coachStreamFailure(code);
       void refreshTurn().then((outcome) => {
         // Unread: the effect above looks again.
         if (unsure && outcome !== "unread") settleRetry(unsure);
-        // Answered after all: sent again, it would spend another message.
-        // The question alone is no proof, as the server may yet drop it.
-        if (outcome === "saved") {
-          setInputText((prev) => (prev === sentText ? "" : prev));
-          // Its own error only: a newer send may have one by now.
-          setError((prev) => (prev === failure.message ? null : prev));
+        // Answered after all. Its own error only: a newer send may have one
+        // by now.
+        if (outcome === "saved")
+          setError((prev) => (prev === reason ? null : prev));
+        // The connection broke: the answer may be on its way to the chat.
+        else if (keeps && code === undefined && sendIdRef.current === sendId) {
+          setLateAfter(idAtSend);
+          refreshSoon();
         }
       });
       if (failure.atDailyLimit) reachedDailyLimit();
-      else if (plan.showError) setError(failure.message);
+      else if (plan.showError && !keeps) setError(reason);
     },
   });
 
@@ -487,26 +587,26 @@ export function useCoachHomeTurn({
       },
     });
 
+  const turnUnderWay = () =>
+    isStreaming ||
+    sentText !== null ||
+    isSendingPhoto ||
+    isPhotoBusy() ||
+    startingTurn.current;
+
   const startTurn = async (
     typed: string | undefined,
     handoff: HandoffSend | null,
     finderAction?: FinderAction,
     retryOf?: { messageId: number; cardGoes: boolean },
+    /** Words that weren't sent, sent again. */
+    resend?: { id: string; newestId: number | null },
   ): Promise<boolean> => {
     const fromComposer = typed === undefined;
     const text = (typed ?? inputText).trim();
     // Not while a photo is being picked or sent, or another send is
     // still finding the conversation.
-    if (
-      !text ||
-      isStreaming ||
-      sentText !== null ||
-      isSendingPhoto ||
-      isPhotoBusy() ||
-      startingTurn.current
-    ) {
-      return false;
-    }
+    if (!text || turnUnderWay()) return false;
     setError(null);
     setAtDailyLimit(false);
     setLateAfter(undefined);
@@ -530,9 +630,28 @@ export function useCoachHomeTurn({
     handoffRef.current = handoff;
     finderTapRef.current = finderAction !== undefined;
     retryRef.current = retryOf?.messageId ?? null;
-    setIdAtSend(newestId);
-    setLoadedAtSend(pages.length > 0);
+    // The chat was just read for a resend: `pages` here is from before that.
+    const after = resend ? resend.newestId : newestId;
+    const loaded = resend !== undefined || pages.length > 0;
+    setIdAtSend(after);
+    setLoadedAtSend(loaded);
     setSentText(text);
+    sendCount.current += 1;
+    const sendId = `send-${sendCount.current}`;
+    sendIdRef.current = sendId;
+    const replaced = retryOf?.messageId ?? handoff?.regenerateOf;
+    setSends((prev) => [
+      ...prev.filter(
+        (s) =>
+          s.id !== resend?.id &&
+          // The question asked anew goes from the chat, and must not count
+          // another one as its own then.
+          (s.failed ||
+            replaced === undefined ||
+            fates.get(s.id)?.question !== replaced),
+      ),
+      { id: sendId, text, after, loaded, sentAt: Date.now(), failed: null },
+    ]);
     // Offer write cards, and tell the Coach how the live card stands now.
     const liveCardEdits = openCard?.edits &&
       !retryOf?.cardGoes && {
@@ -562,6 +681,44 @@ export function useCoachHomeTurn({
   };
 
   const send = (typed?: string): Promise<boolean> => startTurn(typed, null);
+  /**
+   * Try again on words that weren't sent. They may have arrived all the same,
+   * so the chat is read first: only when it holds neither the question nor
+   * its answer are they sent.
+   */
+  const retryUnsent = async (id: string): Promise<void> => {
+    const send = sends.find((s) => s.id === id);
+    if (!send?.failed?.canRetry || turnUnderWay()) return;
+    const { failed } = send;
+    // Nothing else is sent meanwhile, so `sends` stays as it is here.
+    startingTurn.current = true;
+    setFailed(id, { reason: "Trying again", canRetry: false });
+    const read = await refreshCoachTimeline(queryClient);
+    startingTurn.current = false;
+    if (!mountedRef.current) return;
+    const chat = lastRead(queryClient);
+    if (!read) {
+      setFailed(id, { reason: CHAT_NOT_READ, canRetry: true });
+      announceTogether(CHAT_NOT_READ);
+      return;
+    }
+    const arrived = sendFates(sends, chat).get(id)?.question !== null;
+    const sent =
+      !arrived &&
+      (await startTurn(send.text, null, undefined, undefined, {
+        id,
+        newestId: newestMessageId(chat),
+      }));
+    if (!sent) setFailed(id, failed);
+  };
+  /** Words that weren't sent, back in the message box, before any draft. */
+  const editUnsent = (id: string): void => {
+    const words = unsent.find((u) => u.id === id)?.text;
+    // Not while they may be on their way.
+    if (words === undefined || startingTurn.current) return;
+    setSends((prev) => prev.filter((s) => s.id !== id));
+    setInputText((prev) => (prev.trim() ? `${words}\n${prev}` : words));
+  };
   /** A voice call's written turn (V3), through the same send as a typed one. */
   const sendHandoff = (handoff: HandoffSend): Promise<boolean> =>
     startTurn(handoff.content, handoff);
@@ -590,7 +747,11 @@ export function useCoachHomeTurn({
     setInputText,
     /** Reads the newest messages again. */
     readChat: () => refreshCoachTimeline(queryClient),
-    error,
+    error: error ?? unanswered,
+    /** Oldest first. */
+    unsent,
+    retryUnsent,
+    editUnsent,
     atDailyLimit,
     clearDailyLimit: () => setAtDailyLimit(false),
     /** The question in flight; null when no turn is. */
