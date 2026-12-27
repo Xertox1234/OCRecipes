@@ -306,11 +306,14 @@ vi.mock("@/components/coach/HoldToTalk", () => ({
         listen
       </button>
     ) : null,
-  VoicePanel: () => null,
   useHoldToTalk: (p: typeof mic.props) => {
     mic.props = p;
     return { mode: mic.mode };
   },
+}));
+vi.mock("@/components/coach/TalkBloom", () => ({
+  TalkBloom: () => null,
+  TalkWords: () => null,
 }));
 vi.mock("@/hooks/useSpokenWords", () => ({
   useSpokenWords: (args: typeof words.args) => {

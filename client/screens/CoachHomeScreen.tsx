@@ -32,11 +32,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { CoachChatBase } from "@/components/coach/CoachChatBase";
 import MemoryRefsTag from "@/components/coach/MemoryRefsTag";
-import {
-  HoldToTalkMic,
-  VoicePanel,
-  useHoldToTalk,
-} from "@/components/coach/HoldToTalk";
+import { HoldToTalkMic, useHoldToTalk } from "@/components/coach/HoldToTalk";
 import { CoachDrawer } from "@/components/coach/CoachDrawer";
 import { NewDot } from "@/components/NewDot";
 import { useHasUnreadGeneratedRecipe } from "@/hooks/useGeneratedRecipeNotices";
@@ -84,6 +80,7 @@ import { Button, KitText } from "@/components/kit";
 import { UpgradeModal } from "@/components/UpgradeModal";
 import { EmptyState } from "@/components/EmptyState";
 import { useAccessibility } from "@/hooks/useAccessibility";
+import { TalkBloom, TalkWords } from "@/components/coach/TalkBloom";
 import { useSpokenWords } from "@/hooks/useSpokenWords";
 import { messageSent } from "@/lib/composed-uses";
 import { useSpeaking } from "@/lib/speaking";
@@ -1400,6 +1397,7 @@ export default function CoachHomeScreen() {
               onFocusChange={onFieldFocusChange}
               scan={scanButton}
               mic={micButton}
+              bloom={<TalkBloom on={talk.mode !== "off"} level={talk.level} />}
             />
           }
           streamingError={error}
@@ -1663,7 +1661,7 @@ export default function CoachHomeScreen() {
                 onClose={plusMenu.close}
               />
             ) : null}
-            <VoicePanel talk={talk} />
+            <TalkWords talk={talk} />
             <CoachVoiceCallBar
               status={voice.status}
               minutesLeft={voice.minutesLeft}

@@ -47,6 +47,7 @@ export function MessageLine({
   onFocusChange,
   scan,
   mic,
+  bloom,
   wordsRef,
 }: {
   value: string;
@@ -63,6 +64,8 @@ export function MessageLine({
   scan: ReactNode;
   /** The mic, filling the round button; null when this phone has none. */
   mic: ReactNode;
+  /** Behind the round button, and wider than it (`TalkBloom`). */
+  bloom?: ReactNode;
   /** Where the typed words are, for the lift into the chat. */
   wordsRef?: Ref<ViewInstance>;
 }) {
@@ -136,31 +139,34 @@ export function MessageLine({
         </View>
       </View>
       {scan}
-      <View style={[styles.round, { backgroundColor: theme.accentSolid }]}>
-        <Layer shown={!sends} style={micStyle}>
-          {mic}
-        </Layer>
-        <Layer shown={sends} style={sendStyle}>
-          <Pressable
-            onPress={send}
-            disabled={!canSend}
-            style={({ pressed }) => [
-              styles.send,
-              pressed && styles.pressed,
-              !canSend && styles.dimmed,
-            ]}
-            accessibilityRole="button"
-            accessibilityLabel="Send message"
-            accessibilityState={{ disabled: !canSend }}
-          >
-            <Feather
-              name="arrow-up"
-              size={26}
-              color={theme.onAccent}
-              accessible={false}
-            />
-          </Pressable>
-        </Layer>
+      <View>
+        {bloom}
+        <View style={[styles.round, { backgroundColor: theme.accentSolid }]}>
+          <Layer shown={!sends} style={micStyle}>
+            {mic}
+          </Layer>
+          <Layer shown={sends} style={sendStyle}>
+            <Pressable
+              onPress={send}
+              disabled={!canSend}
+              style={({ pressed }) => [
+                styles.send,
+                pressed && styles.pressed,
+                !canSend && styles.dimmed,
+              ]}
+              accessibilityRole="button"
+              accessibilityLabel="Send message"
+              accessibilityState={{ disabled: !canSend }}
+            >
+              <Feather
+                name="arrow-up"
+                size={26}
+                color={theme.onAccent}
+                accessible={false}
+              />
+            </Pressable>
+          </Layer>
+        </View>
       </View>
       <FieldCounter
         overlay

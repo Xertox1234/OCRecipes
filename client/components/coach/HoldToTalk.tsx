@@ -1,27 +1,25 @@
 /**
  * Coach v2 hold-to-talk (Phase 3, PR 7). Hold the mic and talk: the words
- * show as they are heard over a live waveform; let go to send. Slide up to
+ * show as they are heard and the mic swells (TalkBloom); let go to send. Slide up to
  * lock the mic on (hands-free), slide left to throw the words away. A tap
- * (and a screen reader's double tap) starts it locked, with Send and
- * Cancel. Reuses today's speech recognizer (useSpeechToText); no realtime
+ * (and a screen reader's double tap) starts it locked, with Cancel beside
+ * the words. Reuses today's speech recognizer (useSpeechToText); no realtime
  * voice. Spec: docs/superpowers/specs/2026-12-16-coach-v2-phase3-showoff-design.md
  */
 import React, { useEffect, useRef, useState } from "react";
-import { AccessibilityInfo, Pressable, StyleSheet, View } from "react-native";
+import { AccessibilityInfo, Pressable, StyleSheet } from "react-native";
 import { useSharedValue } from "react-native-reanimated";
 import { GestureDetector, usePanGesture } from "react-native-gesture-handler";
 import { scheduleOnRN } from "react-native-worklets";
 import { Feather } from "@expo/vector-icons";
 
-import { Button, KitText, Row, useKitHaptics } from "@/components/kit";
-import { BorderRadius, Shadows, Spacing } from "@/constants/theme";
+import { useKitHaptics } from "@/components/kit";
 import { useSpeechToText } from "@/hooks/useSpeechToText";
 import { useTheme } from "@/hooks/useTheme";
 import {
   dragPhase,
   releaseOutcome,
   volumeLevel,
-  waveformBars,
   type HoldPhase,
 } from "./hold-to-talk-utils";
 
@@ -29,7 +27,6 @@ export type TalkMode = "off" | "hold" | "locked";
 
 /** How long the mic must be held before it listens (ms). */
 const HOLD_DELAY_MS = 180;
-const BAR_COUNT = 9;
 
 export function useHoldToTalk({
   onSend,
@@ -106,7 +103,8 @@ export function useHoldToTalk({
     cancelListening();
     setMode("off");
     if (wasOn) {
-      haptic("warning");
+      // A slide warned already, as the finger crossed the line.
+      if (phaseRef.current !== "cancel") haptic("warning");
       AccessibilityInfo.announceForAccessibility("Cancelled");
     }
   };
@@ -162,7 +160,7 @@ export function useHoldToTalk({
   const move = (next: HoldPhase) => {
     if (modeRef.current !== "hold" || next === phaseRef.current) return;
     setPhase(next);
-    haptic("detent");
+    haptic(next === "cancel" ? "warning" : "detent");
     if (next === "lock") setMode("locked");
   };
 
@@ -210,7 +208,7 @@ export function HoldToTalkMic({
   listen?: { on: boolean; toggle: () => void };
 }) {
   const { theme } = useTheme();
-  const { begin, move, release, startLocked, send, mode } = talk;
+  const { begin, move, release, startLocked, send, mode, phase } = talk;
   const lastPhase = useSharedValue<HoldPhase>("hold");
   // The hold just ended: the press that lifts it isn't a tap.
   const held = useRef(false);
@@ -237,7 +235,8 @@ export function HoldToTalkMic({
   });
   const on = mode !== "off";
   const listening = !on && listen?.on === true;
-  const filled = on || listening;
+  // About to be thrown away.
+  const leaving = on && phase === "cancel";
   return (
     <GestureDetector gesture={pan}>
       <Pressable
@@ -274,8 +273,8 @@ export function HoldToTalkMic({
         style={[
           styles.mic,
           {
-            backgroundColor: on
-              ? theme.errorSolid
+            backgroundColor: leaving
+              ? theme.text
               : listening
                 ? theme.successSolid
                 : "transparent",
@@ -284,65 +283,19 @@ export function HoldToTalkMic({
         ]}
       >
         <Feather
-          name={on ? "arrow-up" : "mic"}
+          name={mode === "locked" ? "arrow-up" : "mic"}
           size={24}
-          color={filled ? theme.buttonText : theme.onAccent}
+          color={
+            leaving
+              ? theme.backgroundRoot
+              : listening
+                ? theme.buttonText
+                : theme.onAccent
+          }
           accessible={false}
         />
       </Pressable>
     </GestureDetector>
-  );
-}
-
-/** Above the composer while listening: live words, waveform, and the hints. */
-export function VoicePanel({ talk }: { talk: HoldToTalk }) {
-  const { theme } = useTheme();
-  if (talk.mode === "off") return null;
-  const bars = waveformBars(talk.level, BAR_COUNT);
-  const hint =
-    talk.mode === "locked"
-      ? talk.hearing
-        ? "Listening hands-free"
-        : "Tap Send, or Cancel"
-      : talk.phase === "cancel"
-        ? "Let go to cancel"
-        : "Slide up to lock · slide left to cancel";
-  return (
-    <View
-      style={[styles.panel, Shadows.medium, { backgroundColor: theme.surface }]}
-    >
-      <View style={styles.wave} accessible={false}>
-        {bars.map((h, i) => (
-          <View
-            key={i}
-            style={[
-              styles.bar,
-              { height: 4 + h * 28, backgroundColor: theme.control },
-            ]}
-          />
-        ))}
-      </View>
-      {/* Not a live region: it would re-read every word as it is heard.
-          Listening, Sent and Cancelled are announced instead. */}
-      <KitText>{talk.transcript || (talk.hearing ? "Listening…" : "")}</KitText>
-      <KitText variant="caption">{hint}</KitText>
-      {talk.mode === "locked" ? (
-        <Row>
-          {/* `cancel` and `send` buzz for themselves: a slide calls them too. */}
-          <Button
-            variant="ghost"
-            size="compact"
-            haptic="none"
-            onPress={talk.cancel}
-          >
-            Cancel
-          </Button>
-          <Button size="compact" haptic="none" onPress={talk.send}>
-            Send
-          </Button>
-        </Row>
-      ) : null}
-    </View>
   );
 }
 
@@ -352,21 +305,4 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  panel: {
-    position: "absolute",
-    left: Spacing.lg,
-    right: Spacing.lg,
-    bottom: Spacing.sm,
-    borderRadius: BorderRadius.card,
-    padding: Spacing.md,
-    gap: Spacing.sm,
-  },
-  wave: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 4,
-    height: 32,
-  },
-  bar: { width: 4, borderRadius: 2 },
 });
