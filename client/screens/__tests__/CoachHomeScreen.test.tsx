@@ -232,6 +232,10 @@ const {
   },
 }));
 
+const mockUnread = vi.hoisted(() => ({ recipe: false }));
+vi.mock("@/hooks/useGeneratedRecipeNotices", () => ({
+  useHasUnreadGeneratedRecipe: () => mockUnread.recipe,
+}));
 vi.mock("@/lib/composed-uses", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/composed-uses")>()),
   messageSent: vi.fn(),
@@ -2627,5 +2631,21 @@ describe("a composed card's Undo", () => {
     turn.sentText = null;
     rerender(<CoachHomeScreen />);
     expect(messageSent).toHaveBeenCalledTimes(1);
+  });
+});
+
+// The new-recipe dot is on the menu's You row; the shut menu points at it.
+describe("CoachHomeScreen, a finished recipe nobody opened", () => {
+  afterEach(() => {
+    mockUnread.recipe = false;
+  });
+
+  it("marks the menu button, and says so", () => {
+    const view = render(<CoachHomeScreen />);
+    expect(screen.queryByTestId("menu-dot")).toBeNull();
+    mockUnread.recipe = true;
+    view.rerender(<CoachHomeScreen />);
+    expect(screen.getByTestId("menu-dot")).toBeTruthy();
+    expect(screen.getByLabelText("Menu, new recipe")).toBeTruthy();
   });
 });

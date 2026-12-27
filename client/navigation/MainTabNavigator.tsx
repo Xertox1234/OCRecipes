@@ -1,17 +1,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { createSheetTabNavigator } from "@/navigation/SheetTabNavigator";
-import { Feather } from "@expo/vector-icons";
-import { BlurView } from "expo-blur";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { Platform, StyleSheet, View } from "react-native";
-import Animated, {
-  useAnimatedStyle,
-  useSharedValue,
-  withDelay,
-  withSequence,
-  withSpring,
-} from "react-native-reanimated";
+import { StyleSheet, View } from "react-native";
 import type { NavigatorScreenParams } from "@react-navigation/native";
 
 import HomeStackNavigator from "@/navigation/HomeStackNavigator";
@@ -19,30 +9,16 @@ import MealPlanStackNavigator from "@/navigation/MealPlanStackNavigator";
 import ChatStackNavigator from "@/navigation/ChatStackNavigator";
 import ProfileStackNavigator from "@/navigation/ProfileStackNavigator";
 import { ScanFAB } from "@/components/ScanFAB";
-import { ThemedText } from "@/components/ThemedText";
 import { useToast } from "@/context/ToastContext";
-import { useTheme } from "@/hooks/useTheme";
 import { useAccessibility } from "@/hooks/useAccessibility";
-import { usePendingReminders } from "@/hooks/usePendingReminders";
-import { loadLastBriefSeenDate } from "@/lib/coach-brief-seen";
-import {
-  subscribeToCoachReplyReady,
-  useHasUnreadCoachReply,
-} from "@/hooks/useCoachUnreadReplies";
+import { subscribeToCoachReplyReady } from "@/hooks/useCoachUnreadReplies";
 import {
   subscribeToGeneratedRecipeReady,
   subscribeToRecipeDraftReady,
-  useHasUnreadGeneratedRecipe,
 } from "@/hooks/useGeneratedRecipeNotices";
 import { openRecipeCreate } from "@/navigation/openRecipeCreate";
 import { openCoachConversation } from "@/navigation/openCoachConversation";
 import { navigationRef } from "@/navigation/navigationRef";
-import {
-  FontFamily,
-  tabBarHeight,
-  MAX_FONT_SCALE_CONSTRAINED,
-} from "@/constants/theme";
-import { tabIconPopConfig } from "@/constants/animations";
 import { getTabContentA11y } from "@/navigation/MainTabNavigator-utils";
 import type { MealPlanStackParamList } from "@/navigation/MealPlanStackNavigator";
 import type { ChatStackParamList } from "@/navigation/ChatStackNavigator";
@@ -56,46 +32,9 @@ export type MainTabParamList = {
   ProfileTab: NavigatorScreenParams<ProfileStackParamList> | undefined;
 };
 
-// The stock bottom tabs with their own scene container, so the Coach tab can
-// open as a sheet over the tab it came from (see SheetTabNavigator.tsx).
+// The app's areas, with no tab bar: the Coach is the home, the others open from
+// its side menu (see SheetTabNavigator.tsx).
 const Tab = createSheetTabNavigator<MainTabParamList>();
-
-/** Animated wrapper for tab bar icons — pulses on focus change */
-function AnimatedTabIcon({
-  name,
-  color,
-  size,
-  focused,
-}: {
-  name: keyof typeof Feather.glyphMap;
-  color: string;
-  size: number;
-  focused: boolean;
-}) {
-  const { reducedMotion } = useAccessibility();
-  const scale = useSharedValue(1);
-
-  useEffect(() => {
-    if (focused && !reducedMotion) {
-      scale.value = withSequence(
-        withSpring(1.18, tabIconPopConfig),
-        withDelay(100, withSpring(1, tabIconPopConfig)),
-      );
-    } else {
-      scale.value = 1;
-    }
-  }, [focused, reducedMotion, scale]);
-
-  const animatedStyle = useAnimatedStyle(() => ({
-    transform: [{ scale: scale.value }],
-  }));
-
-  return (
-    <Animated.View style={animatedStyle}>
-      <Feather name={name} size={size} color={color} />
-    </Animated.View>
-  );
-}
 
 /**
  * Turns "a Coach reply landed while you were elsewhere" into a toast whose
@@ -151,7 +90,7 @@ export function openGeneratedRecipe(recipeId: number): void {
  * request completes in `useGenerateRecipeInBackground` after the sheet is
  * gone, so it publishes to a module-level emitter and this component, inside
  * the toast provider, listens — the same bridge pattern as
- * `CoachReplyToastBridge` above. The Profile tab's dot is the durable signal;
+ * `CoachReplyToastBridge` above. The dot on the Coach's menu is the durable signal;
  * the toast is one replaceable slot.
  *
  * Renders nothing.
@@ -201,17 +140,7 @@ function RecipeDraftToastBridge(): null {
 }
 
 export default function MainTabNavigator() {
-  const { theme, isDark } = useTheme();
-  const insets = useSafeAreaInsets();
   const { reducedMotion } = useAccessibility();
-  const { hasPending } = usePendingReminders();
-  const hasUnreadCoachReply = useHasUnreadCoachReply();
-  const hasUnreadGeneratedRecipe = useHasUnreadGeneratedRecipe();
-  // Warm the Coach opening brief's "seen today" date now, so the Coach
-  // screen can decide on its first render (no later switch).
-  useEffect(() => {
-    void loadLastBriefSeenDate();
-  }, []);
   const [menuOpen, setMenuOpen] = useState(false);
   const openMenu = useCallback(() => setMenuOpen(true), []);
   const closeMenu = useCallback(() => setMenuOpen(false), []);
@@ -221,7 +150,7 @@ export default function MainTabNavigator() {
       {/* `Tab.Navigator` has no prop that reaches `importantForAccessibility` (verified
           against @react-navigation/bottom-tabs' createBottomTabNavigator.d.ts / types.d.ts —
           `screenOptions.sceneStyle` exists but is scene-scoped, ViewStyle-typed, and
-          doesn't cover the tab bar this pattern also needs hidden), so some View must
+          doesn't cover the Coach button this pattern also needs hidden), so some View must
           carry it to mirror ScanFAB/SpeedDial's iOS `accessibilityViewIsModal` trap on
           Android (SpeedDial mounts as a SIBLING of this whole Tab.Navigator, not
           inside it). This wrapper is paint-safe: it's non-positioned with no
@@ -236,178 +165,18 @@ export default function MainTabNavigator() {
         <Tab.Navigator
           initialRouteName="CoachTab"
           screenOptions={{
-            // Cross-fade between tabs instead of instant swap. Trade-off (owner
+            // Cross-fade between areas instead of instant swap. Trade-off (owner
             // ruling 2026-10-19): on iOS 26.1+ this fade stops UIKit from drawing
             // the Liquid Glass pill behind native-stack back buttons, so they
             // render as plain "‹ Back" text; "none" restores the pill. See
             // docs/solutions/logic-errors/tab-fade-strips-ios26-glass-from-back-button-2026-10-19.md
             animation: reducedMotion ? "none" : "fade",
-            // iOS draws its keyboard translucent, so the transparent bar's
-            // icons ghosted through it while typing (owner 2026-12-14).
-            // Android's keyboard already covers the bar.
-            tabBarHideOnKeyboard: Platform.OS === "ios",
-            tabBarActiveTintColor: theme.link,
-            tabBarInactiveTintColor: theme.tabIconDefault,
-            tabBarStyle: {
-              position: "absolute",
-              backgroundColor: Platform.select({
-                ios: "transparent",
-                android: theme.backgroundSecondary,
-              }),
-              borderTopWidth: 0,
-              elevation: 0,
-              height: tabBarHeight(insets.bottom),
-              // Shadow for elevated appearance (Figma design)
-              shadowColor: "#000", // hardcoded — shadow color is always black
-              shadowOffset: { width: 0, height: -2 },
-              shadowOpacity: 0.08,
-              shadowRadius: 6,
-            },
-            tabBarBackground: () =>
-              Platform.OS === "ios" ? (
-                <BlurView
-                  intensity={isDark ? 60 : 80}
-                  tint={isDark ? "dark" : "light"}
-                  style={StyleSheet.absoluteFill}
-                />
-              ) : null,
-            headerShown: false,
-            tabBarLabel: ({ color, children }) => (
-              <ThemedText
-                maxScale={MAX_FONT_SCALE_CONSTRAINED}
-                style={{
-                  fontFamily: FontFamily.medium,
-                  fontSize: 11,
-                  letterSpacing: 0.3,
-                  color,
-                }}
-              >
-                {children}
-              </ThemedText>
-            ),
           }}
         >
-          <Tab.Screen
-            name="HomeTab"
-            component={HomeStackNavigator}
-            options={{
-              title: "Home",
-              // The custom tabBarLabel render fn suppresses bottom-tabs' derived
-              // accessibilityLabel, leaving Android to expose an aggregated
-              // ", Home"-style label — set both handles explicitly (E2E flows
-              // tap tabs by these testIDs). Keep tabBarAccessibilityLabel in
-              // lockstep with title on every tab: voice-control users speak
-              // the visible label (WCAG 2.5.3 Label in Name).
-              tabBarAccessibilityLabel: "Home",
-              tabBarButtonTestID: "tab-home",
-              tabBarIcon: ({ color, size, focused }) => (
-                <AnimatedTabIcon
-                  name="home"
-                  size={size}
-                  color={color}
-                  focused={focused}
-                />
-              ),
-            }}
-          />
-          <Tab.Screen
-            name="MealPlanTab"
-            component={MealPlanStackNavigator}
-            options={{
-              title: "Plan",
-              tabBarAccessibilityLabel: "Plan",
-              tabBarButtonTestID: "tab-plan",
-              tabBarIcon: ({ color, size, focused }) => (
-                <AnimatedTabIcon
-                  name="calendar"
-                  size={size}
-                  color={color}
-                  focused={focused}
-                />
-              ),
-            }}
-          />
-          <Tab.Screen
-            name="CoachTab"
-            component={ChatStackNavigator}
-            options={{
-              title: "Coach",
-              // The dot below is purely visual, so an unread reply is carried
-              // by the tab's own label for VoiceOver/TalkBack. "Coach" stays
-              // the prefix so the accessible name still contains the visible
-              // label (WCAG 2.5.3). The reminders dot has never had a spoken
-              // label and keeps none.
-              tabBarAccessibilityLabel: hasUnreadCoachReply
-                ? "Coach, new reply"
-                : "Coach",
-              tabBarButtonTestID: "tab-coach",
-              tabBarIcon: ({ color, size, focused }) => (
-                <View style={styles.iconWrapper}>
-                  <AnimatedTabIcon
-                    name="message-circle"
-                    size={size}
-                    color={color}
-                    focused={focused}
-                  />
-                  {/* ONE dot for either signal: a pending reminder or an
-                      unread Coach reply. */}
-                  {(hasPending || hasUnreadCoachReply) && (
-                    <View
-                      testID="coach-tab-dot"
-                      accessible={false}
-                      importantForAccessibility="no"
-                      style={[
-                        styles.dot,
-                        {
-                          borderColor: theme.backgroundDefault,
-                          backgroundColor: theme.error,
-                        },
-                      ]}
-                    />
-                  )}
-                </View>
-              ),
-            }}
-          />
-          <Tab.Screen
-            name="ProfileTab"
-            component={ProfileStackNavigator}
-            options={{
-              title: "Profile",
-              // Same scheme as the Coach tab: the dot is visual only, the
-              // label carries the news, "Profile" stays the prefix.
-              tabBarAccessibilityLabel: hasUnreadGeneratedRecipe
-                ? "Profile, new recipe"
-                : "Profile",
-              tabBarButtonTestID: "tab-profile",
-              tabBarIcon: ({ color, size, focused }) => (
-                <View style={styles.iconWrapper}>
-                  <AnimatedTabIcon
-                    name="user"
-                    size={size}
-                    color={color}
-                    focused={focused}
-                  />
-                  {/* A generated recipe the user has not opened yet — it
-                      landed in Saved items, under Profile. */}
-                  {hasUnreadGeneratedRecipe && (
-                    <View
-                      testID="profile-tab-dot"
-                      accessible={false}
-                      importantForAccessibility="no"
-                      style={[
-                        styles.dot,
-                        {
-                          borderColor: theme.backgroundDefault,
-                          backgroundColor: theme.error,
-                        },
-                      ]}
-                    />
-                  )}
-                </View>
-              ),
-            }}
-          />
+          <Tab.Screen name="HomeTab" component={HomeStackNavigator} />
+          <Tab.Screen name="MealPlanTab" component={MealPlanStackNavigator} />
+          <Tab.Screen name="CoachTab" component={ChatStackNavigator} />
+          <Tab.Screen name="ProfileTab" component={ProfileStackNavigator} />
         </Tab.Navigator>
       </View>
       <CoachReplyToastBridge />
@@ -425,17 +194,5 @@ const styles = StyleSheet.create({
   },
   tabContent: {
     flex: 1,
-  },
-  iconWrapper: {
-    position: "relative",
-  },
-  dot: {
-    position: "absolute",
-    top: -2,
-    right: -2,
-    width: 9,
-    height: 9,
-    borderRadius: 5,
-    borderWidth: 2,
   },
 });

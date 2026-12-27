@@ -25,7 +25,7 @@ import { createSheetTabNavigator } from "../SheetTabNavigator";
  * Wiring for the Coach sheet's tab navigator, against the real TabRouter: the
  * pure decisions are pinned in coach-sheet-utils.test.ts, this pins that the
  * navigator draws what they decide. The bottom-tabs package is a global stub
- * in this harness; the bar here is a plain list of buttons.
+ * in this harness; only its height context is used.
  */
 
 // A phone with a home indicator, so "room below the content" is not 0.
@@ -38,24 +38,6 @@ vi.mock("@react-navigation/bottom-tabs", async () => {
   return {
     BottomTabBarHeightContext: ReactMod.createContext<number | undefined>(
       undefined,
-    ),
-    BottomTabBar: ({
-      state,
-      navigation,
-    }: {
-      state: { routes: { key: string; name: string }[] };
-      navigation: { navigate: (name: string) => void };
-    }) => (
-      <div data-testid="tab-bar">
-        {state.routes.map((route) => (
-          <button
-            key={route.key}
-            onClick={() => navigation.navigate(route.name)}
-          >
-            {`go-${route.name}`}
-          </button>
-        ))}
-      </div>
     ),
   };
 });
@@ -88,17 +70,9 @@ vi.mock("@/hooks/useAccessibility", () => ({
   useAccessibility: () => mockAccessibility,
 }));
 
-// The app's own layout, with one flag to try the tab bar it no longer draws.
-const mockCoachV2 = vi.hoisted(() => ({ enabled: false }));
-vi.mock("@/navigation/main-tabs-layout", () => ({
-  MAIN_TABS_LAYOUT: {
-    get tabBarHidden() {
-      return mockCoachV2.enabled;
-    },
-    get sheetLocked() {
-      return mockCoachV2.enabled;
-    },
-  },
+const mockUnread = vi.hoisted(() => ({ reply: false }));
+vi.mock("@/hooks/useCoachUnreadReplies", () => ({
+  useHasUnreadCoachReply: () => mockUnread.reply,
 }));
 
 vi.mock("@/hooks/useTheme", () => ({
@@ -166,9 +140,7 @@ function App({ linkedTo }: { linkedTo?: keyof Tabs }) {
       ref={navRef}
       initialState={linkedTo ? { routes: [{ name: linkedTo }] } : undefined}
     >
-      <Tab.Navigator
-        initialRouteName={mockCoachV2.enabled ? "CoachTab" : "HomeTab"}
-      >
+      <Tab.Navigator initialRouteName="CoachTab">
         <Tab.Screen name="HomeTab" component={page("Home")} />
         <Tab.Screen name="MealPlanTab" component={page("Plan")} />
         <Tab.Screen name="CoachTab" component={CoachStack} />
@@ -204,9 +176,7 @@ const rootRef = createNavigationContainerRef<{
 }>();
 function Tabs() {
   return (
-    <Tab.Navigator
-      initialRouteName={mockCoachV2.enabled ? "CoachTab" : "HomeTab"}
-    >
+    <Tab.Navigator initialRouteName="CoachTab">
       <Tab.Screen name="HomeTab" component={page("Home")} />
       <Tab.Screen name="MealPlanTab" component={page("Plan")} />
       <Tab.Screen name="CoachTab" component={CoachStack} />
@@ -236,16 +206,6 @@ const slides = () =>
     .mocked(withTiming)
     .mock.calls.filter(([, config]) => config?.duration === SHEET_OPEN_MS);
 
-/** The tab bar is slid down by its own height and a bit, out of sight. */
-const isTabBarOffScreen = () => {
-  const height = parseFloat(
-    screen.getByTestId("sheet-tab-bar-slot").style.height,
-  );
-  return animatedStyles.made.some(
-    (style) => style().transform?.[0]?.translateY === height + 24,
-  );
-};
-
 /** The Coach sheet is slid down by the whole window, below the screen. */
 const isSheetDown = () => {
   const { height } = RN.Dimensions.get("window");
@@ -266,7 +226,7 @@ const pressBack = () => {
 
 beforeEach(() => {
   mockAccessibility.reducedMotion = false;
-  mockCoachV2.enabled = false;
+  mockUnread.reply = false;
   backListeners = [];
   chatSheet = null;
   animatedStyles.made = [];
@@ -284,9 +244,10 @@ beforeEach(() => {
 });
 
 describe("SheetTabNavigator", () => {
-  it("shows only the focused tab, the rest hidden and out of the screen reader's reach", () => {
+  it("shows only the focused area, the rest hidden and out of the screen reader's reach", () => {
     renderComponent(<App />);
-    fireEvent.click(screen.getByText("go-MealPlanTab"));
+    act(() => navRef.navigate("HomeTab"));
+    act(() => navRef.navigate("MealPlanTab"));
 
     expect(isShown(scene("MealPlanTab"))).toBe(true);
     expect(isHiddenFromReaders(scene("MealPlanTab"))).toBe(false);
@@ -295,123 +256,34 @@ describe("SheetTabNavigator", () => {
     expect(isHiddenFromReaders(scene("HomeTab"))).toBe(true);
   });
 
-  it("keeps the tab you came from drawn under the Coach, unreachable, and hides the tab bar", () => {
+  it("keeps the area you came from drawn while the Coach slides up over it, unreachable", () => {
     renderComponent(<App />);
-    fireEvent.click(screen.getByText("go-MealPlanTab"));
-    fireEvent.click(screen.getByText("go-CoachTab"));
+    act(() => navRef.navigate("MealPlanTab"));
+    act(() => navRef.navigate("CoachTab"));
 
     expect(isShown(scene("CoachTab"))).toBe(true);
     expect(isShown(scene("MealPlanTab"))).toBe(true);
     expect(isHiddenFromReaders(scene("MealPlanTab"))).toBe(true);
     expect(isShown(scene("HomeTab"))).toBe(false);
-    expect(isHiddenFromReaders(screen.getByTestId("sheet-tab-bar-slot"))).toBe(
-      true,
-    );
   });
 
-  it("closing the Coach goes back to the tab it was opened from, not the first tab", () => {
+  it("keeps the Coach mounted on another area, so a streaming reply is not cut off", () => {
     renderComponent(<App />);
-    fireEvent.click(screen.getByText("go-MealPlanTab"));
-    fireEvent.click(screen.getByText("go-CoachTab"));
-
-    fireEvent.click(screen.getByRole("button", { name: "Close Coach" }));
-
-    expect(navRef.getCurrentRoute()?.name).toBe("MealPlanTab");
-    expect(isShown(scene("CoachTab"))).toBe(false);
-    expect(isHiddenFromReaders(screen.getByTestId("sheet-tab-bar-slot"))).toBe(
-      false,
-    );
-  });
-
-  it("keeps the Coach mounted while closed, so a streaming reply is not cut off", () => {
-    renderComponent(<App />);
-    fireEvent.click(screen.getByText("go-CoachTab"));
-    fireEvent.click(screen.getByRole("button", { name: "Close Coach" }));
-
+    act(() => navRef.navigate("MealPlanTab"));
     expect(screen.getByText("Coach page")).toBeTruthy();
   });
 
-  it("has no handle or drag on a screen pushed inside the Coach, only on the chat", () => {
+  it("leaves room for the home indicator under the Coach, where nothing floats", () => {
     renderComponent(<App />);
-    fireEvent.click(screen.getByText("go-CoachTab"));
-    expect(screen.getByRole("button", { name: "Close Coach" })).toBeTruthy();
-
-    act(() => navRef.navigate("CoachTab", { screen: "Pushed" }));
-    expect(screen.getByText("Grocery list page")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Close Coach" })).toBeNull();
-  });
-
-  it("leaves and returns as before with a screen pushed inside the Coach: tab bar back, then the slide", () => {
-    renderComponent(<App />);
-    // The chat first: linked to directly, the screen would be the stack's root.
-    act(() => navRef.navigate("CoachTab"));
-    act(() => navRef.navigate("CoachTab", { screen: "Pushed" }));
-    expect(isTabBarOffScreen()).toBe(true);
-
-    act(() => navRef.navigate("ProfileTab"));
-    expect(isTabBarOffScreen()).toBe(false);
-
-    vi.mocked(withTiming).mockClear();
-    act(() => navRef.navigate("CoachTab"));
-    expect(slides()).toHaveLength(1);
-  });
-
-  it("gives the tab bar's slot a real height, so iOS keeps its buttons in the accessibility tree", () => {
-    renderComponent(<App />);
-    const slot = screen.getByTestId("sheet-tab-bar-slot");
-    expect(parseFloat(slot.style.height)).toBeGreaterThan(0);
-  });
-
-  it("Android back on the Coach chat closes it to the tab it came from", () => {
-    renderComponent(<App />);
-    fireEvent.click(screen.getByText("go-MealPlanTab"));
-    fireEvent.click(screen.getByText("go-CoachTab"));
-
-    expect(pressBack()).toBe(true);
-    expect(navRef.getCurrentRoute()?.name).toBe("MealPlanTab");
-  });
-
-  it("leaves Android back alone once the Coach is closed, and on a screen pushed inside it", () => {
-    renderComponent(<App />);
-    fireEvent.click(screen.getByText("go-CoachTab"));
-    act(() => navRef.navigate("CoachTab", { screen: "Pushed" }));
-    expect(backListeners).toHaveLength(0);
-
-    act(() => navRef.goBack());
-    expect(backListeners).toHaveLength(1);
-    fireEvent.click(screen.getByRole("button", { name: "Close Coach" }));
-    expect(backListeners).toHaveLength(0);
-  });
-
-  it("leaves room for the home indicator under the Coach, where there is no tab bar", () => {
-    renderComponent(<App />);
-    fireEvent.click(screen.getByText("go-CoachTab"));
     expect(screen.getByTestId("room-Coach").textContent).toBe("34");
 
     act(() => navRef.navigate("CoachTab", { screen: "Pushed" }));
     expect(screen.getByTestId("room-Grocery list").textContent).toBe("34");
   });
 
-  it("a link straight into the Coach still loads a tab to show under it", () => {
-    renderComponent(<App />);
-    act(() => navRef.navigate("ProfileTab"));
-    act(() => navRef.navigate("CoachTab"));
-    expect(isShown(scene("ProfileTab"))).toBe(true);
-
-    fireEvent.click(screen.getByRole("button", { name: "Close Coach" }));
-    expect(navRef.getCurrentRoute()?.name).toBe("ProfileTab");
-  });
-});
-
-describe("SheetTabNavigator with the tab bar hidden", () => {
-  beforeEach(() => {
-    mockCoachV2.enabled = true;
-  });
-
-  it("opens on the Coach and draws no tab bar", () => {
+  it("opens on the Coach", () => {
     renderComponent(<App />);
     expect(navRef.getCurrentRoute()?.name).toBe("Chat");
-    expect(screen.queryByTestId("sheet-tab-bar-slot")).toBeNull();
   });
 
   it("a link that starts the app on another area is not pulled back to the Coach", () => {
@@ -419,13 +291,11 @@ describe("SheetTabNavigator with the tab bar hidden", () => {
     expect(navRef.getCurrentRoute()?.name).toBe("MealPlanTab");
   });
 
-  it("locks the Coach open: no handle, and Android back on the chat leaves the app", () => {
+  it("keeps the Coach open: Android back on the chat leaves the app", () => {
     // The test double of react-native has no exitApp; give it one.
     const exitApp = vi.fn();
     Object.assign(RN.BackHandler, { exitApp });
     renderComponent(<App />);
-    expect(screen.queryByRole("button", { name: "Close Coach" })).toBeNull();
-
     expect(pressBack()).toBe(true);
     expect(exitApp).toHaveBeenCalledTimes(1);
     expect(navRef.getCurrentRoute()?.name).toBe("Chat");
@@ -540,14 +410,20 @@ describe("SheetTabNavigator with the tab bar hidden", () => {
     expect(slides()).toHaveLength(0);
   });
 
-  it("shows the tab bar when the switch goes off with a screen still open on the chat", () => {
+  // The bar's Coach dot, now on the one way back to the chat.
+  it("marks the Coach button, and says so, while a reply is unread", () => {
     const { rerender } = renderComponent(<App />);
-    act(() => navRef.navigate("CoachTab", { screen: "Pushed" }));
-    act(() => navRef.navigate("ProfileTab"));
+    act(() => navRef.navigate("MealPlanTab"));
+    expect(screen.queryByTestId("coach-button-dot")).toBeNull();
 
-    mockCoachV2.enabled = false;
+    mockUnread.reply = true;
     rerender(<App />);
-    expect(isTabBarOffScreen()).toBe(false);
+    act(() => navRef.navigate("ProfileTab"));
+    expect(screen.getByTestId("coach-button-dot")).toBeTruthy();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Back to your Coach, new reply" }),
+    );
+    expect(navRef.getCurrentRoute()?.name).toBe("Chat");
   });
 
   it("leaves Android back to a modal opened over the Coach", () => {

@@ -12,8 +12,8 @@ import { logger } from "@/lib/logger";
 export const COACH_BRIEF_SEEN_KEY = "@ocrecipes/coach_brief_seen_date";
 
 // `undefined` = not read yet this session; `null` = read, nothing saved.
-// Read at sign-in (MainTabNavigator) so the Coach screen can decide on its
-// first render, before the user can tap anything.
+// Nothing reads it since the old Coach's opening brief was removed; only the
+// sign-out clear below still runs.
 let cache: string | null | undefined;
 
 export function getCachedLastBriefSeenDate(): string | null | undefined {

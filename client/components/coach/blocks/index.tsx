@@ -74,8 +74,7 @@ interface BlockRendererProps {
    *  reply sets this; saved messages (history, scroll-back, the swap once
    *  the reply is saved) appear without replaying an entrance. */
   animateEntry?: boolean;
-  /** Where this block's entrance starts in the reply's stagger sequence
-   *  (`blockEntranceDelays`). */
+  /** Where this block's entrance starts in the reply's stagger sequence. */
   entryDelayMs?: number;
   /** Coach write card: the user's edits (owned by the chat) and the setter. */
   writeCardEdits?: WriteCardEdits;

@@ -37,6 +37,8 @@ import {
   useHoldToTalk,
 } from "@/components/coach/HoldToTalk";
 import { CoachDrawer } from "@/components/coach/CoachDrawer";
+import { NewDot } from "@/components/NewDot";
+import { useHasUnreadGeneratedRecipe } from "@/hooks/useGeneratedRecipeNotices";
 import { CoachCardHost } from "@/components/coach/CoachCardHost";
 import { CoachHomeReply } from "@/components/coach/CoachHomeReply";
 import {
@@ -184,12 +186,15 @@ function HeaderButton({
   icon,
   label,
   expanded,
+  dot,
   onPress,
   ref,
 }: {
   icon: "menu" | "search";
   label: string;
   expanded?: boolean;
+  /** Draws the "something new" dot, with this testID. */
+  dot?: string;
   onPress: () => void;
   ref?: React.Ref<ViewInstance>;
 }) {
@@ -203,13 +208,16 @@ function HeaderButton({
       accessibilityState={expanded === undefined ? undefined : { expanded }}
       style={styles.headerButton}
     >
-      <Feather
-        name={icon}
-        size={22}
-        color={theme.text}
-        accessible={false}
-        importantForAccessibility="no-hide-descendants"
-      />
+      <View>
+        <Feather
+          name={icon}
+          size={22}
+          color={theme.text}
+          accessible={false}
+          importantForAccessibility="no-hide-descendants"
+        />
+        {dot ? <NewDot testID={dot} /> : null}
+      </View>
     </Pressable>
   );
 }
@@ -262,6 +270,7 @@ export default function CoachHomeScreen() {
   const [menuOpen, setMenuOpen] = useState(false);
   const closeMenu = useCallback(() => setMenuOpen(false), []);
   const menuButtonRef = useRef<ViewInstance>(null);
+  const newRecipe = useHasUnreadGeneratedRecipe();
   const [showUpgrade, setShowUpgrade] = useState(false);
   // The user's edits to write cards (counts, ticks), by card id. Kept here:
   // the list unmounts rows it scrolls past.
@@ -1216,7 +1225,9 @@ export default function CoachHomeScreen() {
       <HeaderButton
         ref={menuButtonRef}
         icon="menu"
-        label="Menu"
+        // The menu says where: its You row carries the same dot.
+        label={newRecipe ? "Menu, new recipe" : "Menu"}
+        dot={newRecipe ? "menu-dot" : undefined}
         expanded={menuOpen}
         onPress={() => setMenuOpen(true)}
       />
