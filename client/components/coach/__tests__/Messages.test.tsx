@@ -230,6 +230,24 @@ describe("UnsentWords", () => {
     expect(row.style.alignItems).toBe("flex-end");
   });
 
+  it.each([
+    ["Something went wrong. Please try again.", "Something went wrong."],
+    [
+      "The Coach couldn't answer just now. Try again.",
+      "The Coach couldn't answer just now.",
+    ],
+    // Says when: that stays.
+    ["Wait a moment and try again.", "Wait a moment and try again."],
+  ])("doesn't say what its button says: %s", (reason, shown) => {
+    draw({ reason });
+    expect(screen.getByText(shown)).toBeTruthy();
+  });
+
+  it("keeps the whole reason when there is no button", () => {
+    draw({ reason: "It broke. Try again.", canRetry: false });
+    expect(screen.getByText("It broke. Try again.")).toBeTruthy();
+  });
+
   it("is sent again by its own button", () => {
     draw();
     const again = screen.getByRole("button", { name: "Try again" });

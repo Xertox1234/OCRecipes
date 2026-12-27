@@ -61,6 +61,9 @@ export const YourWords = memo(function YourWords({
 
 const EDIT_ACTIONS = [{ name: "edit", label: "Edit" }];
 
+/** A closing "Try again.", which the button beside it says too. */
+const SAYS_TRY_AGAIN = /([.!?]) (?:Please try|Try) again\.$/;
+
 /** Your words when they didn't go: still there, with why and a way on. */
 export const UnsentWords = memo(function UnsentWords({
   id,
@@ -99,7 +102,9 @@ export const UnsentWords = memo(function UnsentWords({
         </ThemedText>
       </Pressable>
       <View style={styles.why}>
-        <KitText variant="secondary">{reason}</KitText>
+        <KitText variant="secondary">
+          {canRetry ? reason.replace(SAYS_TRY_AGAIN, "$1") : reason}
+        </KitText>
         {canRetry ? (
           <Pressable
             onPress={() => onRetry(id)}
