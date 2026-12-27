@@ -38,6 +38,8 @@ import {
   createMockUserProfile,
 } from "../../__tests__/factories";
 import { ConversationLimitError } from "../../storage/chat-errors";
+import { expectResponseToMatch } from "../../../test/utils/expect-response-schema";
+import { remixConversationMetadataSchema } from "@shared/schemas/recipe-chat";
 
 // metadata.ai (Coach v2 step 1) is off by default so the saved metadata stays
 // as each test reads it; the "metadata.ai" tests switch the real one on.
@@ -365,6 +367,11 @@ describe("Chat Routes", () => {
         "Remix: Original Pasta",
         "remix",
         { sourceRecipeId: 42, sourceRecipeTitle: "Original Pasta" },
+      );
+      // The app reads what was saved, to open the chat as a remix again.
+      expectResponseToMatch(
+        vi.mocked(storage.createChatConversation).mock.lastCall?.[3],
+        remixConversationMetadataSchema,
       );
     });
 
@@ -3448,8 +3455,13 @@ describe("Chat Routes", () => {
       );
     });
 
-    it("takes the side chats as a kind to list", async () => {
-      vi.mocked(storage.getChatConversations).mockResolvedValue([]);
+    it("lists the side chats, a remix with its source recipe", async () => {
+      vi.mocked(storage.getChatConversations).mockResolvedValue([
+        createMockChatConversation({
+          type: "remix",
+          metadata: { sourceRecipeId: 42, sourceRecipeTitle: "Pasta" },
+        }),
+      ]);
       const res = await request(app)
         .get("/api/chat/conversations?type=side")
         .set("Authorization", "Bearer valid-token");
@@ -3459,6 +3471,10 @@ describe("Chat Routes", () => {
         expect.any(Number),
         "side",
         expect.anything(),
+      );
+      expectResponseToMatch(
+        res.body[0].metadata,
+        remixConversationMetadataSchema,
       );
     });
 
