@@ -62,6 +62,19 @@ const CASES: [name: string, text: string, lead: string, rest: string][] = [
   ["a question", "Hungry? Have an egg!", "Hungry?", "Have an egg!"],
   ["bold after it", "Good. **Rice** next.", "Good.", "**Rice** next."],
   ["bullets", "- Eggs\n- Rice", "", "- Eggs\n- Rice"],
+  [
+    "steps on the same line",
+    "Two ways. 1. Oats 2. Eggs",
+    "Two ways. 1. Oats 2. Eggs",
+    "",
+  ],
+  [
+    "a dash on the same line",
+    "Sure! - Oats are good.\nEat.",
+    "Sure! - Oats are good.",
+    "Eat.",
+  ],
+  ["a number after it", "Good. 2 cups will do.", "Good.", "2 cups will do."],
   ["steps", "1. Boil it. Stir.\n2. Eat", "", "1. Boil it. Stir.\n2. Eat"],
   ["a heading", "## Dinner\nRice.", "", "## Dinner\nRice."],
   [

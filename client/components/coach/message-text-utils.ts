@@ -14,6 +14,9 @@ const SHORTENED_BEFORE_NUMBER = /(?:^|[\s(])(?:max|min)\.$/i;
 /** What may stand between a sentence's last mark and the space after it. */
 const CLOSERS = /["'”’)\]*]/;
 
+/** A list begun in the middle of a line, or what may yet turn into one. */
+const LIST_IN_LINE = /^(?:(?:[-*]|\d+\.)(?:\s|$)|\d+$)/;
+
 const HEADING_REGEX = /^\s*#{1,6}(\s|$)/;
 
 /** Bold, italics or a link's words begun and not yet closed. */
@@ -53,6 +56,8 @@ export function splitLead(markdown: string): { lead: string; rest: string } {
     if (SHORTENED.test(upTo)) continue;
     if (/\d/.test(next) && SHORTENED_BEFORE_NUMBER.test(upTo)) continue;
     if (hasOpenMark(line.slice(0, end))) continue;
+    // On its own the rest would be drawn as a list, which the line is not.
+    if (LIST_IN_LINE.test(line.slice(end).trimStart())) break;
     return { lead: line.slice(0, end), rest: text.slice(end).trimStart() };
   }
   return { lead: line.trimEnd(), rest: text.slice(line.length).trimStart() };

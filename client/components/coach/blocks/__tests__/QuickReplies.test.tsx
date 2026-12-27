@@ -3,6 +3,7 @@ import React, { type ComponentProps } from "react";
 import { screen, fireEvent } from "@testing-library/react";
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { FadeInUp } from "react-native-reanimated";
+import { themeFor } from "@/constants/accents";
 import { chatBlockEntrance } from "@/constants/animations";
 import { renderComponent } from "../../../../../test/utils/render-component";
 import { reactProps } from "../../../../../test/utils/react-props";
@@ -94,6 +95,9 @@ describe("QuickReplies — look", () => {
     renderComponent(<QuickReplies block={block} />);
     const words = screen.getByText("Yes please");
     expect(words.style.fontSize).toBe("16px");
+    const probe = document.createElement("i");
+    probe.style.color = themeFor("light", "orange").link;
+    expect(words.style.color).toBe(probe.style.color);
     expect(style("Yes please").minHeight).toBeGreaterThanOrEqual(44);
     // "No" is narrower than a fingertip.
     expect(style("Yes please").minWidth).toBeGreaterThanOrEqual(44);

@@ -312,6 +312,26 @@ describe("CoachHomeReply", () => {
     expect(onOlderMenu.mock.calls).toEqual([[true], [false]]);
   });
 
+  it("holds it still when a screen reader rates an older reply down", async () => {
+    a11y.screenReaderEnabled = true;
+    draw({ live: false, newest: false });
+    const rate = (actionName: string) =>
+      act(async () =>
+        (
+          reactProps(screen.getByLabelText("NutriCoach: A warm bowl.")) as {
+            onAccessibilityAction: (e: object) => void;
+          }
+        ).onAccessibilityAction({ nativeEvent: { actionName } }),
+      );
+    await rate("rateUp");
+    expect(onOlderMenu).not.toHaveBeenCalled();
+    await rate("rateDown");
+    expect(onOlderMenu.mock.calls).toEqual([[true]]);
+    // Taken back: nothing opens.
+    await rate("rateDown");
+    expect(onOlderMenu.mock.calls).toEqual([[true], [false]]);
+  });
+
   it("copies through the reply's own action with a screen reader", async () => {
     a11y.screenReaderEnabled = true;
     draw({ live: false });

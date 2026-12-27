@@ -140,6 +140,17 @@ export function CoachHomeReply({
     () => (olderOpen ? () => onOlderMenu(false) : undefined),
     [olderOpen, onOlderMenu],
   );
+  /** A screen reader's thumbs, on the words: "not helpful" asks why. */
+  const rateAloud = (thumb: "up" | "down") => {
+    if (
+      thumb === "down" &&
+      rating.rating !== "down" &&
+      !rating.sending &&
+      !live
+    )
+      onOlderMenu(true);
+    void rating.rate(thumb);
+  };
   const hold = always
     ? undefined
     : () => {
@@ -237,7 +248,7 @@ export function CoachHomeReply({
           onSpeak={speak}
           isSpeaking={isSpeaking}
           rating={canRate ? rating.rating : undefined}
-          onRate={canRate ? (r) => void rating.rate(r) : undefined}
+          onRate={canRate ? rateAloud : undefined}
           onCopy={copy && (() => void copy())}
         />
       ) : null}
