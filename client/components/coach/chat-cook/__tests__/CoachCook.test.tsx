@@ -71,6 +71,7 @@ function Cooking({
   focused = true,
   active = true,
   takeFocus = false,
+  disabled = false,
   heard = null,
 }: {
   quiet?: boolean;
@@ -78,6 +79,7 @@ function Cooking({
   focused?: boolean;
   active?: boolean;
   takeFocus?: boolean;
+  disabled?: boolean;
   heard?: React.ComponentProps<typeof CoachCookPanel>["heard"];
 }) {
   const cook = useChatCook();
@@ -90,7 +92,7 @@ function Cooking({
           cook={cook}
           onOpen={onOpen}
           takeFocus={takeFocus}
-          disabled={false}
+          disabled={disabled}
         />
       ) : (
         <CoachCookPanel
@@ -129,6 +131,16 @@ describe("cooking in the chat", () => {
       servings: null,
     });
     return () => vi.useRealTimers();
+  });
+
+  it("keeps the docked step shut while it is told to", () => {
+    onOpen.mockClear();
+    const view = renderComponent(<Cooking docked disabled />);
+    press(/^Bean chili/);
+    expect(onOpen).not.toHaveBeenCalled();
+    view.rerender(<Cooking docked />);
+    press(/^Bean chili/);
+    expect(onOpen).toHaveBeenCalledOnce();
   });
 
   it("walks through the recipe one step at a time, to Done", () => {

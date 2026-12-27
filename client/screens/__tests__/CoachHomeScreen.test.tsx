@@ -993,10 +993,19 @@ describe("CoachHomeScreen: under a reply", () => {
       drawn.unmount();
       expect(row(answer).container.textContent).not.toContain("a soup");
       // Gone or busy, the list has to draw the row again.
-      const before = list.props.extraData;
+      const said = () =>
+        list.props.extraData as {
+          passed: Map<number, unknown>;
+          passedBusy: boolean;
+        };
+      expect(said().passed.has(5)).toBe(true);
+      expect(said().passedBusy).toBe(false);
       turn.checkingChat = true;
       view.rerender(<CoachHomeScreen />);
-      expect(list.props.extraData).not.toEqual(before);
+      expect(said().passedBusy).toBe(true);
+      turn.unsent = [];
+      view.rerender(<CoachHomeScreen />);
+      expect(said().passed.size).toBe(0);
     });
   });
 
