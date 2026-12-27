@@ -10,6 +10,7 @@ import {
 } from "@/lib/health-consent";
 import { dietaryProfileQueryOptions } from "@/hooks/useDietaryProfile";
 import { clearScheduledCoachReminders } from "@/hooks/useNotebookNotifications";
+import { syncCookTimerRings } from "@/lib/cook-timer-rings";
 
 /**
  * The user's health-data consent: whether it is on record, and the two ways
@@ -48,9 +49,9 @@ export function useHealthConsent() {
       // Allergies, goals and body metrics feed most personalized queries. Not
       // awaited: the caller's confirmation should not wait on every refetch.
       // Commitment reminders this device scheduled carry the note's text and
-      // would still fire. They are the only local notifications the app
-      // schedules, and the helper never throws.
-      void clearScheduledCoachReminders();
+      // would still fire. The clear takes a running cooking timer's ring too,
+      // so that is set again. The helper never throws.
+      void clearScheduledCoachReminders().then(() => syncCookTimerRings());
       void queryClient.invalidateQueries();
     },
     [queryClient],

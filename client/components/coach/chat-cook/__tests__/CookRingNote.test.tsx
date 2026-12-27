@@ -8,14 +8,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderComponent } from "../../../../../test/utils/render-component";
 import { CookRingNote } from "../CookRingNote";
 
-const { permission, sync } = vi.hoisted(() => ({
+const { permission } = vi.hoisted(() => ({
   permission: { state: "off", canAsk: true, turnOn: vi.fn() },
-  sync: vi.fn(async () => {}),
 }));
 vi.mock("@/hooks/useNotificationPermission", () => ({
   useNotificationPermission: () => permission,
 }));
-vi.mock("@/lib/cook-timer-rings", () => ({ syncCookTimerRings: sync }));
 
 const ASK = "Ring when the phone is locked?";
 const ONLY_OPEN = "Timers only ring while the app is open.";
@@ -42,7 +40,7 @@ describe("ringing with the phone locked", () => {
     };
   });
 
-  it("asks once, and sets the rings when the phone allows it", async () => {
+  it("asks once", async () => {
     permission.turnOn.mockImplementation(async () => {
       permission.state = "on";
       return true;
@@ -52,7 +50,6 @@ describe("ringing with the phone locked", () => {
     expect(permission.turnOn).not.toHaveBeenCalled();
     await press("Turn on");
     expect(permission.turnOn).toHaveBeenCalledTimes(1);
-    expect(sync).toHaveBeenCalled();
     expect(screen.queryByText(ASK)).toBeNull();
     expect(AccessibilityInfo.announceForAccessibility).toHaveBeenCalledWith(
       "Timers will ring when the phone is locked.",
@@ -104,12 +101,11 @@ describe("ringing with the phone locked", () => {
     expect(screen.getByText(ONLY_OPEN)).toBeTruthy();
   });
 
-  it("asks nothing where it is already allowed, and sets the rings", async () => {
+  it("asks nothing where it is already allowed", async () => {
     permission.state = "on";
     (Platform as { OS: string }).OS = "ios";
     const view = await show();
     expect(view.container.textContent).toBe("");
-    expect(sync).toHaveBeenCalled();
   });
 
   it("says on Android that a ring can come late", async () => {

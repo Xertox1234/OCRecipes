@@ -17,7 +17,6 @@ import { Button, KitText } from "@/components/kit";
 import { BorderRadius, FontFamily, Spacing } from "@/constants/theme";
 import { useNotificationPermission } from "@/hooks/useNotificationPermission";
 import { useTheme } from "@/hooks/useTheme";
-import { syncCookTimerRings } from "@/lib/cook-timer-rings";
 import { cookFill } from "./cook-panel-utils";
 
 const ANSWER_KEY = "@ocrecipes/cook_ring_answer";
@@ -43,11 +42,6 @@ export function CookRingNote() {
       gone = true;
     };
   }, []);
-
-  // Allowed just now, or in the phone's settings while a timer was running.
-  useEffect(() => {
-    if (state === "on") void syncCookTimerRings();
-  }, [state]);
 
   const reply = (next: "asked" | "later") => {
     setAnswer(next);

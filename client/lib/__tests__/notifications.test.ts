@@ -8,12 +8,16 @@ import { Platform } from "react-native";
 
 import {
   installForegroundNotificationHandler,
+  requestNotificationPermission,
   setupNotificationChannel,
 } from "../notifications";
 
 const setNotificationChannelAsync = vi.fn();
 const setNotificationHandler = vi.fn();
+const ask = vi.hoisted(() => vi.fn());
 vi.mock("expo-notifications", () => ({
+  getPermissionsAsync: async () => ({ status: "undetermined" }),
+  requestPermissionsAsync: ask,
   setNotificationChannelAsync: (...args: unknown[]) =>
     setNotificationChannelAsync(...args),
   setNotificationHandler: (...args: unknown[]) =>
@@ -21,10 +25,14 @@ vi.mock("expo-notifications", () => ({
   AndroidImportance: { DEFAULT: 5, HIGH: 6 },
   AndroidAudioUsage: { ALARM: 4 },
 }));
-const rings = vi.hoisted(() => ({ whileOpen: vi.fn(() => false) }));
+const rings = vi.hoisted(() => ({
+  whileOpen: vi.fn(() => false),
+  sync: vi.fn(),
+}));
 vi.mock("../cook-timer-rings", () => ({
   COOK_TIMER_CHANNEL: "cook-timers",
   ringsWhileOpen: rings.whileOpen,
+  syncCookTimerRings: rings.sync,
 }));
 
 describe("setupNotificationChannel", () => {
@@ -111,5 +119,18 @@ describe("installForegroundNotificationHandler", () => {
       shouldSetBadge: false,
     });
     expect(rings.whileOpen).toHaveBeenLastCalledWith(data);
+  });
+});
+
+// Asked by a dated note, say, while a timer runs.
+describe("requestNotificationPermission", () => {
+  it.each([
+    ["granted", 1],
+    ["denied", 0],
+  ])("%s: cooking timers' rings set %i time(s)", async (status, times) => {
+    rings.sync.mockClear();
+    ask.mockResolvedValue({ status });
+    await requestNotificationPermission();
+    expect(rings.sync).toHaveBeenCalledTimes(times);
   });
 });

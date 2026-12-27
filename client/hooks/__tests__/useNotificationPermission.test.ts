@@ -10,7 +10,9 @@ const {
   requestPermissionsAsync,
   registerPushToken,
   isPushRegistered,
+  syncCookTimerRings,
 } = vi.hoisted(() => ({
+  syncCookTimerRings: vi.fn(),
   getPermissionsAsync: vi.fn(),
   requestPermissionsAsync: vi.fn(),
   registerPushToken: vi.fn(),
@@ -24,6 +26,8 @@ vi.mock("@/lib/push-token-registration", () => ({
   registerPushToken,
   isPushRegistered,
 }));
+
+vi.mock("@/lib/cook-timer-rings", () => ({ syncCookTimerRings }));
 
 const GRANTED = { status: "granted", canAskAgain: true };
 const NOT_ASKED = { status: "undetermined", canAskAgain: true };
@@ -67,6 +71,25 @@ describe("useNotificationPermission", () => {
     await renderSettled("off");
     expect(requestPermissionsAsync).not.toHaveBeenCalled();
     expect(registerPushToken).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [NOT_ASKED, true],
+    [BLOCKED, false],
+  ])("says whether the phone would still ask: %o", async (answer, canAsk) => {
+    getPermissionsAsync.mockResolvedValue(answer);
+    const { result } = await renderSettled("off");
+    expect(result.current.canAsk).toBe(canAsk);
+  });
+
+  // The timer may have started before, with its card folded away.
+  it("sets the running cooking timers' rings once allowed", async () => {
+    getPermissionsAsync.mockResolvedValue(NOT_ASKED);
+    requestPermissionsAsync.mockResolvedValue(GRANTED);
+    const { result } = await renderSettled("off");
+    expect(syncCookTimerRings).not.toHaveBeenCalled();
+    await act(async () => void (await result.current.turnOn()));
+    expect(syncCookTimerRings).toHaveBeenCalledTimes(1);
   });
 
   it("asks when turned on, then registers this phone", async () => {

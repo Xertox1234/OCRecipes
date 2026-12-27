@@ -223,8 +223,10 @@ export const linking: LinkingOptions<RootStackParamList> = {
               // One Coach chat for every plan (owner decision 2026-11-30):
               // the URL stays chat/<id> — delivered pushes carry
               // ocrecipes://chat/<id> (proactive-coach/pantry-expiry.ts) — and
-              // opens CoachPro on that conversation. A malformed id parses to
-              // 0, and CoachPro opens at the newest message.
+              // opens CoachPro on that conversation. 0 is a cooking
+              // timer's ring (cook-timer-rings.ts): the step being cooked, or
+              // the newest message if there is none. A malformed id parses to
+              // 0 too.
               // initialMessage is auto-sent by the Coach home: a link must not
               // post text to the AI as the user's own message. This drops a
               // single occurrence; stripLinkOnlyParams drops a repeated one.

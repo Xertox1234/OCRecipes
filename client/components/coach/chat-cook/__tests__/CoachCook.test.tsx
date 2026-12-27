@@ -169,7 +169,7 @@ describe("cooking in the chat", () => {
     expect(button("Start the 8 min timer")).toBeTruthy();
   });
 
-  it("talks about ringing only on a step whose timer runs", () => {
+  it("talks about ringing under a timer, only while one runs", () => {
     setCookCard(2);
     renderComponent(<Cooking />);
     expect(screen.queryByText("ring note")).toBeNull();

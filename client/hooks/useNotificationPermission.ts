@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AppState, Linking } from "react-native";
 import * as Notifications from "expo-notifications";
+import { syncCookTimerRings } from "@/lib/cook-timer-rings";
 import {
   isPushRegistered,
   registerPushToken,
@@ -34,6 +35,8 @@ export function useNotificationPermission(): {
     if (granted && stateRef.current !== "on" && !isPushRegistered()) {
       void registerPushToken({ prompt: false });
     }
+    // A cooking timer may be running already.
+    if (granted && stateRef.current !== "on") void syncCookTimerRings();
     stateRef.current = granted ? "on" : "off";
     setState(stateRef.current);
   }, []);

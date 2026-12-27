@@ -40,7 +40,8 @@ let clearGeneration = 0;
  * text, so every session-ending path runs this (via useAuth's
  * clearDurableLocalState — auth audit 2026-10-10 M2). The only other local
  * notifications are a cooking timer's rings (cook-timer-rings.ts), which name
- * the recipe and end with the session too, so cancel-all is exact. Never
+ * the recipe and end with the session too, so cancel-all is right there; a
+ * caller that keeps the session sets them again (useHealthConsent). Never
  * throws; returns false if any step failed so the durable-owner marker is not
  * advanced and the next auth resolution retries.
  */

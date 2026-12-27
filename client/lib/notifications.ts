@@ -6,7 +6,11 @@ import * as Notifications from "expo-notifications";
 import { AndroidAudioUsage, AndroidImportance } from "expo-notifications";
 import { Platform } from "react-native";
 
-import { COOK_TIMER_CHANNEL, ringsWhileOpen } from "@/lib/cook-timer-rings";
+import {
+  COOK_TIMER_CHANNEL,
+  ringsWhileOpen,
+  syncCookTimerRings,
+} from "@/lib/cook-timer-rings";
 
 /** Create the Android notification channels (no-op on iOS). Call once at app startup. */
 export async function setupNotificationChannel(): Promise<void> {
@@ -64,5 +68,8 @@ export async function requestNotificationPermission(): Promise<boolean> {
   const { status: existing } = await Notifications.getPermissionsAsync();
   if (existing === "granted") return true;
   const { status } = await Notifications.requestPermissionsAsync();
-  return status === "granted";
+  if (status !== "granted") return false;
+  // A cooking timer may be running already.
+  void syncCookTimerRings();
+  return true;
 }

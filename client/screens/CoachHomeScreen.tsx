@@ -170,6 +170,7 @@ import {
   useChatCook,
   useCookStepOpen,
 } from "@/lib/chat-cook-session";
+import { syncCookTimerRings } from "@/lib/cook-timer-rings";
 import { focusForScreenReader } from "@/lib/a11y-focus";
 import { getDeviceTimezone } from "@/lib/timezone";
 import { keepUnsent } from "@/screens/coach-home-utils";
@@ -520,7 +521,9 @@ export default function CoachHomeScreen() {
   useEffect(() => {
     // Docked where it was, if the app was closed while cooking. Again when the
     // app comes back: yesterday's recipe goes.
-    if (userId) void initChatCook(userId, now.getTime());
+    // The phone's rings may have parted from the timers while it was away.
+    if (userId)
+      void initChatCook(userId, now.getTime()).then(() => syncCookTimerRings());
   }, [userId, now]);
   const cookOpen = useCookStepOpen();
   const [dockFocus, setDockFocus] = useState(false);
@@ -729,6 +732,8 @@ export default function CoachHomeScreen() {
     // 0: from a cooking timer that rang (cook-timer-rings.ts). After a cold
     // start its recipe has still to be read from the phone.
     if (id === 0 && userId) {
+      // A sheet stays above every screen, so it goes first.
+      sheets.closeAny();
       void initChatCook(userId).then(() => {
         if (getChatCook()) setCookStepOpen(true);
         else showChat();

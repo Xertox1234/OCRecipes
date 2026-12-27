@@ -44,6 +44,15 @@ function ringsFor(cook: ChatCookSession | null): CookRing[] {
   );
 }
 
+/** One the phone refuses must not cost the others; a later pass tries again. */
+async function attempt(step: Promise<unknown>): Promise<void> {
+  try {
+    await step;
+  } catch (err) {
+    logger.error("Failed to change a cooking timer's notification", err);
+  }
+}
+
 async function matchPhone(): Promise<void> {
   const { status } = await Notifications.getPermissionsAsync();
   const onPhone = (await Notifications.getAllScheduledNotificationsAsync())
@@ -54,27 +63,29 @@ async function matchPhone(): Promise<void> {
   // One that has ended but was not called out yet stays: Android can be late.
   for (const id of onPhone) {
     if (!rings.some((r) => r.identifier === id)) {
-      await Notifications.cancelScheduledNotificationAsync(id);
+      await attempt(Notifications.cancelScheduledNotificationAsync(id));
     }
   }
   if (status !== "granted") return;
   for (const { identifier, endsAt, title, body } of rings) {
     if (endsAt <= Date.now() || onPhone.includes(identifier)) continue;
-    await Notifications.scheduleNotificationAsync({
-      identifier,
-      content: {
-        title,
-        body,
-        sound: true,
-        // 0: the chat itself, not one of its conversations (linking.ts).
-        data: { type: RING_TYPE, url: "ocrecipes://chat/0" },
-      },
-      trigger: {
-        type: Notifications.SchedulableTriggerInputTypes.DATE,
-        date: endsAt,
-        channelId: COOK_TIMER_CHANNEL,
-      },
-    });
+    await attempt(
+      Notifications.scheduleNotificationAsync({
+        identifier,
+        content: {
+          title,
+          body,
+          sound: true,
+          // 0: the chat itself, not one of its conversations (linking.ts).
+          data: { type: RING_TYPE, url: "ocrecipes://chat/0" },
+        },
+        trigger: {
+          type: Notifications.SchedulableTriggerInputTypes.DATE,
+          date: endsAt,
+          channelId: COOK_TIMER_CHANNEL,
+        },
+      }),
+    );
   }
 }
 
@@ -89,13 +100,17 @@ async function run(): Promise<void> {
     try {
       await matchPhone();
     } catch (err) {
-      logger.warn("Failed to set the cooking timers' notifications", err);
+      logger.error("Failed to read the phone's notifications", err);
     }
   }
   passes = null;
 }
 
-/** Call after the permission changed; timer changes are followed by themselves. */
+/**
+ * Timer changes are followed by themselves. Call it for what else can part the
+ * phone from the timers: the permission, a clear of every notification, and
+ * the app being away (killed mid-change, or allowed in the phone's settings).
+ */
 export function syncCookTimerRings(): Promise<void> {
   stale = true;
   passes ??= run();

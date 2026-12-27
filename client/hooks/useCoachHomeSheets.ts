@@ -87,6 +87,12 @@ export function useCoachHomeSheets() {
     },
     [hide],
   );
+  /** For what comes in front of the chat by itself, and takes the focus. */
+  const closeAny = useCallback(() => {
+    if (!current.current) return;
+    opener.current = null;
+    hide(current.current);
+  }, [hide]);
   const [groceryListId, setGroceryListId] = useState<number | null>(null);
   const openGrocery = useCallback(
     (listId: number, button: RefObject<ViewInstance | null>) => {
@@ -208,6 +214,7 @@ export function useCoachHomeSheets() {
     searchOpen: sheet === "search",
     openSearch,
     closeSearch,
+    closeAny,
     groceryOpen: sheet === "grocery",
     /** Kept after the list closes: it is still drawn on its way out. */
     groceryListId,

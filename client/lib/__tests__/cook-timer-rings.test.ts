@@ -195,6 +195,29 @@ describe("ringing for a cooking timer", () => {
     expect(ids()).toHaveLength(2);
   });
 
+  it("sets the others when one is refused", async () => {
+    phone.granted = false;
+    const m = await load();
+    m.startChatCook(RECIPE);
+    m.tapCookTimer("3:0", EIGHT, 3);
+    m.tapCookTimer("4:0", EIGHT, 4);
+    await settle();
+    phone.granted = true;
+    phone.schedule.mockRejectedValueOnce(new Error("no"));
+    await m.syncCookTimerRings();
+    expect(ids()).toHaveLength(1);
+    await m.syncCookTimerRings();
+    expect(ids()).toHaveLength(2);
+  });
+
+  // The app was killed between the pause and the phone taking it away.
+  it("takes away one left from before a restart", async () => {
+    phone.scheduled = [{ identifier: "cook-timer:community-7:3:0:1" }];
+    const m = await load();
+    await m.syncCookTimerRings();
+    expect(ids()).toEqual([]);
+  });
+
   it("is let through while the app is open only if no chat says it", async () => {
     const m = await load();
     const ring = { type: "cook-timer" };
