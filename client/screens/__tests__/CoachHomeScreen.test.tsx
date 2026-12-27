@@ -2317,6 +2317,20 @@ describe("CoachHomeScreen: the message line", () => {
     expect(chat.bar?.button).toBe("stop");
   });
 
+  // The words being said cover the end of the chat, "Try again" and all.
+  it("hides the chat from a screen reader while talking", () => {
+    const { rerender } = render(<CoachHomeScreen />);
+    const hidden = () =>
+      screen.getByTestId("coach-body").getAttribute("aria-hidden");
+    expect(hidden()).toBeNull();
+    mic.mode = "locked";
+    rerender(<CoachHomeScreen />);
+    expect(hidden()).toBe("true");
+    mic.mode = "off";
+    rerender(<CoachHomeScreen />);
+    expect(hidden()).toBeNull();
+  });
+
   it("lifts typed words into the chat, and lands them if they weren't sent", async () => {
     turn.inputText = "a soup";
     mic.send.mockResolvedValueOnce(true).mockResolvedValueOnce(false);

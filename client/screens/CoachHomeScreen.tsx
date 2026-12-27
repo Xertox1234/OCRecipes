@@ -998,6 +998,8 @@ export default function CoachHomeScreen() {
     }
   };
 
+  // The scan menu, or the words being said, lie over the chat.
+  const bodyCovered = plusMenu.open || talk.mode !== "off";
   const replyInFlight = sentText !== null;
   // Words that weren't sent stay where they were said: above what was saved
   // since, or at the end.
@@ -1482,9 +1484,9 @@ export default function CoachHomeScreen() {
             {/* The step covers this, not the call bar under it. */}
             <View
               style={styles.root}
-              accessibilityElementsHidden={plusMenu.open}
+              accessibilityElementsHidden={bodyCovered}
               importantForAccessibility={
-                plusMenu.open ? "no-hide-descendants" : "auto"
+                bodyCovered ? "no-hide-descendants" : "auto"
               }
               testID="coach-body"
             >
