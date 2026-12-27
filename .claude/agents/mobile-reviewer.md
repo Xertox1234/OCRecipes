@@ -52,6 +52,9 @@ Binding rules for the files you review: run `node --no-warnings scripts/lib/path
 - [ ] Touch targets >= 44x44pt (details in Part 2)
 - [ ] Loading states for async operations; error states with recovery actions; empty states with guidance
 - [ ] `Alert.prompt` is **iOS-only** (crashes on Android) — guard with `Platform.OS === "ios"`, provide a `TextInput` fallback on Android
+- [ ] **Local notifications that stand for app state** (a timer, a reminder): demand one function that compares the phone's scheduled list with the state, called on state change, permission granted, after any `cancelAllScheduledNotificationsAsync()`, and on app open/return, and never before the saved state is loaded. `channelId` goes on the `trigger`; a channel's settings are permanent. See `docs/solutions/design-patterns/match-scheduled-notifications-to-app-state-2026-12-27.md`
+- [ ] **What a notification tap or deep link brings to the front** must await the saved state it needs, close any open sheet, and drop a pending "reopen the sheet"; its cold-start test leaves the state only on disk. See `docs/solutions/logic-errors/notification-tap-arrives-before-saved-state-and-under-open-sheets-2026-12-27.md`
+- [ ] **A diff that deletes a replaced screen** must show where each old behaviour, route param, list-only action and mark went, not only that nothing imports the file. See `docs/solutions/best-practices/before-deleting-a-replaced-screen-compare-what-each-one-does-2026-12-27.md`
 - [ ] Use `Platform.select()` or `.ios.ts`/`.android.ts` extensions for platform-divergent native APIs; safe-area values differ per device (notch, Dynamic Island, navigation bar)
 
 ### Forms
