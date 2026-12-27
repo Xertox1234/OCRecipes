@@ -62,13 +62,16 @@ export async function getChatMessageCount(
 export async function getChatConversations(
   userId: string,
   limit = 50,
-  type?: "coach" | "recipe" | "remix",
+  /** "side": recipe and remix chats together, all but the Coach's own. */
+  type?: "coach" | "recipe" | "remix" | "side",
   opts?: { search?: string; page?: number },
 ): Promise<ChatConversation[]> {
   const page = opts?.page ?? 1;
   const offset = (page - 1) * limit;
   const conditions = [eq(chatConversations.userId, userId)];
-  if (type) conditions.push(eq(chatConversations.type, type));
+  if (type === "side")
+    conditions.push(inArray(chatConversations.type, ["recipe", "remix"]));
+  else if (type) conditions.push(eq(chatConversations.type, type));
   if (opts?.search) {
     conditions.push(
       ilike(chatConversations.title, `%${escapeLike(opts.search)}%`),

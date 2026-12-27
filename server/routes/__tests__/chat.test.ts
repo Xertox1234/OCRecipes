@@ -3448,6 +3448,20 @@ describe("Chat Routes", () => {
       );
     });
 
+    it("takes the side chats as a kind to list", async () => {
+      vi.mocked(storage.getChatConversations).mockResolvedValue([]);
+      const res = await request(app)
+        .get("/api/chat/conversations?type=side")
+        .set("Authorization", "Bearer valid-token");
+      expect(res.status).toBe(200);
+      expect(storage.getChatConversations).toHaveBeenLastCalledWith(
+        "1",
+        expect.any(Number),
+        "side",
+        expect.anything(),
+      );
+    });
+
     // Audit 2026-11-24 L42: a mistyped type silently listed every kind, and
     // the search text had no length limit.
     it("answers 400 for an unknown conversation type", async () => {

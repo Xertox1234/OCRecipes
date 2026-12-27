@@ -44,9 +44,10 @@ import {
   type ConversationType,
 } from "../services/chat-turn";
 
-/** GET /api/chat/conversations query: no type lists every kind. */
+/** GET /api/chat/conversations query: no type lists every kind, "side" the
+ * recipe and remix chats. */
 const listQuerySchema = z.object({
-  type: z.enum(["coach", "recipe", "remix"]).optional(),
+  type: z.enum(["coach", "recipe", "remix", "side"]).optional(),
   // Cut, not refused: the app's search box has no length limit.
   search: z
     .string()

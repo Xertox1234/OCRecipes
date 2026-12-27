@@ -118,7 +118,7 @@ describe("AllConversationsScreen — side chats", () => {
     routeState.params = undefined;
   });
 
-  it("lists only the recipe chats, under that name", () => {
+  it("lists the recipe and remix chats, under that name", () => {
     routeState.params = { sideChats: true };
     renderComponent(<AllConversationsScreen />);
     expect(screen.getByText("Side chats")).toBeTruthy();
@@ -126,9 +126,40 @@ describe("AllConversationsScreen — side chats", () => {
     expect(screen.queryByLabelText("Coach chats")).toBeNull();
     expect(screen.queryByRole("tablist")).toBeNull();
     expect(screen.getByLabelText("New recipe chat")).toBeTruthy();
-    expect(mockUseChatConversations).toHaveBeenLastCalledWith("recipe", {
+    expect(mockUseChatConversations).toHaveBeenLastCalledWith("side", {
       search: undefined,
       pollPendingRecipeTurns: true,
+    });
+  });
+
+  it.each([
+    [
+      { sourceRecipeId: 7, sourceRecipeTitle: "Lentil soup" },
+      { remixSourceRecipeId: 7, remixSourceRecipeTitle: "Lentil soup" },
+    ],
+    // The server still answers it as a remix.
+    [null, {}],
+  ])("opens a remix chat again as a remix (%o)", (metadata, remix) => {
+    routeState.params = { sideChats: true };
+    mockUseChatConversations.mockReturnValue({
+      data: [
+        {
+          id: 31,
+          title: "Vegan soup",
+          type: "remix",
+          metadata,
+          isPinned: false,
+          updatedAt: new Date().toISOString(),
+        },
+      ],
+      isLoading: false,
+      refetch: mockRefetch,
+    });
+    renderComponent(<AllConversationsScreen />);
+    fireEvent.click(screen.getByLabelText("Open conversation: Vegan soup"));
+    expect(mockNavigate).toHaveBeenCalledExactlyOnceWith("RecipeChat", {
+      conversationId: 31,
+      ...remix,
     });
   });
 });

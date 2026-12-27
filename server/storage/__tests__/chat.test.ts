@@ -166,6 +166,18 @@ describe("chat storage", () => {
       const convos = await getChatConversations(testUser.id, 3);
       expect(convos).toHaveLength(3);
     });
+
+    it("lists recipe and remix chats as side chats, and no Coach chat", async () => {
+      await createChatConversation(testUser.id, "Coach", "coach");
+      await createChatConversation(testUser.id, "Soup", "recipe");
+      await createChatConversation(testUser.id, "Vegan soup", "remix");
+      const titles = async (type: "side" | "recipe") =>
+        (await getChatConversations(testUser.id, 50, type))
+          .map((c) => c.title)
+          .sort();
+      expect(await titles("side")).toEqual(["Soup", "Vegan soup"]);
+      expect(await titles("recipe")).toEqual(["Soup"]);
+    });
   });
 
   describe("deleteChatConversation", () => {
