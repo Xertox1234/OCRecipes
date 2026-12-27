@@ -88,9 +88,17 @@ vi.mock("@/hooks/useAccessibility", () => ({
   useAccessibility: () => mockAccessibility,
 }));
 
+// The app's own layout, with one flag to try the tab bar it no longer draws.
 const mockCoachV2 = vi.hoisted(() => ({ enabled: false }));
-vi.mock("@/hooks/useCoachV2", () => ({
-  useCoachV2: () => ({ enabled: mockCoachV2.enabled, setEnabled: vi.fn() }),
+vi.mock("@/navigation/main-tabs-layout", () => ({
+  MAIN_TABS_LAYOUT: {
+    get tabBarHidden() {
+      return mockCoachV2.enabled;
+    },
+    get sheetLocked() {
+      return mockCoachV2.enabled;
+    },
+  },
 }));
 
 vi.mock("@/hooks/useTheme", () => ({
@@ -152,10 +160,15 @@ function CoachStack() {
 const Tab = createSheetTabNavigator<Tabs>();
 const navRef = createNavigationContainerRef<Tabs>();
 
-function App() {
+function App({ linkedTo }: { linkedTo?: keyof Tabs }) {
   return (
-    <BaseNavigationContainer ref={navRef}>
-      <Tab.Navigator initialRouteName="HomeTab">
+    <BaseNavigationContainer
+      ref={navRef}
+      initialState={linkedTo ? { routes: [{ name: linkedTo }] } : undefined}
+    >
+      <Tab.Navigator
+        initialRouteName={mockCoachV2.enabled ? "CoachTab" : "HomeTab"}
+      >
         <Tab.Screen name="HomeTab" component={page("Home")} />
         <Tab.Screen name="MealPlanTab" component={page("Plan")} />
         <Tab.Screen name="CoachTab" component={CoachStack} />
@@ -191,7 +204,9 @@ const rootRef = createNavigationContainerRef<{
 }>();
 function Tabs() {
   return (
-    <Tab.Navigator initialRouteName="HomeTab">
+    <Tab.Navigator
+      initialRouteName={mockCoachV2.enabled ? "CoachTab" : "HomeTab"}
+    >
       <Tab.Screen name="HomeTab" component={page("Home")} />
       <Tab.Screen name="MealPlanTab" component={page("Plan")} />
       <Tab.Screen name="CoachTab" component={CoachStack} />
@@ -388,7 +403,7 @@ describe("SheetTabNavigator", () => {
   });
 });
 
-describe("SheetTabNavigator with the Coach v2 switch on", () => {
+describe("SheetTabNavigator with the tab bar hidden", () => {
   beforeEach(() => {
     mockCoachV2.enabled = true;
   });
@@ -397,6 +412,11 @@ describe("SheetTabNavigator with the Coach v2 switch on", () => {
     renderComponent(<App />);
     expect(navRef.getCurrentRoute()?.name).toBe("Chat");
     expect(screen.queryByTestId("sheet-tab-bar-slot")).toBeNull();
+  });
+
+  it("a link that starts the app on another area is not pulled back to the Coach", () => {
+    renderComponent(<App linkedTo="MealPlanTab" />);
+    expect(navRef.getCurrentRoute()?.name).toBe("MealPlanTab");
   });
 
   it("locks the Coach open: no handle, and Android back on the chat leaves the app", () => {

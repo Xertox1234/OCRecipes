@@ -35,4 +35,70 @@ describe("CoachLiveExchange", () => {
     renderComponent(exchange(""));
     expect(screen.getByLabelText("Your Coach is thinking")).toBeTruthy();
   });
+
+  const streaming = (store: ReturnType<typeof createStreamTextStore>) => (
+    <CoachLiveExchange
+      sentText="What can I cook?"
+      questionSaved
+      photoKind={null}
+      isStreaming
+      textStore={store}
+      pendingReply={null}
+    />
+  );
+
+  it("shows the step the Coach is on", () => {
+    renderComponent(
+      streaming(createStreamTextStore({ status: "Checking your pantry" })),
+    );
+    expect(screen.getByText("Checking your pantry")).toBeTruthy();
+    expect(screen.getByLabelText("Checking your pantry")).toBeTruthy();
+  });
+
+  it("shows a step taken after the words began, under them", () => {
+    renderComponent(
+      streaming(
+        createStreamTextStore({
+          content: "Let me look.",
+          status: "Checking your pantry",
+        }),
+      ),
+    );
+    expect(screen.getByText("Let me look.")).toBeTruthy();
+    expect(screen.getByText("Checking your pantry")).toBeTruthy();
+  });
+
+  it("holds the place of each card that is coming until it is saved", () => {
+    const store = createStreamTextStore({
+      content: "Here is your day",
+      pendingSlots: ["trail", "tall", null, "short"],
+    });
+    const { rerender } = renderComponent(streaming(store));
+    expect(screen.getAllByTestId("pending-card-outline")).toHaveLength(2);
+    rerender(
+      <CoachLiveExchange
+        sentText="What can I cook?"
+        questionSaved
+        photoKind={null}
+        isStreaming={false}
+        textStore={store}
+        pendingReply="Here is your day"
+      />,
+    );
+    expect(screen.getAllByTestId("pending-card-outline")).toHaveLength(2);
+  });
+
+  it("holds none for a photo, whose own steps are up", () => {
+    renderComponent(
+      <CoachLiveExchange
+        sentText="A photo"
+        questionSaved
+        photoKind="photo"
+        isStreaming={false}
+        textStore={createStreamTextStore({ pendingSlots: ["tall"] })}
+        pendingReply={null}
+      />,
+    );
+    expect(screen.queryByTestId("pending-card-outline")).toBeNull();
+  });
 });

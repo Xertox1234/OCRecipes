@@ -59,6 +59,9 @@ const timelineQuery = z
  * use (a write, so POST). New Coach messages go here. With `X-Timezone` it also
  * starts the missing notes about past days (Phase 5), which can ask the AI.
  *
+ * DELETE /api/chat/coach — the whole Coach chat, every coach conversation, for
+ * good (Settings → Delete Coach chat).
+ *
  * GET /api/chat/timeline?before=<messageId>&limit=<1-100> — the user's coach
  * messages across all their coach conversations, newest first, a cursor page
  * at a time. `hasMore` says an older page waits, `hasNewer` a newer one.
@@ -109,6 +112,31 @@ export function register(app: Express): void {
           );
         }
         handleRouteError(res, error, "open main coach chat");
+      }
+    },
+  );
+
+  app.delete(
+    "/api/chat/coach",
+    requireAuth,
+    // Inline for CodeQL, as above.
+    rateLimit({
+      windowMs: 60 * 1000,
+      max: resolveRateLimitMax(20, process.env),
+      message: {
+        error: "Too many chat requests. Please wait.",
+        code: ErrorCode.RATE_LIMITED,
+      },
+      standardHeaders: true,
+      legacyHeaders: false,
+      keyGenerator: (req: Request) => req.userId || ipKeyGenerator(req),
+    }),
+    async (req: AuthenticatedRequest, res: Response) => {
+      try {
+        await storage.deleteCoachChat(req.userId);
+        res.status(204).send();
+      } catch (error) {
+        handleRouteError(res, error, "delete coach chat");
       }
     },
   );

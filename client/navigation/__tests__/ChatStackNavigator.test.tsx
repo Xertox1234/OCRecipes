@@ -9,7 +9,7 @@ import ChatStackNavigator from "../ChatStackNavigator";
  * One Coach chat for every plan (owner decision 2026-11-30): CoachPro is the
  * stack's only first screen, so there is no `initialRouteName` to pick and no
  * Chat / ChatList route left. The `isPremiumResolved` mount guard stays:
- * CoachProScreen reads the plan through `usePremiumFeature`, which reads the
+ * CoachHomeScreen reads the plan through `usePremiumFeature`, which reads the
  * free defaults until the subscription resolves, so mounting early would show
  * a Coach Pro user the free layout (and keep it, with no retry, on a hard
  * subscription error).
@@ -26,12 +26,10 @@ const {
   registeredScreenNames,
   registeredGetIds,
   registeredComponents,
-  coachV2State,
   captured,
 } = vi.hoisted(() => ({
   // name -> the `component` prop that screen was registered with.
   registeredComponents: new Map<string, unknown>(),
-  coachV2State: { enabled: false },
   // Raw Pressable props by accessibilityLabel: the shared mock drops style.
   captured: {} as Record<string, Record<string, unknown>>,
   mockUsePremiumFeature: vi.fn(),
@@ -82,7 +80,6 @@ vi.mock("@react-navigation/native-stack", () => ({
 // Thin doubles — this navigator's wiring is under test, not the screens it
 // hosts (each already has its own coverage). Mocking them avoids pulling in
 // their full hook/context trees just to satisfy a module import.
-vi.mock("@/screens/CoachProScreen", () => ({ default: () => null }));
 vi.mock("@/screens/CoachHomeScreen", () => ({ default: () => null }));
 // Library screens the Coach's links open inside this stack.
 vi.mock("@/screens/FavouriteRecipesScreen", () => ({ default: () => null }));
@@ -106,10 +103,6 @@ vi.mock("@/screens/meal-plan/RecipeBrowserScreen", () => ({
   default: () => null,
 }));
 vi.mock("@/components/HeaderTitle", () => ({ HeaderTitle: () => null }));
-
-vi.mock("@/hooks/useCoachV2", () => ({
-  useCoachV2: () => ({ enabled: coachV2State.enabled, setEnabled: vi.fn() }),
-}));
 
 vi.mock("@/hooks/useScreenOptions", () => ({
   useScreenOptions: () => ({}),
@@ -155,7 +148,6 @@ beforeEach(() => {
   registeredScreenNames.length = 0;
   registeredGetIds.clear();
   registeredComponents.clear();
-  coachV2State.enabled = false;
   premiumContextState.isPremiumResolved = true;
   premiumContextState.isError = false;
   premiumContextState.isPremiumStatusError = false;
@@ -294,21 +286,16 @@ describe("ChatStackNavigator — loading and error states for screen readers", (
   });
 });
 
-describe("ChatStackNavigator — the coachV2 switch picks the Coach screen", () => {
-  it.each([
-    ["off", false, "@/screens/CoachProScreen"],
-    ["on", true, "@/screens/CoachHomeScreen"],
-  ] as const)(
-    "with the switch %s, the CoachPro route hosts the right screen",
-    async (_state, enabled, screenModule) => {
-      coachV2State.enabled = enabled;
-      mockUsePremiumFeature.mockReturnValue(false);
-      const expected = (await import(screenModule)).default;
+describe("ChatStackNavigator — one Coach", () => {
+  it("hosts the Coach home on the CoachPro route", async () => {
+    mockUsePremiumFeature.mockReturnValue(false);
+    const { default: CoachHomeScreen } = await import(
+      "@/screens/CoachHomeScreen"
+    );
 
-      renderComponent(<ChatStackNavigator />);
+    renderComponent(<ChatStackNavigator />);
 
-      expect(registeredScreenNames[0]).toBe("CoachPro");
-      expect(registeredComponents.get("CoachPro")).toBe(expected);
-    },
-  );
+    expect(registeredScreenNames[0]).toBe("CoachPro");
+    expect(registeredComponents.get("CoachPro")).toBe(CoachHomeScreen);
+  });
 });

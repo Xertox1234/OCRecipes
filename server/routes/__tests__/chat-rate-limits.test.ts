@@ -18,6 +18,7 @@ vi.mock("../../storage", () => ({
     getChatMessageCount: vi.fn(),
     getOrCreateMainCoachConversation: vi.fn(),
     getCoachTimeline: vi.fn(),
+    deleteCoachChat: vi.fn(),
     getUser: vi.fn(),
     pinChatConversation: vi.fn(),
     archiveOldEntries: vi.fn().mockResolvedValue(0),
@@ -131,5 +132,17 @@ describe("coach timeline rate limits", () => {
       error: "Too many chat requests. Please wait.",
       code: "RATE_LIMITED",
     });
+  });
+
+  it("deleting the Coach chat allows 20 a minute", async () => {
+    vi.resetModules();
+    const { register: timeline } = await import("../coach-timeline");
+    const app = express();
+    timeline(app);
+    const statuses: number[] = [];
+    for (let i = 0; i < 21; i++)
+      statuses.push((await request(app).delete("/api/chat/coach")).status);
+    expect(statuses.slice(0, 20).every((s) => s === 204)).toBe(true);
+    expect(statuses[20]).toBe(429);
   });
 });

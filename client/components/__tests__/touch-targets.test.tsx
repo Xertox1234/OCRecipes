@@ -21,7 +21,6 @@ import { SheetHeader } from "../sheet/SheetChrome";
 import { MealSlotSection } from "../meal-plan/MealSlotSection";
 import { CardStepper } from "../coach/blocks/write-cards/CardStepper";
 import { Chip } from "../Chip";
-import CoachChat from "../coach/CoachChat";
 import QuickReplies from "../coach/blocks/QuickReplies";
 import MealPlanCard from "../coach/blocks/MealPlanCard";
 import ActionCard from "../coach/blocks/ActionCard";
@@ -34,18 +33,6 @@ const { captured, scheme } = vi.hoisted(() => ({
   scheme: { current: "light" as "light" | "dark" },
 }));
 
-// The Coach camera button's send path (picker, compression, upload); the
-// real modules load Expo's native runtime.
-vi.mock("@/hooks/useCoachPhotoSend", () => {
-  // One object for every render: the real hook's callbacks are stable.
-  const value = {
-    openPhotoChooser: vi.fn(),
-    isSendingPhoto: false,
-    isPhotoBusy: () => false,
-  };
-  return { useCoachPhotoSend: () => value };
-});
-
 vi.mock("@/hooks/usePurchase", () => ({
   usePurchase: () => ({
     state: { status: "idle" },
@@ -57,46 +44,6 @@ vi.mock("@/hooks/usePurchase", () => ({
   }),
 }));
 
-// CoachChat: only the hooks it needs, with the history fetch failing so the
-// retry button renders. Child components stay real.
-vi.mock("@/hooks/useCoachStream", () => ({
-  useCoachStream: () => ({
-    startStream: vi.fn(),
-    abortStream: vi.fn(),
-    streamingContent: "",
-    statusText: "",
-    isStreaming: false,
-    textStore: {
-      get: () => ({ content: "", status: "" }),
-      subscribe: () => () => {},
-      setContent: () => {},
-      setStatus: () => {},
-    },
-  }),
-}));
-vi.mock("@/hooks/useChat", () => ({
-  useChatMessages: () => ({ data: [], isError: true, refetch: vi.fn() }),
-  useDeleteChatMessageForRetry: () => ({ mutateAsync: vi.fn() }),
-  useSaveRecipeFromChat: () => ({ mutateAsync: vi.fn(), isPending: false }),
-}));
-vi.mock("@/hooks/useSpeechToText", () => ({
-  useSpeechToText: () => ({
-    isListening: false,
-    transcript: "",
-    isFinal: false,
-    volume: -2,
-    startListening: vi.fn(),
-    stopListening: vi.fn(),
-  }),
-}));
-vi.mock("@/hooks/useTTS", () => ({
-  useTTS: () => ({
-    isSpeaking: false,
-    speakingMessageId: null,
-    speak: vi.fn(),
-    stop: vi.fn(),
-  }),
-}));
 vi.mock("@/hooks/usePremiumFeatures", () => ({
   usePremiumFeature: () => false,
 }));
@@ -130,9 +77,6 @@ vi.mock("@/hooks/useFavouriteRecipes", () => ({
   useFavouriteRecipeIds: () => ({ data: { ids: [] } }),
   useToggleFavouriteRecipe: () => ({ mutate: vi.fn() }),
   useAddFavouriteRecipe: () => vi.fn(),
-}));
-vi.mock("@/components/coach/CoachMicButton", () => ({
-  default: () => null,
 }));
 
 vi.mock("@/hooks/useAccessibility", () => ({
@@ -290,23 +234,6 @@ describe("remaining hitSlop={8} sites are a real 44pt box", () => {
       />,
     );
     expectRealBox("AI suggest breakfast");
-  });
-
-  it("CoachChat history retry button", () => {
-    renderComponent(
-      <CoachChat
-        conversationId={7}
-        onCreateConversation={vi.fn()}
-        isCoachPro={false}
-        warmUpHook={{
-          sendWarmUp: vi.fn(),
-          sendTextWarmUp: vi.fn(),
-          getWarmUpId: vi.fn(() => null),
-          reset: vi.fn(),
-        }}
-      />,
-    );
-    expectRealBox("Retry loading conversation");
   });
 });
 

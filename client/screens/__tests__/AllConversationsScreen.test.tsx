@@ -13,15 +13,7 @@ const {
   mockUseChatConversations,
   mockRefetch,
   focusEffectCb,
-  premiumState,
-  routeState,
 } = vi.hoisted(() => ({
-  routeState: {
-    params: undefined as
-      | { focusSearch?: boolean; sideChats?: boolean }
-      | undefined,
-  },
-  premiumState: { coachPro: true, isPremiumResolved: true },
   mockGoBack: vi.fn(),
   mockCanGoBack: vi.fn(),
   mockNavigate: vi.fn(),
@@ -43,7 +35,6 @@ vi.mock("@react-navigation/native", () => ({
     navigate: mockNavigate,
     reset: mockReset,
   }),
-  useRoute: () => ({ params: routeState.params }),
   useFocusEffect: (cb: () => void) => {
     focusEffectCb.current = cb;
   },
@@ -56,16 +47,6 @@ vi.mock("@/hooks/useChat", () => ({
   useDeleteConversation: () => ({ mutate: vi.fn() }),
 }));
 
-vi.mock("@/hooks/usePremiumFeatures", () => ({
-  usePremiumFeature: () => premiumState.coachPro,
-}));
-
-vi.mock("@/context/PremiumContext", () => ({
-  usePremiumContext: () => ({
-    isPremiumResolved: premiumState.isPremiumResolved,
-  }),
-}));
-
 vi.mock("@/context/ToastContext", () => ({
   useToast: () => ({ success: vi.fn(), error: vi.fn(), info: vi.fn() }),
 }));
@@ -74,8 +55,6 @@ beforeEach(() => {
   vi.clearAllMocks();
   mockCanGoBack.mockReturnValue(true);
   focusEffectCb.current = null;
-  premiumState.coachPro = true;
-  premiumState.isPremiumResolved = true;
   mockUseChatConversations.mockReturnValue({
     data: [],
     isLoading: false,
@@ -111,15 +90,10 @@ describe("AllConversationsScreen — safe back navigation", () => {
   });
 });
 
-// The new Coach's menu: its own chats are all in the one main chat, so only
-// the recipe chats are listed.
+// The Coach's own chats are all in the one main chat, so only the recipe chats
+// are listed.
 describe("AllConversationsScreen — side chats", () => {
-  afterEach(() => {
-    routeState.params = undefined;
-  });
-
   it("lists the recipe and remix chats, under that name", () => {
-    routeState.params = { sideChats: true };
     renderComponent(<AllConversationsScreen />);
     expect(screen.getByText("Side chats")).toBeTruthy();
     expect(screen.queryByText("All Conversations")).toBeNull();
@@ -140,7 +114,6 @@ describe("AllConversationsScreen — side chats", () => {
     // The server still answers it as a remix.
     [null, {}],
   ])("opens a remix chat again as a remix (%o)", (metadata, remix) => {
-    routeState.params = { sideChats: true };
     mockUseChatConversations.mockReturnValue({
       data: [
         {
@@ -164,7 +137,7 @@ describe("AllConversationsScreen — side chats", () => {
   });
 });
 
-describe("AllConversationsScreen — Coach and Recipes tabs", () => {
+describe("AllConversationsScreen — rows", () => {
   const conv = (id: number, title: string) => ({
     id,
     title,
@@ -172,142 +145,44 @@ describe("AllConversationsScreen — Coach and Recipes tabs", () => {
     updatedAt: new Date().toISOString(),
   });
 
-  it("shows a Coach / Recipes tab list with Coach selected", () => {
+  it("has a New recipe chat button that opens a new RecipeChat", () => {
     renderComponent(<AllConversationsScreen />);
-
-    const coachTab = screen.getByLabelText("Coach chats");
-    const recipeTab = screen.getByLabelText("Recipe chats");
-    expect(coachTab.getAttribute("aria-selected")).toBe("true");
-    expect(recipeTab.getAttribute("aria-selected")).toBe("false");
-    expect(mockUseChatConversations).toHaveBeenLastCalledWith("coach", {
-      search: undefined,
-      pollPendingRecipeTurns: false,
-    });
-  });
-
-  it("a coach row opens CoachPro on that conversation", () => {
-    mockUseChatConversations.mockReturnValue({
-      data: [conv(7, "Protein ideas")],
-      isLoading: false,
-    });
-
-    renderComponent(<AllConversationsScreen />);
-    fireEvent.click(screen.getByLabelText("Open conversation: Protein ideas"));
-
-    // AllConversations is a ROOT-stack screen and CoachPro lives only in the
-    // Coach tab's nested ChatStack, so a bare navigate("CoachPro") is never
-    // handled (navigationInChildEnabled is off) and the tap did nothing. It
-    // must name the path: Main → CoachTab → CoachPro. And it must pop back
-    // to the existing Main: without `pop: true` the root StackRouter pushes
-    // a second Main above this modal (measured against
-    // @react-navigation/routers 7.5.2: routes [Main, AllConversations, Main]).
-    expect(mockNavigate).toHaveBeenCalledWith(
-      "Main",
-      {
-        screen: "CoachTab",
-        // L119: the same route as openCoachConversation, nested pop included,
-        // so the Coach stack returns to its CoachPro instead of pushing one.
-        params: {
-          screen: "CoachPro",
-          params: { selectedConversationId: 7 },
-          pop: true,
-        },
-      },
-      { pop: true },
-    );
-    expect(mockNavigate).not.toHaveBeenCalledWith(
-      "CoachPro",
-      expect.anything(),
-    );
-  });
-
-  // One Coach chat for every plan (owner decision 2026-11-30): a free user's
-  // row, and a row tapped while the plan is unknown, open CoachPro too.
-  it.each([
-    ["a free user", { coachPro: false, isPremiumResolved: true }],
-    ["an unknown plan", { coachPro: false, isPremiumResolved: false }],
-  ])("%s's coach row opens CoachPro as well", (_who, plan) => {
-    Object.assign(premiumState, plan);
-    mockUseChatConversations.mockReturnValue({
-      data: [conv(9, "Free chat")],
-      isLoading: false,
-    });
-
-    renderComponent(<AllConversationsScreen />);
-    fireEvent.click(screen.getByLabelText("Open conversation: Free chat"));
-
-    expect(mockNavigate).toHaveBeenCalledWith(
-      "Main",
-      {
-        screen: "CoachTab",
-        params: {
-          screen: "CoachPro",
-          params: { selectedConversationId: 9 },
-          pop: true,
-        },
-      },
-      { pop: true },
-    );
-  });
-
-  // ChatListScreen's recipe "+" is gone with that screen (owner decision
-  // 2026-11-30): the Recipes tab here starts a new recipe chat instead.
-  it("the Recipes tab has a New recipe chat button that opens a new RecipeChat", () => {
-    renderComponent(<AllConversationsScreen />);
-    expect(screen.queryByLabelText("New recipe chat")).toBeNull();
-
-    fireEvent.click(screen.getByLabelText("Recipe chats"));
     const button = screen.getByRole("button", { name: "New recipe chat" });
     fireEvent.click(button);
 
     expect(mockNavigate).toHaveBeenCalledWith("RecipeChat", {});
   });
 
-  it("the Recipes tab lists recipe chats, and a row reopens that recipe chat", () => {
-    mockUseChatConversations.mockImplementation((type: string) => ({
-      data: type === "recipe" ? [conv(42, "Vegan tacos")] : [],
+  it("a row reopens that recipe chat", () => {
+    mockUseChatConversations.mockReturnValue({
+      data: [conv(42, "Vegan tacos")],
       isLoading: false,
-    }));
+    });
 
     renderComponent(<AllConversationsScreen />);
-    fireEvent.click(screen.getByLabelText("Recipe chats"));
-
-    expect(
-      screen.getByLabelText("Recipe chats").getAttribute("aria-selected"),
-    ).toBe("true");
-    // Recipe/remix turns pending a post-abort save resolve only in the
-    // recipe list, so it polls while that segment shows (as ChatListScreen did).
-    expect(mockUseChatConversations).toHaveBeenLastCalledWith("recipe", {
-      search: undefined,
-      pollPendingRecipeTurns: true,
-    });
     fireEvent.click(screen.getByLabelText("Open conversation: Vegan tacos"));
-    expect(mockNavigate).toHaveBeenCalledWith("RecipeChat", {
+    expect(mockNavigate).toHaveBeenCalledExactlyOnceWith("RecipeChat", {
       conversationId: 42,
     });
   });
 
   it("an untitled recipe chat reads as a recipe chat", () => {
-    mockUseChatConversations.mockImplementation((type: string) => ({
-      data: type === "recipe" ? [conv(43, "")] : [],
+    mockUseChatConversations.mockReturnValue({
+      data: [conv(43, "")],
       isLoading: false,
-    }));
+    });
 
     renderComponent(<AllConversationsScreen />);
-    fireEvent.click(screen.getByLabelText("Recipe chats"));
-
     expect(screen.getByText("Recipe chat")).toBeTruthy();
   });
 
   it("an untitled row's open button is named with the fallback title, not a bare prefix", () => {
-    mockUseChatConversations.mockImplementation((type: string) => ({
-      data: type === "recipe" ? [conv(44, "")] : [],
+    mockUseChatConversations.mockReturnValue({
+      data: [conv(44, "")],
       isLoading: false,
-    }));
+    });
 
     renderComponent(<AllConversationsScreen />);
-    fireEvent.click(screen.getByLabelText("Recipe chats"));
-
     expect(
       screen.getByLabelText("Open conversation: Recipe chat"),
     ).toBeTruthy();
@@ -446,20 +321,7 @@ describe("AllConversationsScreen — search field label", () => {
     expect(input.getAttribute("placeholder")).toBe("e.g. meal prep");
   });
 
-  // The Coach menu's "Search chats" (Coach sheet plan, slice 2).
-  it("focuses the search field when opened to search", () => {
-    routeState.params = { focusSearch: true };
-    try {
-      renderComponent(<AllConversationsScreen />);
-      expect(document.activeElement).toBe(
-        screen.getByLabelText("Search conversations"),
-      );
-    } finally {
-      routeState.params = undefined;
-    }
-  });
-
-  it("leaves the search field alone otherwise", () => {
+  it("leaves the search field alone when it opens", () => {
     renderComponent(<AllConversationsScreen />);
     expect(document.activeElement).not.toBe(
       screen.getByLabelText("Search conversations"),

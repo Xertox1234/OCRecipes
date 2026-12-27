@@ -1903,9 +1903,7 @@ describe("CoachHomeScreen: the menu", () => {
     pick("pantry");
     expect(navigate).toHaveBeenLastCalledWith("Pantry");
     pick("sideChats");
-    expect(navigate).toHaveBeenLastCalledWith("AllConversations", {
-      sideChats: true,
-    });
+    expect(navigate).toHaveBeenLastCalledWith("AllConversations");
     pick("scan");
     expect(navigate).toHaveBeenLastCalledWith("HomeTab");
   });
@@ -2333,6 +2331,22 @@ describe("CoachHomeScreen: a reply's Open scanner button", () => {
     expect(toastInfo).toHaveBeenCalledWith(
       "Wait for this reply to finish, then scan",
     );
+  });
+
+  // The camera opening would end the mic, and the words with it.
+  it("keeps the words being spoken", () => {
+    mic.mode = "locked";
+    tap();
+    mic.mode = "off";
+    expect(sendFrom).not.toHaveBeenCalled();
+    expect(toastInfo).toHaveBeenCalledWith("Stop the mic first, then scan");
+  });
+
+  it("closes the + menu to the mic for the same reason", () => {
+    mic.mode = "locked";
+    render(<CoachHomeScreen />);
+    mic.mode = "off";
+    expect(plus.disabled).toBe(true);
   });
 
   it("says why it cannot during a voice call", () => {

@@ -9,7 +9,7 @@ import {
 } from "@shared/schemas/ai-sends";
 
 /** Not a QUERY_KEYS entry: App.tsx writes those to the phone's disk. */
-const AI_SENDS_KEY = ["/api/user/ai-sends"] as const;
+export const AI_SENDS_KEY = ["/api/user/ai-sends"] as const;
 
 async function fetchPage(before: number | undefined): Promise<AiSendsPage> {
   const query = before === undefined ? "" : `?before=${before}`;

@@ -106,7 +106,7 @@ export function flushPendingNotificationUrl(): void {
 }
 
 // Route params a link must never supply, by screen. RecipeChatScreen and
-// CoachProScreen auto-send initialMessage as the user's own message; the remix
+// the Coach home auto-send initialMessage as the user's own message; the remix
 // params are in-app only (a recipe's Remix button). The `() => undefined`
 // parse entries below drop a single occurrence, but a repeated query key
 // (`?initialMessage=a&initialMessage=b`) arrives as an array, and the default
@@ -224,8 +224,8 @@ export const linking: LinkingOptions<RootStackParamList> = {
               // the URL stays chat/<id> — delivered pushes carry
               // ocrecipes://chat/<id> (proactive-coach/pantry-expiry.ts) — and
               // opens CoachPro on that conversation. A malformed id parses to
-              // 0, which CoachPro shows as "This chat couldn't be found."
-              // initialMessage is auto-sent by CoachProScreen: a link must not
+              // 0, and CoachPro opens at the newest message.
+              // initialMessage is auto-sent by the Coach home: a link must not
               // post text to the AI as the user's own message. This drops a
               // single occurrence; stripLinkOnlyParams drops a repeated one.
               CoachPro: {

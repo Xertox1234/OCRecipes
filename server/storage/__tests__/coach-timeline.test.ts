@@ -16,8 +16,16 @@ import {
 } from "../../../test/db-test-utils";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import type * as schema from "@shared/schema";
-import { chatConversations, chatMessages } from "@shared/schema";
-import { sql } from "drizzle-orm";
+import {
+  aiSends,
+  chatConversations,
+  chatDaySummaries,
+  chatMessages,
+  chatSearchLines,
+  coachNotebook,
+  coachResponseCache,
+} from "@shared/schema";
+import { eq, sql } from "drizzle-orm";
 
 vi.mock("../../db", () => ({
   get db() {
@@ -27,9 +35,11 @@ vi.mock("../../db", () => ({
 
 const {
   getOrCreateMainCoachConversation,
+  deleteCoachChat,
   getCoachTimeline,
   isMainCoachConversation,
 } = await import("../coach-timeline");
+const { createChatMessage } = await import("../chat");
 
 let tx: NodePgDatabase<typeof schema>;
 let user: schema.User;
@@ -68,6 +78,115 @@ describe("coach timeline storage", () => {
   });
   afterAll(async () => {
     await closeTestPool();
+  });
+
+  describe("deleteCoachChat", () => {
+    it("deletes every Coach chat of this user, and nothing else", async () => {
+      const other = await createTestUser(tx);
+      const main = await getOrCreateMainCoachConversation(user.id);
+      const old = await conversation(user.id);
+      const kept = [
+        await conversation(user.id, "recipe"),
+        await conversation(user.id, "remix"),
+        await conversation(other.id),
+      ];
+      const day = "2026-12-01T10:00:00Z";
+      const said = await message(main.id, "user", "a sore knee", day);
+      await message(old.id, "user", "older", day);
+      await tx
+        .insert(chatSearchLines)
+        .values({ messageId: said.id, kind: "meals", text: "Soup" });
+
+      await deleteCoachChat(user.id);
+
+      const left = await tx
+        .select({ id: chatConversations.id })
+        .from(chatConversations)
+        .where(sql`${chatConversations.userId} IN (${user.id}, ${other.id})`);
+      expect(left.map((c) => c.id).sort()).toEqual(
+        kept.map((c) => c.id).sort(),
+      );
+      const page = await getCoachTimeline(user.id, { limit: 50 });
+      expect(page.messages).toEqual([]);
+      const lines = await tx
+        .select()
+        .from(chatSearchLines)
+        .where(eq(chatSearchLines.messageId, said.id));
+      expect(lines).toEqual([]);
+      // The next visit starts a new one.
+      const next = await getOrCreateMainCoachConversation(user.id);
+      expect(next.id).not.toBe(main.id);
+    });
+
+    it("deletes the kept copies of its answers, only this user's", async () => {
+      const other = await createTestUser(tx);
+      for (const { id } of [user, other]) {
+        await tx.insert(coachResponseCache).values({
+          userId: id,
+          questionHash: `hash-${id}`,
+          question: "How is my protein?",
+          response: "Low this week.",
+          expiresAt: new Date(Date.now() + 86_400_000),
+        });
+      }
+      await deleteCoachChat(user.id);
+      const left = await tx.select().from(coachResponseCache);
+      expect(left.some((r) => r.userId === user.id)).toBe(false);
+      expect(left.some((r) => r.userId === other.id)).toBe(true);
+    });
+
+    it("keeps the notes and the list of what was sent to AI", async () => {
+      const main = await getOrCreateMainCoachConversation(user.id);
+      const asked = await message(
+        main.id,
+        "user",
+        "hi",
+        "2026-12-01T10:00:00Z",
+      );
+      await tx
+        .insert(coachNotebook)
+        .values({ userId: user.id, type: "goal", content: "Eat more fish" });
+      await tx.insert(chatDaySummaries).values({
+        userId: user.id,
+        day: "2026-12-01",
+        state: "ready",
+        text: "Talked about fish.",
+      });
+      await tx.insert(aiSends).values({
+        userId: user.id,
+        requestId: "r1",
+        occasion: "coach",
+        messageId: asked.id,
+      });
+
+      await deleteCoachChat(user.id);
+
+      expect(
+        await tx
+          .select()
+          .from(coachNotebook)
+          .where(eq(coachNotebook.userId, user.id)),
+      ).toHaveLength(1);
+      expect(
+        await tx
+          .select()
+          .from(chatDaySummaries)
+          .where(eq(chatDaySummaries.userId, user.id)),
+      ).toHaveLength(1);
+      const sends = await tx
+        .select()
+        .from(aiSends)
+        .where(eq(aiSends.userId, user.id));
+      expect(sends.map((s) => s.messageId)).toEqual([null]);
+    });
+
+    it("leaves a reply still being written nowhere to be saved", async () => {
+      const main = await getOrCreateMainCoachConversation(user.id);
+      await deleteCoachChat(user.id);
+      await expect(
+        createChatMessage(main.id, user.id, "assistant", "Too late"),
+      ).rejects.toThrow();
+    });
   });
 
   describe("getOrCreateMainCoachConversation", () => {

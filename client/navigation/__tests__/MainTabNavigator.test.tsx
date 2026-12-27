@@ -67,13 +67,16 @@ vi.mock("@/navigation/SheetTabNavigator", () => ({
   createSheetTabNavigator: () => ({
     Navigator: ({
       children,
+      initialRouteName,
       screenOptions,
     }: {
       children?: React.ReactNode;
+      initialRouteName?: string;
       screenOptions?: { tabBarHideOnKeyboard?: boolean };
     }) => (
       <div
         data-testid="tab-navigator"
+        data-initial={initialRouteName}
         data-hide-on-keyboard={String(!!screenOptions?.tabBarHideOnKeyboard)}
       >
         {children}
@@ -171,6 +174,15 @@ vi.mock("@/components/ScanFAB", () => ({
 beforeEach(() => {
   mockReminders.hasPending = false;
   mockNavigationRef.isReady.mockReturnValue(true);
+});
+
+describe("MainTabNavigator — where the app opens", () => {
+  it("starts on the Coach", () => {
+    renderComponent(<MainTabNavigator />);
+    expect(screen.getByTestId("tab-navigator").dataset.initial).toBe(
+      "CoachTab",
+    );
+  });
 });
 
 describe("MainTabNavigator — Android accessibility trap for the tab content behind the scan menu", () => {

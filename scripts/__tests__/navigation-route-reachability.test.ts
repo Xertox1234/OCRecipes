@@ -13,7 +13,7 @@ import path from "node:path";
 //
 // Scope limit: only the screen's own file is scanned, not the child
 // components or hooks it renders. The two library launchers (the Profile
-// tiles and CoachChat's links) are checked by name below.
+// tiles and the Coach's links) are checked by name below.
 
 const ROOT = path.resolve(__dirname, "../..");
 const NAV_DIR = "client/navigation";
@@ -135,24 +135,25 @@ describe("navigation route reachability", () => {
   });
 
   it("every screen the Coach's links open can reach all of its own links", () => {
-    // The Coach's links live in two files: CoachChat (scanner, recipe and
-    // quick-log taps) and coach-block-actions (the card/block action switch
-    // shared by CoachChat and the new Coach home). Both render only inside
-    // the Coach tab stack. The "*Modal" switch cases are the AI's screen
+    // The Coach home's own links, those of the hooks it renders with, and
+    // coach-block-actions (the card/block action switch). All render only
+    // inside the Coach tab stack. The "*Modal" switch cases are the AI's screen
     // names, not route names — they used to open root-modal copies whose
     // list/cookbook taps were dropped.
     const files = [
-      "client/components/coach/CoachChat.tsx",
+      "client/screens/CoachHomeScreen.tsx",
+      "client/hooks/useCoachHomeFinder.ts",
+      "client/hooks/useCoachHomeRecipes.ts",
+      "client/hooks/useCoachHomeSheets.ts",
       "client/components/coach/coach-block-actions.ts",
     ];
     const targets = new Set(files.flatMap(navigationTargets));
-    // Denominator: all 14 distinct targets, incl. root routes
-    // (NutritionDetail, EditDietaryProfile — the add_allergy card;
-    // CoachBarcodeScan; CookMode) that resolve only through the ancestor walk.
-    expect(targets.size).toBe(14);
+    // Denominator: every distinct target, incl. root routes (EditDietaryProfile
+    // — the add_allergy card; CoachBarcodeScan; FeaturedRecipeDetail) that
+    // resolve only through the ancestor walk.
+    expect(targets.size).toBe(17);
     expect(targets).toContain("CoachBarcodeScan");
-    expect(targets).toContain("CookMode");
-    expect(targets).toContain("NutritionDetail");
+    expect(targets).toContain("FeaturedRecipeDetail");
     expect(targets).toContain("EditDietaryProfile");
     for (const file of files) {
       expect(launcherProblems(file, "ChatStackNavigator")).toEqual([]);

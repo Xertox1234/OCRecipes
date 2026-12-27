@@ -6,31 +6,31 @@ import { ScanFAB } from "../ScanFAB";
 
 const mockNavigate = vi.fn();
 
-// Mutable so a test can drive `isOnRootScreen` off `true` (simulating
-// navigation into a nested screen, e.g. a deep link) without unmounting the
-// component — the real bug this guards against.
+// The real shape: ScanFAB sits beside the tab navigator, so it reads the ROOT
+// state, with the tabs nested under Main. `tabs` is absent until the tab
+// navigator has reported its state, as at app start. Mutable, so a test can
+// move the user without unmounting the component.
+interface TabsState {
+  index?: number;
+  routes: { name: string }[];
+}
 const { navState } = vi.hoisted(() => ({
-  navState: { nestedIndex: 0 },
+  navState: { tabs: undefined as TabsState | undefined },
 }));
+const TAB_ROUTES = ["HomeTab", "MealPlanTab", "CoachTab", "ProfileTab"].map(
+  (name) => ({ name }),
+);
+const onTab = (name: string): TabsState => ({
+  index: TAB_ROUTES.findIndex((r) => r.name === name),
+  routes: TAB_ROUTES,
+});
 
 vi.mock("@react-navigation/native", () => ({
   useNavigation: () => ({ navigate: mockNavigate }),
   useNavigationState: (selector: (state: unknown) => unknown) =>
     selector({
       index: 0,
-      routes: [
-        {
-          key: "HomeTab",
-          name: "HomeTab",
-          state: {
-            index: navState.nestedIndex,
-            routes: [
-              { key: "Home", name: "Home" },
-              { key: "Nested", name: "Nested" },
-            ],
-          },
-        },
-      ],
+      routes: [{ key: "Main", name: "Main", state: navState.tabs }],
     }),
 }));
 
@@ -40,7 +40,7 @@ describe("ScanFAB", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
-    navState.nestedIndex = 0;
+    navState.tabs = onTab("HomeTab");
   });
 
   it("renders", () => {
@@ -90,9 +90,28 @@ describe("ScanFAB", () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
+  it("stays off the Coach, where the app opens, before and after the tabs report in", () => {
+    navState.tabs = undefined;
+    const { rerender } = renderComponent(
+      <ScanFAB menuOpen={false} onOpen={onOpen} onClose={onClose} />,
+    );
+    expect(screen.queryByRole("button")).toBeNull();
+    navState.tabs = onTab("CoachTab");
+    rerender(<ScanFAB menuOpen={false} onOpen={onOpen} onClose={onClose} />);
+    expect(screen.queryByRole("button")).toBeNull();
+  });
+
+  it("shows when a link starts the app on Home (its state has no index yet)", () => {
+    navState.tabs = { routes: [{ name: "HomeTab" }] };
+    renderComponent(
+      <ScanFAB menuOpen={false} onOpen={onOpen} onClose={onClose} />,
+    );
+    expect(screen.getByRole("button")).toBeDefined();
+  });
+
   it("closes the menu when navigation moves off the root screen while it's still open", () => {
     // Regression guard: menuOpen lives in MainTabNavigator, which does NOT
-    // unmount with the FAB — `isOnRootScreen` going false only makes ScanFAB
+    // unmount with the FAB — `isOnHome` going false only makes ScanFAB
     // `return null`, it does not unmount it (a deep link into a nested
     // screen, e.g. CoachTab > Chat, can trigger this while the menu is
     // still open, bypassing SpeedDial's own close-then-navigate handlers).
@@ -104,7 +123,7 @@ describe("ScanFAB", () => {
     );
     expect(onClose).not.toHaveBeenCalled();
 
-    navState.nestedIndex = 1; // navigated into a nested (non-root) screen
+    navState.tabs = onTab("CoachTab");
     rerender(<ScanFAB menuOpen={true} onOpen={onOpen} onClose={onClose} />);
 
     expect(onClose).toHaveBeenCalledTimes(1);

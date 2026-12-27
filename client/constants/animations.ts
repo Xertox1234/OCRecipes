@@ -184,7 +184,7 @@ export const chatBlockEntrance = {
 } as const;
 
 /** `entering` for one Coach card or chip, `delayMs` into the sequence
- *  (see `client/components/coach/blocks/block-entrance.ts`). Callers gate
+ *  (see `client/components/coach/blocks/index.tsx`). Callers gate
  *  it on reduced motion, where the item simply appears. */
 export function chatBlockRiseEntrance(delayMs: number) {
   return FadeInUp.duration(chatBlockEntrance.duration)
@@ -196,17 +196,12 @@ export function chatBlockRiseEntrance(delayMs: number) {
     });
 }
 
-/** A Coach card's outline, shown under the reply while its text is still
- *  typing and the card itself is already here (roadmap C4; see
- *  `client/components/coach/blocks/PendingCardOutline.tsx`). The delay keeps
- *  an outline from blinking when the typing ends at once; when the card
- *  enters, its outline fades out behind it over the card's own entrance
- *  (`chatBlockEntrance.duration`). Heights are near each size's cards as
- *  seen on the iOS simulator (a saved food receipt 62, the day card 197, a
- *  food card waiting for Save about 250); they are not exact. */
+/** A Coach card's outline, shown under the reply until the card's saved copy
+ *  is in the chat (roadmap C4; see
+ *  `client/components/coach/CoachLiveExchange.tsx`). Heights are near each
+ *  size's cards as seen on the iOS simulator (a saved food receipt 62, the
+ *  day card 197, a food card waiting for Save about 250); not exact. */
 export const pendingCardOutline = {
-  showDelayMs: 150,
-  fadeInMs: 200,
   heights: { short: 64, medium: 150, tall: 210 },
 } as const;
 

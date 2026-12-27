@@ -50,12 +50,13 @@ export function ScanFAB({ menuOpen, onOpen, onClose }: ScanFABProps) {
   const scale = useSharedValue(1);
   const rotation = useSharedValue(0);
 
-  // Hide FAB when navigated into a child screen (e.g. GroceryLists has its own FAB)
-  const isOnRootScreen = useNavigationState((state) => {
-    const focusedTab = state.routes[state.index];
-    const nestedState = focusedTab.state;
-    if (!nestedState) return true;
-    return nestedState.index === 0;
+  // Home's button only. This sits beside the tab navigator, so the state read
+  // here is the root's, with the tabs' own nested in it. That is missing until
+  // the tabs report in: the app opens on the Coach, so missing means not Home.
+  const isOnHome = useNavigationState((state) => {
+    const tabs = state.routes[state.index].state;
+    if (!tabs) return false;
+    return tabs.routes[tabs.index ?? tabs.routes.length - 1].name === "HomeTab";
   });
 
   const animatedStyle = useAnimatedStyle(() => ({
@@ -93,10 +94,10 @@ export function ScanFAB({ menuOpen, onOpen, onClose }: ScanFABProps) {
     }
   }, [onClose, reducedMotion, rotation]);
 
-  // Force-close the menu whenever `isOnRootScreen` flips to false while the
-  // menu is still open — i.e. any navigation this hook's selector reads as
-  // "no longer at the tab's own root" (bypassing SpeedDial's own
-  // close-then-navigate action handlers). `isOnRootScreen` going false does
+  // Force-close the menu whenever `isOnHome` flips to false while the
+  // menu is still open — i.e. any navigation away from Home
+  // (bypassing SpeedDial's own
+  // close-then-navigate action handlers). `isOnHome` going false does
   // NOT unmount ScanFAB — it only makes it
   // `return null` below, so a plain unmount-cleanup effect never fires here.
   // `menuOpen` lives in MainTabNavigator (which does not unmount with the
@@ -104,10 +105,10 @@ export function ScanFAB({ menuOpen, onOpen, onClose }: ScanFABProps) {
   // every tab + the tab bar permanently hidden from the Android a11y tree
   // with no FAB/SpeedDial left to close it.
   useEffect(() => {
-    if (!isOnRootScreen && menuOpen) {
+    if (!isOnHome && menuOpen) {
       closeMenu();
     }
-  }, [isOnRootScreen, menuOpen, closeMenu]);
+  }, [isOnHome, menuOpen, closeMenu]);
 
   const speedDialActions = useMemo(
     () =>
@@ -123,7 +124,7 @@ export function ScanFAB({ menuOpen, onOpen, onClose }: ScanFABProps) {
     [closeMenu, haptics, navigation],
   );
 
-  if (!isOnRootScreen) return null;
+  if (!isOnHome) return null;
 
   return (
     <>

@@ -59,10 +59,9 @@ import { ThemedText } from "@/components/ThemedText";
 import { useTheme } from "@/hooks/useTheme";
 import { useAccessibility } from "@/hooks/useAccessibility";
 import { CoachSheetFrame, SHEET_OPEN_MS } from "@/navigation/CoachSheetFrame";
-import { useCoachV2 } from "@/hooks/useCoachV2";
 import { isSheetTakingBack } from "@/hooks/useSheetBackHandler";
 import { isCookStepOpen } from "@/lib/chat-cook-session";
-import { mainTabsLayout } from "@/lib/coach-v2-storage";
+import { MAIN_TABS_LAYOUT } from "@/navigation/main-tabs-layout";
 import {
   SHEET_ROUTE,
   type SceneRole,
@@ -109,7 +108,7 @@ function SheetTabNavigator({
   const { height } = useWindowDimensions();
   const { reducedMotion } = useAccessibility();
   // Coach v2 (Phase 2): the Coach is the home; no tab bar, no closing it.
-  const v2 = mainTabsLayout(useCoachV2().enabled);
+  const v2 = MAIN_TABS_LAYOUT;
 
   const focusedRoute = state.routes[state.index];
   const focusedName = focusedRoute.name;
@@ -185,7 +184,7 @@ function SheetTabNavigator({
   // Such a screen has a system header. Laid out while it slides up from below
   // the screen, iOS puts that header under the clock, where Back can't be
   // tapped, and leaves it there. So it stays in place, hidden or not. Only
-  // under Coach v2: without it the tab bar follows `progress`.
+  // while the sheet is locked: otherwise the tab bar follows `progress`.
   const staysUp = useEffectEvent(() => v2.sheetLocked && !sheetAtRoot);
   useLayoutEffect(() => {
     if (staysUp()) {
@@ -204,8 +203,8 @@ function SheetTabNavigator({
       );
     }
   }, [sheetOpen, reducedMotion, progress]);
-  // Coach v2 turned off in Settings while such a screen was held up: let the
-  // tab bar back in. Its own effect, so the switch never replays the slide.
+  // Only for the unlocked layout, which nothing but the tests uses now. Goes
+  // with the tab bar.
   useLayoutEffect(() => {
     if (!v2.sheetLocked && !sheetOpen) progress.set(0);
   }, [v2.sheetLocked, sheetOpen, progress]);
@@ -223,20 +222,6 @@ function SheetTabNavigator({
       target: stateKeyRef.current,
     });
   }, [navigation]);
-
-  // Coach v2 opens on the Coach. The switch is read after mount, so jump
-  // once when it turns out to be on rather than delay today's first frame.
-  const startedOnCoachRef = useRef(false);
-  useEffect(() => {
-    if (!v2.startOnCoach || startedOnCoachRef.current) return;
-    startedOnCoachRef.current = true;
-    if (!sheetOpen) {
-      navigation.dispatch({
-        ...TabActions.jumpTo(SHEET_ROUTE),
-        target: state.key,
-      });
-    }
-  }, [v2.startOnCoach, sheetOpen, navigation, state.key]);
 
   // Locked open under Coach v2: no handle, drag, back or escape closes it.
   // Otherwise by a drag, on the chat itself only.

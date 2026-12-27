@@ -35,6 +35,7 @@ import {
   type CoachNotesChoice,
 } from "@/lib/health-consent";
 import { useDayNotes } from "@/hooks/useDayNotes";
+import { useDeleteCoachChat } from "@/hooks/useDeleteCoachChat";
 import { useNotebookEntries } from "@/hooks/useNotebook";
 import { usePremiumFeature } from "@/hooks/usePremiumFeatures";
 import { useRefreshOnFocus } from "@/hooks/useRefreshOnFocus";
@@ -77,7 +78,6 @@ import { formatBuildInfo, toCreatedAtIso } from "./settings-version-utils";
 import { clearImportBrowserData } from "../../modules/webview-site-data";
 import type { MeasurementUnit } from "@shared/lib/units";
 import type { ProfileScreenNavigationProp } from "@/types/navigation";
-import { useCoachV2 } from "@/hooks/useCoachV2";
 
 const MEASUREMENT_UNIT_OPTIONS: { value: MeasurementUnit; label: string }[] = [
   { value: "metric", label: "Metric (kg)" },
@@ -112,6 +112,12 @@ const SETTINGS_ITEMS: SettingsItemConfig[] = [
     icon: "book-open",
     label: "What Coach knows",
     subtitle: "Its notes about you and your past days",
+  },
+  {
+    id: "deleteCoachChat",
+    icon: "message-square",
+    label: "Delete Coach chat",
+    subtitle: "Every message, for good. Its notes stay",
   },
   { id: "subscription", icon: "credit-card", label: "Subscription" },
   { id: "signInMethods", icon: "key", label: "Sign-in methods" },
@@ -165,14 +171,6 @@ const SETTINGS_ITEMS: SettingsItemConfig[] = [
     devOnly: true,
   },
   {
-    id: "coachV2",
-    icon: "message-circle",
-    label: "New Coach home (preview)",
-    // Shown in every build so the owner can try it on TestFlight; the app has
-    // no users yet. Revisit before launch.
-    subtitle: "Preview: tap to turn on or off",
-  },
-  {
     id: "kitGallery",
     icon: "grid",
     label: "Kit gallery",
@@ -197,7 +195,6 @@ export default function SettingsScreen() {
       live = false;
     };
   }, []);
-  const coachV2 = useCoachV2();
   const tabBarHeight = useBottomTabBarHeight();
   const navigation = useNavigation<ProfileScreenNavigationProp>();
   const { logout, deleteAccount, changeEmail, user, updateUser, checkAuth } =
@@ -220,6 +217,7 @@ export default function SettingsScreen() {
   const { confirm, ConfirmationModal, behindContentA11yProps, isOpen } =
     useConfirmationModal();
   const [isExporting, setIsExporting] = useState(false);
+  const { mutate: deleteCoachChat } = useDeleteCoachChat();
 
   const runWithdrawal = useCallback(
     (coachNotes?: CoachNotesChoice) => {
@@ -406,6 +404,16 @@ export default function SettingsScreen() {
         case "coachKnows":
           navigation.navigate("NotebookScreen");
           break;
+        case "deleteCoachChat":
+          confirm({
+            title: "Delete Coach chat?",
+            message:
+              "Every message in your Coach chat is deleted for good, on all your devices. This can't be undone. Your food logs, recipes, plans, side chats and the notes in What Coach knows stay.",
+            confirmLabel: "Delete for good",
+            destructive: true,
+            onConfirm: () => deleteCoachChat(),
+          });
+          break;
         case "aiSends":
           navigation.navigate("AiSends");
           break;
@@ -415,19 +423,6 @@ export default function SettingsScreen() {
         case "cardResults":
           navigation.navigate("CardResults");
           break;
-        case "coachV2": {
-          const next = !coachV2.enabled;
-          void coachV2
-            .setEnabled(next)
-            .then((saved) =>
-              saved
-                ? toast.success(
-                    next ? "New Coach home on" : "New Coach home off",
-                  )
-                : toast.error("Couldn't save that. Try again."),
-            );
-          break;
-        }
         case "kitGallery":
           navigation.navigate("KitGallery");
           break;
@@ -554,7 +549,7 @@ export default function SettingsScreen() {
       hasNoCoachNotes,
       aiSharingStatus,
       answerAiSharing,
-      coachV2,
+      deleteCoachChat,
     ],
   );
 

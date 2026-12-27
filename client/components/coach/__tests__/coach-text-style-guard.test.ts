@@ -19,7 +19,7 @@ const CLIENT = join(__dirname, "..", "..", "..");
 const COACH = join(CLIENT, "components", "coach");
 const EXTRA = [
   join(CLIENT, "components", "ChatBubble.tsx"),
-  join(CLIENT, "screens", "CoachProScreen.tsx"),
+  join(CLIENT, "screens", "CoachHomeScreen.tsx"),
 ];
 
 function coachFiles(dir: string): string[] {

@@ -217,6 +217,11 @@ vi.mock("@/lib/query-client", () => ({
   apiRequest: vi.fn(),
 }));
 
+const mockDeleteCoachChat = vi.hoisted(() => vi.fn());
+vi.mock("@/hooks/useDeleteCoachChat", () => ({
+  useDeleteCoachChat: () => ({ mutate: mockDeleteCoachChat }),
+}));
+
 // Sibling modals are exercised by their own suites — stub to keep this render
 // focused on the settings list itself.
 vi.mock("@/components/UpgradeModal", () => ({
@@ -351,6 +356,34 @@ describe("SettingsScreen clear site data", () => {
 
     await waitFor(() => expect(mockToast.error).toHaveBeenCalledTimes(1));
     expect(mockToast.success).not.toHaveBeenCalled();
+  });
+});
+
+describe("SettingsScreen delete Coach chat", () => {
+  const ask = () => {
+    renderComponent(<SettingsScreen />);
+    fireEvent.click(screen.getByRole("button", { name: "Delete Coach chat" }));
+    return mockConfirm.mock.calls[0]?.[0];
+  };
+
+  it("asks first, and says what goes and what stays", () => {
+    const question = ask();
+    expect(mockDeleteCoachChat).not.toHaveBeenCalled();
+    expect(Alert.alert).not.toHaveBeenCalled();
+    expect(question).toEqual(
+      expect.objectContaining({
+        title: "Delete Coach chat?",
+        confirmLabel: "Delete for good",
+        destructive: true,
+      }),
+    );
+    expect(question?.message).toContain("can't be undone");
+    expect(question?.message).toContain("What Coach knows");
+  });
+
+  it("deletes on yes", () => {
+    ask()?.onConfirm();
+    expect(mockDeleteCoachChat).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -802,7 +835,15 @@ describe("SettingsScreen legal links", () => {
   });
 });
 
-describe("SettingsScreen — New Coach home switch in a release build", () => {
+describe("SettingsScreen — one Coach", () => {
+  it("has no switch between two Coaches", () => {
+    renderComponent(<SettingsScreen />);
+
+    expect(screen.queryByRole("button", { name: /New Coach home/ })).toBeNull();
+  });
+});
+
+describe("SettingsScreen — development-only rows in a release build", () => {
   const g = globalThis as Record<string, unknown>;
   let wasDev: unknown;
   beforeEach(() => {
@@ -813,50 +854,13 @@ describe("SettingsScreen — New Coach home switch in a release build", () => {
     g.__DEV__ = wasDev;
   });
 
-  it("shows the switch, and still hides the development-only rows", () => {
+  it("hides them", () => {
     renderComponent(<SettingsScreen />);
 
-    expect(
-      screen.getByRole("button", { name: "New Coach home (preview)" }),
-    ).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Kit gallery" })).toBeNull();
     expect(
       screen.queryByRole("button", { name: "Realtime voice test" }),
     ).toBeNull();
-  });
-
-  it("says the new home is on now, not after a reopen", async () => {
-    renderComponent(<SettingsScreen />);
-
-    fireEvent.click(
-      screen.getByRole("button", { name: "New Coach home (preview)" }),
-    );
-
-    await waitFor(() =>
-      expect(mockToast.success).toHaveBeenCalledWith("New Coach home on"),
-    );
-  });
-
-  it("says so when the switch could not be saved", async () => {
-    const AsyncStorage = (
-      await import("@react-native-async-storage/async-storage")
-    ).default;
-    const setItem = vi
-      .spyOn(AsyncStorage, "setItem")
-      .mockRejectedValueOnce(new Error("disk full"));
-    renderComponent(<SettingsScreen />);
-
-    fireEvent.click(
-      screen.getByRole("button", { name: "New Coach home (preview)" }),
-    );
-
-    await waitFor(() =>
-      expect(mockToast.error).toHaveBeenCalledWith(
-        "Couldn't save that. Try again.",
-      ),
-    );
-    expect(mockToast.success).not.toHaveBeenCalled();
-    setItem.mockRestore();
   });
 });
 

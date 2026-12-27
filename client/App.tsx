@@ -54,6 +54,7 @@ import {
 } from "@/lib/notifications";
 import { initReporter, reportError } from "@/lib/reporter";
 import { logger } from "@/lib/logger";
+import { removeRetiredKeys } from "@/lib/retired-storage";
 
 // The still picture stays until the moving opening is on screen in its place.
 SplashScreen.preventAutoHideAsync().catch(() => {});
@@ -145,6 +146,10 @@ export default function App() {
     setupNotificationChannel().catch((err) =>
       logger.error("Failed to set up notification channels:", err),
     );
+  }, []);
+
+  useEffect(() => {
+    void removeRetiredKeys();
   }, []);
 
   const [fontsLoaded, fontError] = useFonts({

@@ -6,6 +6,7 @@
  */
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { AccessibilityInfo, Platform } from "react-native";
+import * as Haptics from "expo-haptics";
 import {
   type QueryClient,
   type QueryKey,
@@ -31,6 +32,8 @@ import {
   replySavedAfter,
 } from "@/components/coach/timeline-utils";
 import { useCoachPhotoSend } from "@/hooks/useCoachPhotoSend";
+import { useHaptics } from "@/hooks/useHaptics";
+import { useReplySpeech } from "@/hooks/useReplySpeech";
 import { useCoachStream } from "@/hooks/useCoachStream";
 import { viewCoachConversation } from "@/hooks/useCoachUnreadReplies";
 import { takeCardTaps } from "@/lib/coach-card-tap-store";
@@ -61,6 +64,8 @@ import {
 
 // When to look again for an answer the first refetch missed.
 const LATE_REFRESH_MS = [3000, 8000, 15000];
+// A photo's answer can take the server far longer than the upload.
+const LATE_PHOTO_MS = [...LATE_REFRESH_MS, 30_000, 45_000, 60_000];
 const REPLY_NOT_LOADED = "Couldn't load the reply. Check your connection.";
 
 /** What a fresh read of the chat found of the turn. */
@@ -111,6 +116,7 @@ export function useCoachHomeTurn({
       focused ? viewCoachConversation(queryClient, conversationId) : undefined,
     [focused, queryClient, conversationId],
   );
+  const haptics = useHaptics();
   const [inputText, setInputText] = useState("");
   const [sentText, setSentText] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -195,6 +201,9 @@ export function useCoachHomeTurn({
       if (outcome === "saved") return;
       if (outcome === "question") {
         letGo();
+        // A stream that broke off can beat the server's save of what it sent.
+        setLateAfter(idAtSend);
+        refreshSoon();
         return;
       }
       // No words and no cards: the server had nothing to answer and took the
@@ -227,13 +236,13 @@ export function useCoachHomeTurn({
         letGo();
       });
     });
-    // One announcement for the finished reply instead of a live region
-    // that would re-read the text as it streams.
+    // Not a live region, which would re-read the text as it streams.
     // A food logged at once has no Save tap to say so, and its card here is
-    // not a live region.
-    const logged = blocks ? loggedAtOnceReceipt(blocks) : null;
-    const said = [wordless ? null : fullText, logged].filter(Boolean).join(" ");
-    if (said) AccessibilityInfo.announceForAccessibility(said);
+    // not a live region either.
+    speech.finish(fullText, {
+      logged: blocks ? loggedAtOnceReceipt(blocks) : null,
+      cards: blocks !== undefined && blocks.length > 0,
+    });
   };
 
   // A question asked again is still in the chat, the old one or the new,
@@ -286,6 +295,7 @@ export function useCoachHomeTurn({
     notifyWhenAway: true,
     onDone: finishReply,
     onError: (_message, code) => {
+      speech.stop();
       const plan = handoffErrorPlan(handoffRef.current, code);
       handoffRef.current = null;
       // Give the question back so the user can retry without retyping. A
@@ -305,15 +315,24 @@ export function useCoachHomeTurn({
       const unsure =
         retryOf === null ? null : { messageId: retryOf, text: sentText };
       if (unsure) setUnsureRetry(unsure);
+      const failure = coachStreamFailure(code);
       void refreshTurn().then((outcome) => {
         // Unread: the effect above looks again.
         if (unsure && outcome !== "unread") settleRetry(unsure);
+        // Answered after all: sent again, it would spend another message.
+        // The question alone is no proof, as the server may yet drop it.
+        if (outcome === "saved") {
+          setInputText((prev) => (prev === sentText ? "" : prev));
+          // Its own error only: a newer send may have one by now.
+          setError((prev) => (prev === failure.message ? null : prev));
+        }
       });
-      const failure = coachStreamFailure(code);
       if (failure.atDailyLimit) reachedDailyLimit();
       else if (plan.showError) setError(failure.message);
     },
   });
+
+  const speech = useReplySpeech(textStore, focused);
 
   // Saved: hand the exchange to the timeline (set during render, so the
   // same frame never draws it twice). An answer on screen or a photo on its
@@ -379,10 +398,13 @@ export function useCoachHomeTurn({
     refreshTimers.current.length = 0;
   }, [lateAfter]);
   /** `onLast` hears how the last look went, if the answer never came. */
-  const refreshSoon = (onLast?: (outcome: RefreshOutcome) => void) => {
+  const refreshSoon = (
+    onLast?: (outcome: RefreshOutcome) => void,
+    looks: readonly number[] = LATE_REFRESH_MS,
+  ) => {
     if (!mountedRef.current) return;
-    LATE_REFRESH_MS.forEach((ms, i) => {
-      const last = i === LATE_REFRESH_MS.length - 1;
+    looks.forEach((ms, i) => {
+      const last = i === looks.length - 1;
       refreshTimers.current.push(
         setTimeout(() => {
           if (last && onLast) void refreshTurn().then(onLast);
@@ -457,7 +479,7 @@ export function useCoachHomeTurn({
         }
         if (outcome.refreshSoon) {
           setLateAfter(idAtSend);
-          refreshSoon();
+          refreshSoon(undefined, LATE_PHOTO_MS);
         }
         if (outcome.announce) {
           AccessibilityInfo.announceForAccessibility(outcome.announce);
@@ -500,7 +522,11 @@ export function useCoachHomeTurn({
         return false;
       }
     }
-    if (fromComposer) setInputText("");
+    if (fromComposer) {
+      setInputText("");
+      // The return key and the button alike; a chip or a card has its own.
+      haptics.impact(Haptics.ImpactFeedbackStyle.Light);
+    }
     handoffRef.current = handoff;
     finderTapRef.current = finderAction !== undefined;
     retryRef.current = retryOf?.messageId ?? null;
@@ -516,6 +542,8 @@ export function useCoachHomeTurn({
     // Taps on cards since the last message, told to the Coach once. The server
     // leaves out any on a message that is not in this chat.
     const cardTaps = takeCardTaps(() => true);
+    // The screen says "Asking again" for a second try.
+    speech.begin({ quiet: retryOf !== undefined });
     startStream(id, text, {
       writeCards: true,
       homeCards: true,

@@ -66,6 +66,9 @@ export const STREAM_INACTIVITY_MS = SSE_TIMEOUT_MS + 5_000;
 // OkHttp total-call cap, not an idle one.
 export const XHR_TIMEOUT_MS = STREAM_INACTIVITY_MS + 25_000;
 
+/** The status before the server has named a step. */
+export const THINKING_STATUS = "Thinking…";
+
 /** What the live reply shows: the revealed text and the step line under it. */
 export interface StreamTextSnapshot {
   content: string;
@@ -434,7 +437,7 @@ export function useCoachStream({
 
       setStreamingContent("");
       setPendingSlots(NO_PENDING_SLOTS);
-      setStatusText("Thinking…");
+      setStatusText(THINKING_STATUS);
       setIsStreaming(true);
 
       tokenStorage

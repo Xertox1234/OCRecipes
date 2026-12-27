@@ -202,8 +202,7 @@ export function useChatConversations(
   const queryClient = useQueryClient();
   // pollPendingRecipeTurns configures polling BEHAVIOR only — excluded from
   // the query key so opting a caller into it doesn't fragment a cache entry
-  // another caller already shares (e.g. CoachProScreen's identical "coach"
-  // fetch) into a second, separately-fetched entry.
+  // another caller already shares into a second, separately-fetched entry.
   const { pollPendingRecipeTurns, ...keyOpts } = opts ?? {};
   const queryKey = type
     ? ["/api/chat/conversations", { type, ...keyOpts }]
@@ -272,8 +271,7 @@ export function useChatMessages(
  * `meta` is threaded (not hardcoded) because this hook is shared by
  * screens with different error-handling conventions: pass
  * `{ silentError: true }` from a caller that already shows its own visible
- * error on a conversation-create failure (CoachProScreen via CoachChat's own
- * catch, CoachOverlayContent). Leave it
+ * error on a conversation-create failure (CoachOverlayContent). Leave it
  * unset for a caller with no local handling — the global net now covers it.
  */
 export function useCreateConversation(meta?: MutationErrorMeta) {
@@ -624,8 +622,8 @@ export function useSendMessage(conversationId: number | null) {
           // back when the server also stopped on disconnect and there was
           // nothing new to fetch. Mark the conversation stale so the next
           // view refetches the finished reply instead of serving this
-          // pre-settle cache (the same mark CoachOverlayContent and CoachChat
-          // set on unmount).
+          // pre-settle cache (the same mark CoachOverlayContent
+          // sets on unmount).
           markChatTurnStale(queryClient, effectiveId);
         } else if (
           !receivedDone &&
@@ -734,17 +732,17 @@ export function useSendMessage(conversationId: number | null) {
   };
 }
 
+/** No caller since the old Coach chat was removed. */
 export function useDeleteChatMessageForRetry() {
   return useMutation({
     mutationFn: async (messageId: number) => {
       await apiRequest("DELETE", `/api/chat/messages/${messageId}`);
     },
     onSuccess: () => {
-      // Intentionally no cache invalidation — CoachChat manages
-      // message state directly during retry to avoid UI flicker.
+      // Intentionally no cache invalidation: a caller manages its message
+      // state during the retry, to avoid flicker.
     },
-    // Its one call site (CoachChat.handleRetry) already sets a visible
-    // streamingError in its own catch — the global net would double it.
+    // A caller must show the failure itself.
     meta: { silentError: true },
   });
 }

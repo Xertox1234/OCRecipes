@@ -305,6 +305,7 @@ export const storage = {
   getChatMessageCount: chat.getChatMessageCount,
   getOrCreateMainCoachConversation:
     coachTimeline.getOrCreateMainCoachConversation,
+  deleteCoachChat: coachTimeline.deleteCoachChat,
   getCoachTimeline: coachTimeline.getCoachTimeline,
   getCoachDays: coachDays.getCoachDays,
   searchCoachChat: chatSearch.searchCoachChat,

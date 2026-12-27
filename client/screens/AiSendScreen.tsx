@@ -16,7 +16,6 @@ import { Button } from "@/components/Button";
 import { ThemedText } from "@/components/ThemedText";
 import { BorderRadius, FontFamily, Spacing } from "@/constants/theme";
 import { useBottomBudget } from "@/hooks/useBottomBudget";
-import { useCoachV2 } from "@/hooks/useCoachV2";
 import { useHeaderContentInset } from "@/hooks/useHeaderContentInset";
 import { useLocalToday } from "@/hooks/useLocalToday";
 import { useTheme } from "@/hooks/useTheme";
@@ -77,9 +76,7 @@ export default function AiSendScreen() {
   const bottomBudget = useBottomBudget();
   const { title, byApp } = occasionWords(entry);
   // The recipe chat's messages are not in the Coach's chat.
-  const { enabled: coachV2 } = useCoachV2();
-  const messageId =
-    coachV2 && entry.occasion === "coach" ? entry.messageId : null;
+  const messageId = entry.occasion === "coach" ? entry.messageId : null;
 
   return (
     <ScrollView

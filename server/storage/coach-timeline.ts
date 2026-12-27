@@ -8,6 +8,7 @@ import {
   type ChatMessage,
   chatConversations,
   chatMessages,
+  coachResponseCache,
 } from "@shared/schema";
 import { type SQL, and, desc, eq, inArray, sql } from "drizzle-orm";
 
@@ -18,6 +19,7 @@ import {
   MAX_CONVERSATIONS_PER_USER,
 } from "./chat-errors";
 import { lockUser } from "./chat-quota";
+import { holdUser } from "./helpers";
 
 export const MAIN_COACH_TITLE = "Coach";
 
@@ -63,6 +65,30 @@ export async function getOrCreateMainCoachConversation(
       })
       .returning();
     return created;
+  });
+}
+
+/**
+ * Deletes the user's whole Coach chat for good: every coach conversation, as
+ * the timeline shows them all as one, and the kept copies of its answers. The
+ * Coach's notes, the notes about past days and side chats stay. A reply still
+ * being written has no conversation left to be saved in.
+ */
+export async function deleteCoachChat(userId: string): Promise<void> {
+  await db.transaction(async (tx) => {
+    await holdUser(tx, userId);
+    // The answers before the chats, as withdrawing health consent does.
+    await tx
+      .delete(coachResponseCache)
+      .where(eq(coachResponseCache.userId, userId));
+    await tx
+      .delete(chatConversations)
+      .where(
+        and(
+          eq(chatConversations.userId, userId),
+          eq(chatConversations.type, "coach"),
+        ),
+      );
   });
 }
 

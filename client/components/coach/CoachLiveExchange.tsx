@@ -8,10 +8,12 @@ import React from "react";
 import { StyleSheet, View } from "react-native";
 
 import { ChatBubble } from "@/components/ChatBubble";
-import { PhotoThinking } from "@/components/coach/PhotoThinking";
+import { PhotoThinking, StepLine } from "@/components/coach/PhotoThinking";
 import type { CoachSendKind } from "@/components/coach/coach-photo-utils";
-import { SkeletonCard } from "@/components/kit";
-import { Spacing } from "@/constants/theme";
+import { KitText, SkeletonCard } from "@/components/kit";
+import { SkeletonBox } from "@/components/SkeletonLoader";
+import { pendingCardOutline } from "@/constants/animations";
+import { BorderRadius, Spacing } from "@/constants/theme";
 import { type StreamTextStore, useStreamText } from "@/hooks/useCoachStream";
 
 export function CoachLiveExchange({
@@ -32,7 +34,9 @@ export function CoachLiveExchange({
   /** The finished reply, shown until its saved copy is fetched. */
   pendingReply: string | null;
 }) {
-  const { content, status } = useStreamText(textStore);
+  const { content, status, pendingSlots } = useStreamText(textStore);
+  const words = isStreaming ? content : (pendingReply ?? "");
+  const step = status || "Your Coach is thinking";
   return (
     <View style={styles.live}>
       {questionSaved ? null : (
@@ -42,9 +46,16 @@ export function CoachLiveExchange({
         <PhotoThinking kind={photoKind} />
       ) : isStreaming ? (
         content.trim().length > 0 ? (
-          <ChatBubble role="assistant" content={content} animateEntry />
+          <>
+            <ChatBubble role="assistant" content={content} animateEntry />
+            {/* A step taken after the first words. */}
+            {status ? <KitText variant="secondary">{status}</KitText> : null}
+          </>
         ) : (
-          <SkeletonCard label={status || "Your Coach is thinking"} />
+          <View style={styles.step}>
+            <StepLine step={step} />
+            <SkeletonCard label={step} />
+          </View>
         )
       ) : pendingReply !== null ? (
         pendingReply.trim().length > 0 ? (
@@ -54,8 +65,30 @@ export function CoachLiveExchange({
           <SkeletonCard label="Your Coach is thinking" />
         )
       ) : null}
+      {/* Cards reach the app before their reply is typed out: their places
+          are held until the saved copy draws them. */}
+      {photoKind === null && words.trim().length > 0
+        ? pendingSlots.map((slot, i) =>
+            slot === null || slot === "trail" ? null : (
+              <View
+                key={i}
+                testID="pending-card-outline"
+                accessibilityElementsHidden
+                importantForAccessibility="no-hide-descendants"
+              >
+                <SkeletonBox
+                  height={pendingCardOutline.heights[slot]}
+                  borderRadius={BorderRadius.sm}
+                />
+              </View>
+            ),
+          )
+        : null}
     </View>
   );
 }
 
-const styles = StyleSheet.create({ live: { gap: Spacing.sm } });
+const styles = StyleSheet.create({
+  live: { gap: Spacing.sm },
+  step: { gap: Spacing.xs },
+});
