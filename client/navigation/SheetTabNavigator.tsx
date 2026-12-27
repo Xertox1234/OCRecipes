@@ -223,19 +223,6 @@ function SheetTabNavigator({
     });
   }, [navigation]);
 
-  // Coach v2 opens on the Coach: jump there once.
-  const startedOnCoachRef = useRef(false);
-  useEffect(() => {
-    if (!v2.startOnCoach || startedOnCoachRef.current) return;
-    startedOnCoachRef.current = true;
-    if (!sheetOpen) {
-      navigation.dispatch({
-        ...TabActions.jumpTo(SHEET_ROUTE),
-        target: state.key,
-      });
-    }
-  }, [v2.startOnCoach, sheetOpen, navigation, state.key]);
-
   // Locked open under Coach v2: no handle, drag, back or escape closes it.
   // Otherwise by a drag, on the chat itself only.
   const atChatRoot = sheetAtRoot && !v2.sheetLocked;

@@ -234,7 +234,7 @@ export default function MainTabNavigator() {
         importantForAccessibility={getTabContentA11y(menuOpen)}
       >
         <Tab.Navigator
-          initialRouteName="HomeTab"
+          initialRouteName="CoachTab"
           screenOptions={{
             // Cross-fade between tabs instead of instant swap. Trade-off (owner
             // ruling 2026-10-19): on iOS 26.1+ this fade stops UIKit from drawing

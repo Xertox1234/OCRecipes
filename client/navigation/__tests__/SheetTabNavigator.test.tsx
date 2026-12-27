@@ -92,9 +92,6 @@ vi.mock("@/hooks/useAccessibility", () => ({
 const mockCoachV2 = vi.hoisted(() => ({ enabled: false }));
 vi.mock("@/navigation/main-tabs-layout", () => ({
   MAIN_TABS_LAYOUT: {
-    get startOnCoach() {
-      return mockCoachV2.enabled;
-    },
     get tabBarHidden() {
       return mockCoachV2.enabled;
     },
@@ -163,10 +160,15 @@ function CoachStack() {
 const Tab = createSheetTabNavigator<Tabs>();
 const navRef = createNavigationContainerRef<Tabs>();
 
-function App() {
+function App({ linkedTo }: { linkedTo?: keyof Tabs }) {
   return (
-    <BaseNavigationContainer ref={navRef}>
-      <Tab.Navigator initialRouteName="HomeTab">
+    <BaseNavigationContainer
+      ref={navRef}
+      initialState={linkedTo ? { routes: [{ name: linkedTo }] } : undefined}
+    >
+      <Tab.Navigator
+        initialRouteName={mockCoachV2.enabled ? "CoachTab" : "HomeTab"}
+      >
         <Tab.Screen name="HomeTab" component={page("Home")} />
         <Tab.Screen name="MealPlanTab" component={page("Plan")} />
         <Tab.Screen name="CoachTab" component={CoachStack} />
@@ -202,7 +204,9 @@ const rootRef = createNavigationContainerRef<{
 }>();
 function Tabs() {
   return (
-    <Tab.Navigator initialRouteName="HomeTab">
+    <Tab.Navigator
+      initialRouteName={mockCoachV2.enabled ? "CoachTab" : "HomeTab"}
+    >
       <Tab.Screen name="HomeTab" component={page("Home")} />
       <Tab.Screen name="MealPlanTab" component={page("Plan")} />
       <Tab.Screen name="CoachTab" component={CoachStack} />
@@ -408,6 +412,11 @@ describe("SheetTabNavigator with the Coach v2 switch on", () => {
     renderComponent(<App />);
     expect(navRef.getCurrentRoute()?.name).toBe("Chat");
     expect(screen.queryByTestId("sheet-tab-bar-slot")).toBeNull();
+  });
+
+  it("a link that starts the app on another area is not pulled back to the Coach", () => {
+    renderComponent(<App linkedTo="MealPlanTab" />);
+    expect(navRef.getCurrentRoute()?.name).toBe("MealPlanTab");
   });
 
   it("locks the Coach open: no handle, and Android back on the chat leaves the app", () => {
