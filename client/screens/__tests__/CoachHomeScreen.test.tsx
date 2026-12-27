@@ -5,6 +5,7 @@
  */
 import React from "react";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import * as ReactNative from "react-native";
 import { AccessibilityInfo, Alert, AppState, Keyboard } from "react-native";
 import { OpenWeekContext } from "@/components/coach/open-week-context";
 import { messageSent } from "@/lib/composed-uses";
@@ -127,6 +128,7 @@ const {
   phone: {
     speaking: false,
     screenReader: false,
+    reducedMotion: false,
     focused: true,
     picking: false,
   },
@@ -319,7 +321,7 @@ vi.mock("@/hooks/useSpokenWords", () => ({
 vi.mock("@/lib/speaking", () => ({ useSpeaking: () => phone.speaking }));
 vi.mock("@/hooks/useAccessibility", () => ({
   useAccessibility: () => ({
-    reducedMotion: false,
+    reducedMotion: phone.reducedMotion,
     screenReaderEnabled: phone.screenReader,
   }),
 }));
@@ -2317,6 +2319,23 @@ describe("CoachHomeScreen: the message line", () => {
     expect(sent().lifting).toBe("false");
   });
 
+  it.each([
+    ["is there at the usual text size", false, 1, false],
+    ["is there at double size", false, 2, false],
+    ["is off with Reduce Motion", true, 1, true],
+    ["is off with text above double size", false, 2.2, true],
+  ])("the lift %s", (_name, reducedMotion, fontScale, off) => {
+    phone.reducedMotion = reducedMotion;
+    const size = { width: 402, height: 874, scale: 3, fontScale };
+    const sized = vi
+      .spyOn(ReactNative, "useWindowDimensions")
+      .mockReturnValue(size);
+    render(<CoachHomeScreen />);
+    expect(lift.off).toBe(off);
+    sized.mockRestore();
+    phone.reducedMotion = false;
+  });
+
   it("has no lift with a screen reader", () => {
     phone.screenReader = true;
     render(<CoachHomeScreen />);
@@ -2508,7 +2527,11 @@ describe("CoachHomeScreen: cooking", () => {
       turn.inputText = "how long?";
       view.rerender(<CoachHomeScreen />);
       expect(lineBar()?.button).toBe("send");
+      // The mic is out of sight then, so it isn't left on.
+      expect(words.args.paused).toBe(true);
       turn.inputText = "";
+      view.rerender(<CoachHomeScreen />);
+      expect(words.args.paused).toBe(false);
     });
 
     it("moves the step on a word, and sends nothing it hears", () => {

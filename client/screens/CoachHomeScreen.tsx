@@ -917,6 +917,8 @@ export default function CoachHomeScreen() {
       speaking ||
       micOn ||
       composerBusy ||
+      // Typed words turn the mic into Send: nothing would show it is on.
+      inputText.trim().length > 0 ||
       photoUnderWay ||
       showUpgrade ||
       voice.noticeOpen ||

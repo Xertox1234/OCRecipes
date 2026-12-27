@@ -66,11 +66,29 @@ export function splitLead(markdown: string): { lead: string; rest: string } {
 /** A paragraph about a food being logged. */
 const ABOUT_THE_LOG = /\b(?:logged|undo)\b/i;
 /**
- * The day's total with that food in it: wrong once the food is out. By how
- * it is said, as any answer can hold a number and "today".
+ * The day's total with that food in it: wrong once the food is out. By how a
+ * sentence says it, as any answer can hold a number and "today".
  */
-const DAY_TOTAL =
-  /^(?:that (?:brings|puts|makes|leaves) you|you['’]re (?:now )?at|you['’]ve (?:now )?had|(?:your|today['’]s) (?:daily |new )?total|total (?:for )?today|today you['’](?:re at|ve had)|your day (?:is|stands|comes))\b.*\d|^that['’]s\b.*\d.*\b(?:today|for the day|(?:kcal|calories) in total)\b|^you (?:now |still )?have\b.*\d.*\bleft (?:for )?today\b|\bso far\b.*\d|\d.*\bso far\b/i;
+const DAY_TOTALS = [
+  /^that (?:brings|puts|makes|leaves) you(?:r (?:\w+ )?(?:total|day))?\b.*\d/i,
+  /^(?:today )?you(?:['’]re| are) (?:now )?at\b.*\d/i,
+  /^(?:today )?you(?:['’]ve| have) (?:now )?(?:had|eaten)\b.*\d/i,
+  /^you (?:now |still )?have\b.*\d.*\bleft (?:for )?today\b/i,
+  /^(?:(?:your|today['’]s|daily|new|running) )+total\b(?! \w+ time).*\d/i,
+  /^total (?:for )?today\b.*\d/i,
+  /^your day (?:is|stands|comes)\b.*\d/i,
+  /^that['’]s\b.*\d.*\b(?:today|for the day|(?:kcal|calories) in total)\b/i,
+  /\bso far\b.*\d|\d.*\bso far\b/i,
+];
+const LEAD_IN = /^(?:[-•] )?(?:(?:great|nice|okay|ok|now|and|so(?! far)),? )*/i;
+
+function saysDayTotal(paragraph: string): boolean {
+  return paragraph
+    .replace(/[*_]/g, "")
+    .split(/(?<=[.!?]) +|\n/)
+    .map((sentence) => sentence.trim().replace(LEAD_IN, ""))
+    .some((sentence) => DAY_TOTALS.some((said) => said.test(sentence)));
+}
 
 /**
  * A reply without the paragraphs that say a food was logged, for when it was
@@ -82,7 +100,7 @@ export function withoutLogWords(markdown: string): string {
   const named = paragraphs.some((p) => ABOUT_THE_LOG.test(p));
   return paragraphs
     .filter((p, i) =>
-      named ? !ABOUT_THE_LOG.test(p) && !DAY_TOTAL.test(p) : i > 0,
+      named ? !ABOUT_THE_LOG.test(p) && !saysDayTotal(p) : i > 0,
     )
     .join("\n\n");
 }
