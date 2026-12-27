@@ -77,33 +77,36 @@ export function useSendLift(off: boolean) {
     });
   };
 
-  const waiting = lift !== null && lift.to === null ? lift.id : null;
+  const inTheAir = lift?.id ?? null;
   useEffect(() => {
-    if (waiting === null) return undefined;
+    if (inTheAir === null) return undefined;
     const started = Date.now();
     let before: Rect | null = null;
+    let goingTo: Rect | null = null;
     let frame = 0;
     const giveUp = () => {
       flying.current = false;
-      setLift((prev) => (prev?.id === waiting ? null : prev));
+      setLift((prev) => (prev?.id === inTheAir ? null : prev));
     };
+    // Looks on until the words land: the list scrolls in steps after a send,
+    // and the message can hold still between two of them.
     const look = () => {
       const now = message.current ? placeOf(message.current) : null;
-      if (now && samePlace(before, now)) {
+      if (now && samePlace(before, now) && !samePlace(goingTo, now)) {
         // Taller than the chat: the words would fly over what is above it.
         const top = chatRef.current ? placeOf(chatRef.current).y : 0;
         if (now.y < top) return giveUp();
+        goingTo = now;
         const to = within(screenRef.current, now);
-        setLift((prev) => (prev?.id === waiting ? { ...prev, to } : prev));
-        return;
+        setLift((prev) => (prev?.id === inTheAir ? { ...prev, to } : prev));
       }
-      if (Date.now() - started > PLACE_WAIT_MS) return giveUp();
+      if (!goingTo && Date.now() - started > PLACE_WAIT_MS) return giveUp();
       before = now;
       frame = requestAnimationFrame(look);
     };
     frame = requestAnimationFrame(look);
     return () => cancelAnimationFrame(frame);
-  }, [waiting]);
+  }, [inTheAir]);
 
   return {
     lift,
@@ -130,30 +133,32 @@ export function SendLift({
 }) {
   const { theme } = useTheme();
   const { id, text, from, to } = lift;
-  const fly = useSharedValue(0);
-  const landing = to !== null;
+  const x = useSharedValue(0);
+  const y = useSharedValue(0);
+  const turned = useSharedValue(0);
+  // The words stay laid out where they start: the offset reaches the screen a
+  // frame after the layout, and would show them landed first.
+  const path = to && liftPath(from, to);
+  const [pathX, pathY] = [path?.x ?? null, path?.y ?? null];
+  // A place that moves on bends the flight: each spring keeps its speed.
   useEffect(() => {
-    if (!landing) return;
-    fly.set(
-      kitAnimate(1, "morph", false, (finished) => {
+    if (pathX === null || pathY === null) return;
+    turned.set(kitAnimate(1, "morph", false));
+    x.set(kitAnimate(pathX, "morph", false));
+    y.set(
+      kitAnimate(pathY, "morph", false, (finished) => {
         "worklet";
         if (finished) scheduleOnRN(onLanded, id);
       }),
     );
-  }, [landing, id, fly, onLanded]);
+  }, [pathX, pathY, id, x, y, turned, onLanded]);
 
-  // The words stay laid out where they start: the offset reaches the screen a
-  // frame after the layout, and would show them landed first.
-  const { x: pathX, y: pathY } = to ? liftPath(from, to) : { x: 0, y: 0 };
   const [textColor, linkColor] = [theme.text, theme.link];
   const travel = useAnimatedStyle(() => ({
-    transform: [
-      { translateX: pathX * fly.get() },
-      { translateY: pathY * fly.get() },
-    ],
+    transform: [{ translateX: x.get() }, { translateY: y.get() }],
   }));
   const turn = useAnimatedStyle(() => ({
-    color: interpolateColor(fly.get(), [0, 1], [textColor, linkColor]),
+    color: interpolateColor(turned.get(), [0, 1], [textColor, linkColor]),
   }));
   return (
     <View

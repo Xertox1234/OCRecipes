@@ -5,10 +5,12 @@ import type { ViewInstance } from "react-native";
 import { renderComponent } from "../../../../test/utils/render-component";
 import { SendLift, useSendLift } from "../SendLift";
 
+const springs = vi.hoisted((): number[] => []);
 // The shared mock never says that a spring has finished.
 vi.mock("react-native-reanimated", async (importOriginal) => ({
   ...(await importOriginal<typeof import("react-native-reanimated")>()),
   withSpring: (to: number, _config: object, done?: (ok: boolean) => void) => {
+    springs.push(to);
     done?.(true);
     return to;
   },
@@ -55,6 +57,21 @@ describe("useSendLift", () => {
     act(() => now().end(now().lift?.id));
     expect(now().lift).toBeNull();
     expect(now().isFlying()).toBe(false);
+  });
+
+  it("follows the message when the chat scrolls on under the words", () => {
+    const { now, messageRef } = setup();
+    let y = 500;
+    messageRef(view(() => ({ x: 280, y, width: 80 })));
+    act(() => now().begin("a soup"));
+    frames(60);
+    expect(now().lift?.to?.y).toBe(500);
+    y = 406;
+    frames(60);
+    expect(now().lift?.to?.y).toBe(406);
+    // Still on its way past the time it had to find a place.
+    frames(400);
+    expect(now().lift?.to?.y).toBe(406);
   });
 
   it("gives up when the message has no place in time", () => {
@@ -128,6 +145,18 @@ describe("SendLift", () => {
     expect(onLanded).not.toHaveBeenCalled();
     rerender(<SendLift lift={{ ...lift, to: at }} onLanded={onLanded} />);
     expect(onLanded).toHaveBeenCalledExactlyOnceWith(7);
+  });
+
+  it("goes on to where the message has moved", () => {
+    const at = { x: 280, y: 500, width: 80, height: 24 };
+    const lift = { id: 7, text: "a soup", from: { ...at, x: 16, y: 700 } };
+    const draw = (to: typeof at) => (
+      <SendLift lift={{ ...lift, to }} onLanded={vi.fn()} />
+    );
+    const { rerender } = renderComponent(draw(at));
+    springs.length = 0;
+    rerender(draw({ ...at, y: 406 }));
+    expect(springs).toContain(-294);
   });
 
   it("draws the words as wide as the message, out of a screen reader's way", () => {
