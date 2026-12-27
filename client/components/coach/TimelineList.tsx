@@ -64,6 +64,7 @@ export function TimelineList({
   onWatchedVisibleChange,
   extraData,
   dayLines = NO_LINES,
+  stay = false,
   past,
 }: {
   ref?: React.Ref<TimelineListHandle>;
@@ -76,6 +77,8 @@ export function TimelineList({
    * changes: put it in `extraData` too, or the rows drawn already keep theirs.
    */
   dayLines?: Readonly<Record<string, string>>;
+  /** Something opens above the end: keep the place, don't follow the end. */
+  stay?: boolean;
   /** The live exchange (a question just sent, the reply streaming in). */
   footer?: React.ReactElement | null;
   onLoadOlder: () => void;
@@ -200,7 +203,7 @@ export function TimelineList({
       // would carry that into another message.
       recycleItems={false}
       alignItemsAtEnd
-      maintainScrollAtEnd={!past}
+      maintainScrollAtEnd={!past && !stay}
       maintainVisibleContentPosition
       initialScrollAtEnd={!past}
       initialScrollIndex={startAt}

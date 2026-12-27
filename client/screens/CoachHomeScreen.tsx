@@ -972,6 +972,10 @@ export default function CoachHomeScreen() {
   };
 
   const replyInFlight = sentText !== null;
+  // An older reply's menu grows down from where it was held. A message sent
+  // follows the end again, whether or not the menu is still open.
+  const [olderMenuOpen, setOlderMenuOpen] = useState(false);
+  if (olderMenuOpen && replyInFlight) setOlderMenuOpen(false);
   // Drawn big. It shrinks as a message is sent, while the chat moves anyway,
   // and stays small above a question that got no answer.
   const newestReplyId = useMemo(
@@ -1081,6 +1085,7 @@ export default function CoachHomeScreen() {
           onSpeak={readAloudOff ? undefined : onSpeak}
           isSpeaking={speakingMessageId === m.id}
           onRetry={canRetry ? onRetry : undefined}
+          onOlderMenu={setOlderMenuOpen}
         >
           <CoachCardHost
             messageId={m.id}
@@ -1421,6 +1426,7 @@ export default function CoachHomeScreen() {
                             renderMessage={renderMessage}
                             extraData={rowContext}
                             dayLines={dayLines}
+                            stay={olderMenuOpen}
                             footer={past ? null : liveFooter}
                             onLoadOlder={past ? past.loadOlder : loadOlder}
                             past={

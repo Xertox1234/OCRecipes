@@ -85,6 +85,7 @@ const {
       isSpeaking: boolean;
       onSpeak?: (id: number, words: string) => void;
       onRetry?: () => void;
+      onOlderMenu: (open: boolean) => void;
     }
   >(),
   sendAgain: vi.fn(async (_question: object) => true),
@@ -209,6 +210,7 @@ const {
   list: {
     props: {} as {
       rows: { key: string }[];
+      stay: boolean;
       watchedId: number | null;
       renderMessage: (row: { message: object }) => React.ReactNode;
       onWatchedVisibleChange: (visible: boolean) => void;
@@ -854,6 +856,21 @@ describe("CoachHomeScreen: under a reply", () => {
     };
     rerender(<CoachHomeScreen />);
     expect(drawRows().newest).toBe(true);
+  });
+
+  it("holds the chat still under an older reply's menu, until a message is sent", () => {
+    const { drawRows, rerender } = draw();
+    expect(list.props.stay).toBe(false);
+    const older = drawRows();
+    act(() => older.onOlderMenu(true));
+    expect(list.props.stay).toBe(true);
+    turn.sentText = "and now?";
+    rerender(<CoachHomeScreen />);
+    expect(list.props.stay).toBe(false);
+    // The menu is still open, and the answer is in: the end is followed.
+    turn.sentText = null;
+    rerender(<CoachHomeScreen />);
+    expect(list.props.stay).toBe(false);
   });
 
   it("offers Try again on the newest question only, and not while busy or in the past", () => {

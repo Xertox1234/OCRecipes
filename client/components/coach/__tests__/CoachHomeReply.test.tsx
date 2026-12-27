@@ -61,6 +61,7 @@ const message = {
 };
 const onSpeak = vi.fn();
 const onRetry = vi.fn();
+const onOlderMenu = vi.fn();
 
 const draw = (more: Partial<ComponentProps<typeof CoachHomeReply>> = {}) =>
   renderComponent(
@@ -74,6 +75,7 @@ const draw = (more: Partial<ComponentProps<typeof CoachHomeReply>> = {}) =>
       onSpeak={onSpeak}
       isSpeaking={false}
       onRetry={onRetry}
+      onOlderMenu={onOlderMenu}
       {...more}
     >
       {more.children ?? <p>cards</p>}
@@ -141,6 +143,31 @@ describe("CoachHomeReply", () => {
     fireEvent.click(button("Try again")!);
     expect(onRetry).toHaveBeenCalledTimes(1);
     expect(screen.queryByTestId("reply-menu-4")).toBeNull();
+  });
+
+  it("tells the chat while an older reply's menu is open, and when it goes", () => {
+    const { unmount } = draw({ live: false, newest: false });
+    hold();
+    expect(onOlderMenu.mock.calls).toEqual([[true]]);
+    hold();
+    expect(onOlderMenu.mock.calls).toEqual([[true], [false]]);
+    hold();
+    unmount();
+    expect(onOlderMenu).toHaveBeenLastCalledWith(false);
+    expect(onOlderMenu).toHaveBeenCalledTimes(4);
+  });
+
+  it("tells it from the dots too, with a screen reader", () => {
+    a11y.screenReaderEnabled = true;
+    draw({ live: false, newest: false });
+    more();
+    expect(onOlderMenu.mock.calls).toEqual([[true]]);
+  });
+
+  it("the newest reply's menu keeps the chat at its end", () => {
+    draw();
+    more();
+    expect(onOlderMenu).not.toHaveBeenCalled();
   });
 
   it("keeps older replies clean until one is held", () => {

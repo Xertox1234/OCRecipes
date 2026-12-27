@@ -87,7 +87,8 @@ export default QuickReplies;
 
 const styles = StyleSheet.create({
   lines: { marginTop: Spacing.sm, alignItems: "flex-start" },
-  line: { minHeight: 44, justifyContent: "center" },
+  // One line comes to 44; a longer one keeps the same space around it.
+  line: { minHeight: 44, justifyContent: "center", paddingVertical: 10 },
   outlined: {
     marginVertical: Spacing.xs,
     paddingHorizontal: Spacing.md,

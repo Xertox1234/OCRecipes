@@ -43,6 +43,7 @@ export function CoachHomeReply({
   onSpeak,
   isSpeaking,
   onRetry,
+  onOlderMenu,
   children,
 }: {
   message: TimelineMessage;
@@ -60,6 +61,8 @@ export function CoachHomeReply({
   isSpeaking: boolean;
   /** Only where the question can be asked again. */
   onRetry?: () => void;
+  /** An older reply's menu opened, or is gone: the chat holds still for it. */
+  onOlderMenu: (open: boolean) => void;
   /** Its cards. */
   children?: React.ReactNode;
 }) {
@@ -119,12 +122,22 @@ export function CoachHomeReply({
   const rowShown =
     always || held || reporting || rating.reasonsOpen || !!rating.error;
   const menuShown = menuOpen && (always || held);
+  // Told in the same step that draws the menu, before the chat grows by it.
+  const openMenu = (open: boolean) => {
+    if (open && !live) onOlderMenu(true);
+    setMenuOpen(open);
+  };
+  const olderMenuShown = menuShown && !live;
+  useEffect(
+    () => (olderMenuShown ? () => onOlderMenu(false) : undefined),
+    [olderMenuShown, onOlderMenu],
+  );
   const hold = always
     ? undefined
     : () => {
         haptics.selection();
         setHeld(!held);
-        setMenuOpen(!held);
+        openMenu(!held);
       };
   const entering = reducedMotion
     ? undefined
@@ -236,7 +249,7 @@ export function CoachHomeReply({
             menuOpen={menuShown}
             onMenu={() => {
               haptics.selection();
-              setMenuOpen(!menuOpen);
+              openMenu(!menuOpen);
             }}
             menuRef={dotsRef}
             rating={canRate ? rating : undefined}
