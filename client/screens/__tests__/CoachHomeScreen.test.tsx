@@ -407,6 +407,7 @@ vi.mock("@/components/coach/CoachHomeReply", () => ({
     newest: boolean;
     recipeKept: boolean;
     isSpeaking: boolean;
+    onOlderMenu: (open: boolean) => void;
     children: React.ReactNode;
   }) => {
     replies.set(p.message.id, p);

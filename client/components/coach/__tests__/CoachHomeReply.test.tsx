@@ -249,6 +249,7 @@ describe("CoachHomeReply", () => {
     fireEvent.click(button("Report")!);
     rerender(
       <CoachHomeReply
+        onOlderMenu={onOlderMenu}
         message={message}
         text={message.content}
         blocks={[]}
@@ -469,6 +470,7 @@ describe("CoachHomeReply", () => {
           }}
         >
           <CoachHomeReply
+            onOlderMenu={onOlderMenu}
             message={message}
             text={message.content}
             blocks={blocks}
