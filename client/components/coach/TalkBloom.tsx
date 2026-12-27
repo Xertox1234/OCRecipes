@@ -3,8 +3,13 @@
  * it, where the message will be.
  * Spec: docs/superpowers/specs/2026-12-25-line-parts.md, TalkBloom.
  */
-import React, { useEffect } from "react";
-import { StyleSheet, View } from "react-native";
+import React, { useEffect, useRef } from "react";
+import {
+  ScrollView,
+  StyleSheet,
+  View,
+  type ScrollViewInstance,
+} from "react-native";
 import Animated, {
   useAnimatedStyle,
   useSharedValue,
@@ -16,7 +21,7 @@ import { kitAnimate, useKitMotion } from "@/components/kit/motion";
 import { AbsoluteFill, Spacing, withOpacity } from "@/constants/theme";
 import { useTheme } from "@/hooks/useTheme";
 import type { HoldToTalk } from "./HoldToTalk";
-import { yourTextStyle } from "./Messages";
+import { yourPlaceStyle, yourTextStyle } from "./Messages";
 import { bloomScale } from "./talk-bloom-utils";
 
 /** How far the still ring stands out from the mic (pt). */
@@ -74,6 +79,7 @@ export function TalkBloom({ on, level }: { on: boolean; level: number }) {
 /** Above the message line while talking: the words so far, and what to do. */
 export function TalkWords({ talk }: { talk: HoldToTalk }) {
   const { theme } = useTheme();
+  const said = useRef<ScrollViewInstance>(null);
   if (talk.mode === "off") return null;
   const locked = talk.mode === "locked";
   const hint = locked
@@ -84,12 +90,24 @@ export function TalkWords({ talk }: { talk: HoldToTalk }) {
       ? "Let go to cancel"
       : "Slide up to lock · slide left to cancel";
   return (
-    <View style={[styles.words, { backgroundColor: theme.backgroundRoot }]}>
+    <View
+      testID="talk-words"
+      style={[styles.words, { backgroundColor: theme.backgroundRoot }]}
+    >
       {/* Not a live region: it would re-read every word as it is heard.
           Listening, Sent and Cancelled are announced instead. */}
-      <ThemedText style={[yourTextStyle, styles.right, { color: theme.link }]}>
-        {talk.transcript || (talk.hearing ? "Listening…" : "")}
-      </ThemedText>
+      <ScrollView
+        ref={said}
+        style={[styles.said, yourPlaceStyle]}
+        showsVerticalScrollIndicator={false}
+        onContentSizeChange={() =>
+          said.current?.scrollToEnd({ animated: false })
+        }
+      >
+        <ThemedText style={[yourTextStyle, { color: theme.link }]}>
+          {talk.transcript || (talk.hearing ? "Listening…" : "")}
+        </ThemedText>
+      </ScrollView>
       <View style={styles.under}>
         {/* `cancel` buzzes for itself: a slide calls it too. */}
         {locked ? (
@@ -102,9 +120,9 @@ export function TalkWords({ talk }: { talk: HoldToTalk }) {
             Cancel
           </Button>
         ) : null}
-        <KitText variant="caption" style={[styles.right, styles.hint]}>
-          {hint}
-        </KitText>
+        <View style={styles.hint}>
+          <KitText variant="caption">{hint}</KitText>
+        </View>
       </View>
     </View>
   );
@@ -125,13 +143,16 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     bottom: 0,
+    maxHeight: "100%",
     paddingHorizontal: Spacing.lg,
     // The circles reach this far over the line.
     paddingBottom: Spacing["2xl"],
     paddingTop: Spacing.md,
     gap: Spacing.xs,
   },
-  right: { textAlign: "right" },
+  // Longer than the chat: it scrolls, and stays at the newest words. Text in
+  // a plain box would shrink and lose them.
+  said: { alignSelf: "flex-end", flexGrow: 0, flexShrink: 1 },
   under: { flexDirection: "row", alignItems: "center", minHeight: 44 },
-  hint: { flex: 1 },
+  hint: { flex: 1, alignItems: "flex-end" },
 });

@@ -7,7 +7,8 @@ import { Colors, FontFamily } from "@/constants/theme";
 import { HoldToTalkMic, useHoldToTalk } from "../HoldToTalk";
 import { TalkWords } from "../TalkBloom";
 
-const { speech, impact, notification } = vi.hoisted(() => ({
+const { speech, impact, notification, scroll } = vi.hoisted(() => ({
+  scroll: { toEnd: vi.fn() },
   impact: vi.fn(),
   notification: vi.fn(),
   speech: {
@@ -22,7 +23,7 @@ const { speech, impact, notification } = vi.hoisted(() => ({
     },
   },
 }));
-// The shared stand-in drops a Pressable's style.
+// The shared stand-ins drop a Pressable's style and a list's scrolling.
 vi.mock("react-native", async (importOriginal) => {
   const actual = await importOriginal<typeof import("react-native")>();
   type Props = React.ComponentProps<typeof actual.Pressable>;
@@ -33,7 +34,21 @@ vi.mock("react-native", async (importOriginal) => {
     const more = { ...props, "data-fill": look?.backgroundColor };
     return <actual.Pressable {...more} />;
   };
-  return { ...actual, Pressable };
+  const ScrollView = ({
+    ref,
+    onContentSizeChange,
+    showsVerticalScrollIndicator: _bar,
+    ...props
+  }: {
+    ref?: React.Ref<object>;
+    onContentSizeChange?: () => void;
+    showsVerticalScrollIndicator?: boolean;
+  }) => {
+    React.useImperativeHandle(ref, () => ({ scrollToEnd: scroll.toEnd }));
+    React.useEffect(() => onContentSizeChange?.());
+    return <actual.View {...props} />;
+  };
+  return { ...actual, Pressable, ScrollView };
 });
 vi.mock("@/hooks/useSpeechToText", () => ({
   useSpeechToText: () => speech.current,
@@ -184,8 +199,18 @@ describe("hold to talk", () => {
     expect(screen.getByText("a smoothie").style).toMatchObject({
       fontSize: "16px",
       fontFamily: FontFamily.medium,
-      textAlign: "right",
     });
+    // Wraps where the message will.
+    expect(screen.getByText("a smoothie").parentElement!.style).toMatchObject({
+      alignSelf: "flex-end",
+      maxWidth: "80%",
+    });
+    // However long, within the chat, with the newest words in view.
+    expect(screen.getByTestId("talk-words").style.maxHeight).toBe("100%");
+    expect(screen.getByText("a smoothie").parentElement!.style.flexShrink).toBe(
+      "1",
+    );
+    expect(scroll.toEnd).toHaveBeenCalledWith({ animated: false });
     // Letting go sends, so there is nothing to cancel but the drag.
     expect(screen.queryByText("Cancel")).toBeNull();
   });
