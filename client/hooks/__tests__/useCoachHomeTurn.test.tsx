@@ -1192,6 +1192,23 @@ describe("useCoachHomeTurn: words that weren't sent", () => {
     expect(turn().unsent[1].reason).toMatch(/too fast/);
   });
 
+  it.each([
+    ["the connection broke", undefined, 1],
+    ["the server said no", "INTERNAL_ERROR", 0],
+  ])("look for a late answer when %s: %s", async (_why, code, looks) => {
+    vi.useFakeTimers();
+    try {
+      const { send, fail } = open();
+      await send("a soup");
+      await fail(code);
+      const before = vi.mocked(refreshCoachTimeline).mock.calls.length;
+      await act(async () => vi.advanceTimersByTime(3000));
+      expect(refreshCoachTimeline).toHaveBeenCalledTimes(before + looks);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("go once the answer is in the chat, however late, for good", async () => {
     const { turn, send, fail, read } = open();
     await send("a soup");

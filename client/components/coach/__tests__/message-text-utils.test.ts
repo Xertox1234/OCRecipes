@@ -137,6 +137,25 @@ describe("withoutLogWords", () => {
       "Logged two eggs.\n\nTry soup.\n\nYou're at 600 so far.",
       "Try soup.",
     ],
+    ...[
+      "Boil it for 25 minutes in total.",
+      "Aim for 30 g today.",
+      "That soup takes 25 minutes.",
+    ].map((answer): [string, string, string] => [
+      `a number is no total of the day: ${answer}`,
+      `Logged two eggs.\n\n${answer}`,
+      answer,
+    ]),
+    ...[
+      "You’re at 600 calories.",
+      "That brings you to 600 today.",
+      "So far you've had 600.",
+      "Your total is now 600.",
+    ].map((total): [string, string, string] => [
+      `the day's total goes: ${total}`,
+      `Logged two eggs.\n\n${total}\n\nTry soup.`,
+      "Try soup.",
+    ]),
     ["what comes before too", "Try soup.\n\nI logged the eggs.", "Try soup."],
     [
       "not a word that only looks like it",
