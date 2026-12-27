@@ -10,12 +10,13 @@ const NONE: UnseenSave[] = [];
  * What the new Coach's chat tidies up as people use it (Phase 6, P3): the
  * "Saved to your notebook" popup, and the reminders waiting on the server.
  * The popup has no timer (WCAG 2.2.1): the next message, or leaving the
- * chat, keeps what it shows.
+ * chat, keeps what it shows, once it could be seen.
  */
 export function useCoachHomeSaves({
   notebook,
   focused,
   sending,
+  covered,
 }: {
   /** The person has the notebook (Coach Pro). */
   notebook: boolean;
@@ -23,6 +24,8 @@ export function useCoachHomeSaves({
   focused: boolean;
   /** A message is on its way, or being answered. */
   sending: boolean;
+  /** A cooking step or the calendar is over the popup. */
+  covered: boolean;
 }): { saves: UnseenSave[]; undo: () => void } {
   const { saves, checkForSaves, confirm, undo } = useNotebookSaves();
   const { acknowledge } = useAcknowledgeReminders();
@@ -33,7 +36,11 @@ export function useCoachHomeSaves({
     if (notebook && focused && !sending) checkForSaves();
   }, [notebook, focused, sending, checkForSaves]);
 
-  const keep = useEffectEvent(confirm);
+  const keep = useEffectEvent(() => {
+    // Read as the message goes, before the step docks for it: Undo was not on
+    // screen, so what was saved waits for the message after.
+    if (!covered) confirm();
+  });
   useEffect(() => {
     if (sending || !focused) keep();
   }, [sending, focused]);

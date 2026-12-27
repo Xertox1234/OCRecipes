@@ -61,7 +61,10 @@ const {
 } = vi.hoisted(() => ({
   /** What the Coach wrote in the notebook. */
   saved: {
-    asked: {} as { notebook: boolean; focused: boolean; sending: boolean },
+    asked: {} as Record<
+      "notebook" | "focused" | "sending" | "covered",
+      boolean
+    >,
     saves: [] as object[],
     undo: vi.fn(),
   },
@@ -1512,6 +1515,7 @@ describe("CoachHomeScreen: the search", () => {
   describe("Saved to your notebook", () => {
     afterEach(() => {
       saved.saves = [];
+      phone.focused = true;
       turn.sentText = null;
       pro.value = true;
     });
@@ -1533,11 +1537,18 @@ describe("CoachHomeScreen: the search", () => {
         notebook: true,
         focused: true,
         sending: false,
+        covered: false,
       });
       turn.sentText = "Hi";
       pro.value = false;
+      phone.focused = false;
       rerender(<CoachHomeScreen />);
-      expect(saved.asked).toMatchObject({ notebook: false, sending: true });
+      expect(saved.asked).toEqual({
+        notebook: false,
+        focused: false,
+        sending: true,
+        covered: false,
+      });
     });
   });
 
@@ -1947,6 +1958,15 @@ describe("CoachHomeScreen: cooking", () => {
     view.rerender(<CoachHomeScreen />);
     plus.open = false;
     expect(area.getAttribute("aria-hidden")).toBe("true");
+  });
+
+  // The popup is under the step, so the message must not keep its saves.
+  it("counts as covering the notebook popup until it docks", () => {
+    const view = tapCard(start);
+    expect(saved.asked.covered).toBe(true);
+    turn.sentText = "What can I use instead?";
+    view.rerender(<CoachHomeScreen />);
+    expect(saved.asked).toMatchObject({ covered: false, sending: true });
   });
 
   it("docks and opens again, also after a question was sent", () => {

@@ -15,11 +15,16 @@ vi.mock("@/hooks/useAcknowledgeReminders", () => ({
   useAcknowledgeReminders: () => ({ acknowledge }),
 }));
 
+const chat = {
+  notebook: true,
+  focused: true,
+  sending: false,
+  covered: false,
+};
 const setup = (first = {}) =>
   renderHook(useCoachHomeSaves, {
-    initialProps: { notebook: true, focused: true, sending: false, ...first },
+    initialProps: { ...chat, ...first },
   });
-const chat = { notebook: true, focused: true, sending: false };
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -49,6 +54,28 @@ describe("useCoachHomeSaves", () => {
     expect(book.confirm).toHaveBeenCalledTimes(1);
     rerender({ ...chat, focused: false });
     expect(book.confirm).toHaveBeenCalledTimes(2);
+  });
+
+  it("hands on what was saved, and Undo", () => {
+    const { result } = setup();
+    expect(result.current.saves).toBe(book.saves);
+    result.current.undo();
+    expect(book.undo).toHaveBeenCalledTimes(1);
+  });
+
+  // Undo was never on screen: a step or the calendar was over it.
+  it("keeps nothing the person could not see, until they could", () => {
+    const { rerender } = setup({ covered: true });
+    rerender({ ...chat, covered: true, sending: true });
+    // The step docks as the message goes.
+    rerender({ ...chat, sending: true });
+    rerender(chat);
+    rerender({ ...chat, covered: true });
+    rerender({ ...chat, covered: true, focused: false });
+    expect(book.confirm).not.toHaveBeenCalled();
+    rerender(chat);
+    rerender({ ...chat, sending: true });
+    expect(book.confirm).toHaveBeenCalledTimes(1);
   });
 
   // The notebook is Coach Pro's.

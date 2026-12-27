@@ -540,7 +540,8 @@ export default function CoachHomeScreen() {
   const { saves, undo: undoSaves } = useCoachHomeSaves({
     notebook: isCoachPro,
     focused: isFocused,
-    sending: sentText !== null,
+    sending,
+    covered: atStep || calendarOpen,
   });
 
   // The realtime voice call (V3), as today's Coach has it: in the "+" menu,
