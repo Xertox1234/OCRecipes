@@ -4,7 +4,7 @@
  * day sheet and the "+" menu. The parts have their own tests.
  */
 import React from "react";
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { AccessibilityInfo, Alert, AppState, Keyboard } from "react-native";
 import { OpenWeekContext } from "@/components/coach/open-week-context";
 import { messageSent } from "@/lib/composed-uses";
@@ -57,7 +57,17 @@ const {
   replies,
   sendAgain,
   reading,
+  saved,
 } = vi.hoisted(() => ({
+  /** What the Coach wrote in the notebook. */
+  saved: {
+    asked: {} as Record<
+      "notebook" | "focused" | "sending" | "covered",
+      boolean
+    >,
+    saves: [] as object[],
+    undo: vi.fn(),
+  },
   /** Each reply's props, by message. */
   replies: new Map<
     number,
@@ -526,6 +536,12 @@ vi.mock("@/hooks/useCoachPast", () => ({
     close: past.close,
     cancel: past.cancel,
   }),
+}));
+vi.mock("@/hooks/useCoachHomeSaves", () => ({
+  useCoachHomeSaves: (asked: typeof saved.asked) => {
+    saved.asked = asked;
+    return { saves: saved.saves, undo: saved.undo };
+  },
 }));
 vi.mock("@/hooks/useCoachHomeTurn", () => ({
   useCoachHomeTurn: (p: {
@@ -1477,12 +1493,61 @@ describe("CoachHomeScreen: the search", () => {
       expect(put("my own words")).toBe("my own words");
     });
 
-    // A link can put anything here.
+    it("waits for a voice call to end", async () => {
+      voice.active = true;
+      const { rerender } = await openWith(QUESTION);
+      expect(mic.send).not.toHaveBeenCalled();
+      voice.active = false;
+      await act(async () => rerender(<CoachHomeScreen />));
+      expect(mic.send).toHaveBeenCalledExactlyOnceWith(QUESTION);
+    });
+
+    // Only typed as a string: nothing checks it on the way here.
     it.each([[["a", "b"]], ["  "]])("ignores %o", async (bad) => {
       await openWith(bad);
       expect(mic.send).not.toHaveBeenCalled();
       expect(route.setParams).toHaveBeenCalledWith({
         initialMessage: undefined,
+      });
+    });
+  });
+
+  describe("Saved to your notebook", () => {
+    afterEach(() => {
+      saved.saves = [];
+      phone.focused = true;
+      turn.sentText = null;
+      pro.value = true;
+    });
+
+    it("shows what was saved over the chat, with Undo", () => {
+      saved.saves = [
+        { id: 4, type: "preference", content: "You avoid dairy", label: null },
+      ];
+      render(<CoachHomeScreen />);
+      const area = within(screen.getByTestId("coach-chat-area"));
+      expect(area.getByText("You avoid dairy")).toBeTruthy();
+      fireEvent.click(area.getByRole("button", { name: "Undo" }));
+      expect(saved.undo).toHaveBeenCalledTimes(1);
+    });
+
+    it("knows the plan and when a message is on its way", () => {
+      const { rerender } = render(<CoachHomeScreen />);
+      expect(saved.asked).toEqual({
+        notebook: true,
+        focused: true,
+        sending: false,
+        covered: false,
+      });
+      turn.sentText = "Hi";
+      pro.value = false;
+      phone.focused = false;
+      rerender(<CoachHomeScreen />);
+      expect(saved.asked).toEqual({
+        notebook: false,
+        focused: false,
+        sending: true,
+        covered: false,
       });
     });
   });
@@ -1893,6 +1958,15 @@ describe("CoachHomeScreen: cooking", () => {
     view.rerender(<CoachHomeScreen />);
     plus.open = false;
     expect(area.getAttribute("aria-hidden")).toBe("true");
+  });
+
+  // The popup is under the step, so the message must not keep its saves.
+  it("counts as covering the notebook popup until it docks", () => {
+    const view = tapCard(start);
+    expect(saved.asked.covered).toBe(true);
+    turn.sentText = "What can I use instead?";
+    view.rerender(<CoachHomeScreen />);
+    expect(saved.asked).toMatchObject({ covered: false, sending: true });
   });
 
   it("docks and opens again, also after a question was sent", () => {

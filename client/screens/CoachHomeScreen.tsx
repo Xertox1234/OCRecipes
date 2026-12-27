@@ -132,7 +132,9 @@ import { CoachLiveExchange } from "@/components/coach/CoachLiveExchange";
 import { useDayLines } from "@/hooks/useCoachDays";
 import { type PastOutcome, useCoachPast } from "@/hooks/useCoachPast";
 import { useCoachSearch } from "@/hooks/useCoachSearch";
+import { useCoachHomeSaves } from "@/hooks/useCoachHomeSaves";
 import { useCoachTimeline } from "@/hooks/useCoachTimeline";
+import SavedToNotebookPopup from "@/components/coach/SavedToNotebookPopup";
 import { useLocalToday } from "@/hooks/useLocalToday";
 import { ChatBubble } from "@/components/ChatBubble";
 import CoachPlusMenu, {
@@ -535,6 +537,12 @@ export default function CoachHomeScreen() {
     dayLogVisible,
   });
   const turnBusy = isStreaming || sentText !== null || isSendingPhoto;
+  const { saves, undo: undoSaves } = useCoachHomeSaves({
+    notebook: isCoachPro,
+    focused: isFocused,
+    sending,
+    covered: atStep || calendarOpen,
+  });
 
   // The realtime voice call (V3), as today's Coach has it: in the "+" menu,
   // with the bar and Stop above the message box while it runs.
@@ -1491,6 +1499,14 @@ export default function CoachHomeScreen() {
                     onEnd={endSearch}
                   />
                 ) : null}
+                {/* In here, so an open step or calendar covers it. Lower than
+                    the calendar by the difference in their corners, or this
+                    one's would show past it. */}
+                <SavedToNotebookPopup
+                  saves={saves}
+                  onUndo={undoSaves}
+                  top={Spacing.xs + BorderRadius.card - BorderRadius.sm}
+                />
               </View>
               {calendarOpen ? (
                 <CoachCalendar
