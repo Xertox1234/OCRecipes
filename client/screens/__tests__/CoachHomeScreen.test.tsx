@@ -1531,6 +1531,12 @@ describe("CoachHomeScreen: the search", () => {
       expect(saved.undo).toHaveBeenCalledTimes(1);
     });
 
+    it("counts the open calendar as covering it", () => {
+      render(<CoachHomeScreen />);
+      fireEvent.click(screen.getByTestId("coach-day"));
+      expect(saved.asked.covered).toBe(true);
+    });
+
     it("knows the plan and when a message is on its way", () => {
       const { rerender } = render(<CoachHomeScreen />);
       expect(saved.asked).toEqual({

@@ -36,14 +36,20 @@ export function useCoachHomeSaves({
     if (notebook && focused && !sending) checkForSaves();
   }, [notebook, focused, sending, checkForSaves]);
 
+  // The saves last on screen, by identity: a new one makes a new list. Not
+  // read off `covered` when keeping them, as sending docks the step and
+  // leaving closes the calendar.
+  const inView = useRef<UnseenSave[] | null>(null);
   const keep = useEffectEvent(() => {
-    // Read as the message goes, before the step docks for it: Undo was not on
-    // screen, so what was saved waits for the message after.
-    if (!covered) confirm();
+    if (inView.current === saves) confirm();
   });
   useEffect(() => {
     if (sending || !focused) keep();
   }, [sending, focused]);
+  // After the one above: a save that comes in as a message goes was not seen.
+  useEffect(() => {
+    if (focused && !covered) inView.current = saves;
+  }, [focused, covered, saves]);
 
   const seen = useRef(false);
   const seeReminders = useEffectEvent(() => {
