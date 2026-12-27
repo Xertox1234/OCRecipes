@@ -381,16 +381,9 @@ describe("SettingsScreen delete Coach chat", () => {
     expect(question?.message).toContain("What Coach knows");
   });
 
-  it("deletes on yes, and says how it went", () => {
+  it("deletes on yes", () => {
     ask()?.onConfirm();
     expect(mockDeleteCoachChat).toHaveBeenCalledTimes(1);
-    const { onSuccess, onError } = mockDeleteCoachChat.mock.calls[0][1];
-    onSuccess();
-    expect(mockToast.success).toHaveBeenCalledWith("Coach chat deleted");
-    onError();
-    expect(mockToast.error).toHaveBeenCalledWith(
-      "Couldn't delete the chat. Please try again.",
-    );
   });
 });
 

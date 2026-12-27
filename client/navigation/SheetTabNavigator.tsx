@@ -184,7 +184,7 @@ function SheetTabNavigator({
   // Such a screen has a system header. Laid out while it slides up from below
   // the screen, iOS puts that header under the clock, where Back can't be
   // tapped, and leaves it there. So it stays in place, hidden or not. Only
-  // under Coach v2: without it the tab bar follows `progress`.
+  // while the sheet is locked: otherwise the tab bar follows `progress`.
   const staysUp = useEffectEvent(() => v2.sheetLocked && !sheetAtRoot);
   useLayoutEffect(() => {
     if (staysUp()) {
@@ -203,8 +203,8 @@ function SheetTabNavigator({
       );
     }
   }, [sheetOpen, reducedMotion, progress]);
-  // Coach v2 turned off in Settings while such a screen was held up: let the
-  // tab bar back in. Its own effect, so the switch never replays the slide.
+  // Only for the unlocked layout, which nothing but the tests uses now. Goes
+  // with the tab bar.
   useLayoutEffect(() => {
     if (!v2.sheetLocked && !sheetOpen) progress.set(0);
   }, [v2.sheetLocked, sheetOpen, progress]);

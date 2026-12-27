@@ -622,8 +622,8 @@ export function useSendMessage(conversationId: number | null) {
           // back when the server also stopped on disconnect and there was
           // nothing new to fetch. Mark the conversation stale so the next
           // view refetches the finished reply instead of serving this
-          // pre-settle cache (the same mark CoachOverlayContent and CoachChat
-          // set on unmount).
+          // pre-settle cache (the same mark CoachOverlayContent
+          // sets on unmount).
           markChatTurnStale(queryClient, effectiveId);
         } else if (
           !receivedDone &&
@@ -732,17 +732,17 @@ export function useSendMessage(conversationId: number | null) {
   };
 }
 
+/** No caller since the old Coach chat was removed. */
 export function useDeleteChatMessageForRetry() {
   return useMutation({
     mutationFn: async (messageId: number) => {
       await apiRequest("DELETE", `/api/chat/messages/${messageId}`);
     },
     onSuccess: () => {
-      // Intentionally no cache invalidation — CoachChat manages
-      // message state directly during retry to avoid UI flicker.
+      // Intentionally no cache invalidation: a caller manages its message
+      // state during the retry, to avoid flicker.
     },
-    // Its one call site (CoachChat.handleRetry) already sets a visible
-    // streamingError in its own catch — the global net would double it.
+    // A caller must show the failure itself.
     meta: { silentError: true },
   });
 }

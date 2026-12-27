@@ -411,12 +411,7 @@ export default function SettingsScreen() {
               "Every message in your Coach chat is deleted for good, on all your devices. This can't be undone. Your food logs, recipes, plans, side chats and the notes in What Coach knows stay.",
             confirmLabel: "Delete for good",
             destructive: true,
-            onConfirm: () =>
-              deleteCoachChat(undefined, {
-                onSuccess: () => toast.success("Coach chat deleted"),
-                onError: () =>
-                  toast.error("Couldn't delete the chat. Please try again."),
-              }),
+            onConfirm: () => deleteCoachChat(),
           });
           break;
         case "aiSends":

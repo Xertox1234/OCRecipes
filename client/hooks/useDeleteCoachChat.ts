@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 
+import { useToast } from "@/context/ToastContext";
 import { AI_SENDS_KEY } from "@/hooks/useAiSends";
 import { SEARCH_KEY } from "@/hooks/useCoachSearch";
 import { COACH_TIMELINE_KEY, MAIN_COACH_KEY } from "@/hooks/useCoachTimeline";
@@ -9,9 +10,14 @@ import { apiRequest } from "@/lib/query-client";
 import { COACH_DAYS_KEY } from "@/lib/query-keys";
 import { clearChatSearches } from "@/lib/recent-chat-searches";
 
-/** Deletes the whole Coach chat for good, here and on the server. */
+/**
+ * Deletes the whole Coach chat for good, here and on the server, and says how
+ * it went. The toasts are here, not on the `mutate` call: that call's own
+ * callbacks are dropped once its screen is closed.
+ */
 export function useDeleteCoachChat() {
   const queryClient = useQueryClient();
+  const toast = useToast();
   return useMutation({
     mutationFn: async () => {
       await apiRequest("DELETE", "/api/chat/coach");
@@ -35,8 +41,12 @@ export function useDeleteCoachChat() {
       void queryClient.invalidateQueries({
         queryKey: ["/api/chat/conversations"],
       });
+      toast.success("Coach chat deleted");
     },
-    // Settings says it itself.
+    onError: () => {
+      toast.error("Couldn't delete the chat. Please try again.");
+    },
+    // Said just above.
     meta: { silentError: true },
   });
 }
