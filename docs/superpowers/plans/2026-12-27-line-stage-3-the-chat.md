@@ -216,7 +216,7 @@ editUnsent: (id: string) => void; // back into the message line
 - [ ] **Step 2: Watch it fail. Step 3: Implement** where the hook calls `keepUnsent` today. Keep every existing outcome
       (`saved`, `question`, `nothing`, `unread`); change only where the words land. "No signal" comes from
       `useNetworkStatus`, which the offline banner uses. "Newer than the last message at send time" no longer tells two sends
-      apart, so a message is matched by its trimmed words among the questions saved after it was sent, oldest first, skipping
+      apart, so a message is matched by its words, as the server cleans and saves them, among the questions saved after it was sent, oldest first, skipping
       any already matched to another send.
 - [ ] **Step 4: Failing test, then draw it.** `UnsentWords` in `Messages.tsx`: the words in `textSecondary`, on the right, the
       reason and "Try again" under them. Tapping the words puts them back in the message line; a screen reader has that

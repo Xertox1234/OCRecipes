@@ -85,6 +85,12 @@ const CASES: [name: string, text: string, lead: string, rest: string][] = [
   ],
   ["paragraphs", "Rice it is\n\nBoil it.", "Rice it is", "Boil it."],
   ["one sentence", "Still going", "Still going", ""],
+  [
+    "a second sentence that opens with an amount",
+    "Here you go. 1.5 cups of rice is plenty.",
+    "Here you go.",
+    "1.5 cups of rice is plenty.",
+  ],
   ["nothing", "", "", ""],
 ];
 
