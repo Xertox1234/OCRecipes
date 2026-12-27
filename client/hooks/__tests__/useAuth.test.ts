@@ -35,6 +35,7 @@ const {
   mockClearBriefSeen,
   mockClearChatCook,
   mockClearAiNotices,
+  mockClearCookRingAnswer,
   mockClearChatSearches,
   mockClearScheduledCoachReminders,
   mockClearImportBrowserData,
@@ -68,6 +69,7 @@ const {
     mockClearBriefSeen: vi.fn().mockResolvedValue(true),
     mockClearChatCook: vi.fn().mockResolvedValue(true),
     mockClearAiNotices: vi.fn().mockResolvedValue(true),
+    mockClearCookRingAnswer: vi.fn().mockResolvedValue(true),
     mockClearChatSearches: vi.fn().mockResolvedValue(true),
     mockClearScheduledCoachReminders: vi.fn().mockResolvedValue(true),
     mockClearImportBrowserData: vi.fn().mockResolvedValue(true),
@@ -146,6 +148,9 @@ vi.mock("@/lib/coach-brief-seen", () => ({
 }));
 vi.mock("@/lib/ai-notice-log", () => ({
   clearAiNotices: () => mockClearAiNotices(),
+}));
+vi.mock("@/lib/cook-ring-answer", () => ({
+  clearCookRingAnswer: () => mockClearCookRingAnswer(),
 }));
 vi.mock("@/lib/recent-chat-searches", () => ({
   clearChatSearches: () => mockClearChatSearches(),
@@ -1656,6 +1661,7 @@ describe("useAuth", () => {
       // ...and the recipe being cooked in the chat, with its timers.
       expect(mockClearChatCook).toHaveBeenCalled();
       expect(mockClearAiNotices).toHaveBeenCalled();
+      expect(mockClearCookRingAnswer).toHaveBeenCalled();
       expect(mockClearChatSearches).toHaveBeenCalled();
       // ...and the OS-scheduled coach reminders (journal text) plus their global
       // id map (auth audit M2) — same chokepoint, so one path proves all five.

@@ -10,34 +10,31 @@ import {
   StyleSheet,
   View,
 } from "react-native";
-import AsyncStorage from "@react-native-async-storage/async-storage";
 
 import { ThemedText } from "@/components/ThemedText";
 import { Button, KitText } from "@/components/kit";
 import { BorderRadius, FontFamily, Spacing } from "@/constants/theme";
 import { useNotificationPermission } from "@/hooks/useNotificationPermission";
 import { useTheme } from "@/hooks/useTheme";
+import {
+  readCookRingAnswer,
+  saveCookRingAnswer,
+  type CookRingAnswer,
+} from "@/lib/cook-ring-answer";
 import { cookFill } from "./cook-panel-utils";
 
-const ANSWER_KEY = "@ocrecipes/cook_ring_answer";
 const ONLY_OPEN = "Timers only ring while the app is open.";
-
-/** "asked": the phone's own question was shown. Null: not answered here yet. */
-type Answer = "asked" | "later" | null;
 
 export function CookRingNote() {
   const { theme, isDark } = useTheme();
   const { state, canAsk, turnOn } = useNotificationPermission();
-  const [answer, setAnswer] = useState<Answer | undefined>(undefined);
+  const [answer, setAnswer] = useState<CookRingAnswer | undefined>(undefined);
 
   useEffect(() => {
     let gone = false;
-    void AsyncStorage.getItem(ANSWER_KEY)
-      .catch(() => null)
-      .then((saved) => {
-        if (gone) return;
-        setAnswer(saved === "asked" || saved === "later" ? saved : null);
-      });
+    void readCookRingAnswer().then((saved) => {
+      if (!gone) setAnswer(saved);
+    });
     return () => {
       gone = true;
     };
@@ -45,7 +42,7 @@ export function CookRingNote() {
 
   const reply = (next: "asked" | "later") => {
     setAnswer(next);
-    AsyncStorage.setItem(ANSWER_KEY, next).catch(() => {});
+    saveCookRingAnswer(next);
   };
   const allow = async () => {
     // Answered only then: its outcome would stand behind the phone's question.
