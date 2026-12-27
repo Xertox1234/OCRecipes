@@ -45,6 +45,8 @@ interface Props {
   block: RecipeCard | MyRecipeBlock;
   /** Opens screens (cook mode, the recipe page). Absent: read-only. */
   onAction?: (action: Record<string, unknown>) => void;
+  /** Reports what was tapped, for the Coach's next answer. */
+  onTap?: (control: "view" | "cook") => void;
   /**
    * Sends the user's message to the Coach. Absent: read-only. A promise
    * that resolves false means it did not go, so the ask is offered again.
@@ -59,6 +61,7 @@ interface Props {
 export default function RecipeHero({
   block,
   onAction,
+  onTap,
   onAsk,
   asked: sentAsks,
   busy,
@@ -144,13 +147,14 @@ export default function RecipeHero({
             <Button
               variant="secondary"
               size="compact"
-              onPress={() =>
+              onPress={() => {
+                onTap?.("view");
                 onAction({
                   type: "navigate",
                   screen: "FeaturedRecipeDetail",
                   params,
-                })
-              }
+                });
+              }}
               accessibilityLabel="Open the recipe page"
             >
               Open the recipe page
@@ -227,7 +231,8 @@ export default function RecipeHero({
             {onAction && hasSteps ? (
               <Button
                 size="compact"
-                onPress={() =>
+                onPress={() => {
+                  onTap?.("cook");
                   onAction({
                     type: "navigate",
                     screen: "CookMode",
@@ -237,8 +242,8 @@ export default function RecipeHero({
                       title: recipe.title,
                       servings: chosen,
                     },
-                  })
-                }
+                  });
+                }}
                 accessibilityLabel={`Start cooking ${recipe.title}`}
               >
                 Start cooking

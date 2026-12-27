@@ -28,18 +28,35 @@ import { Receipt } from "@/components/kit/Receipt";
 import { receiptSpoken } from "@/components/kit/receipt-utils";
 import { Spacing } from "@/constants/theme";
 import { focusForScreenReader } from "@/lib/a11y-focus";
+import { recordCardTap } from "@/lib/coach-card-tap-store";
 import { useTappedPlaces } from "@/lib/composed-uses";
 import type { CoachBlock } from "@shared/schemas/coach-blocks";
+import type { CardTapControl } from "@shared/schemas/coach-card-taps";
 import type { WriteCardEdits } from "@shared/schemas/coach-write-cards";
 import { isFinderBlockType } from "@shared/schemas/recipe-finder";
 import {
   blockReceipt,
   drawsOwnLine,
   hasFinderCard,
+  isCard,
   isClosedSaveCard,
   sameCardState,
   shownWhenFolded,
 } from "./card-host-utils";
+
+function noteCardTap(
+  messageId: number,
+  blockIndex: number,
+  control: CardTapControl,
+  itemIndex?: number,
+): void {
+  recordCardTap({
+    messageId,
+    blockIndex,
+    control,
+    ...(itemIndex !== undefined && { itemIndex }),
+  });
+}
 
 function CoachCardHostInner({
   messageId,
@@ -107,7 +124,11 @@ function CoachCardHostInner({
   const isLiveCard = (block: CoachBlock) =>
     block.type === "write_card" && block.cardId === liveCardId;
   // Nothing to draw takes no space either.
-  if (!blocks.some((b) => live || isLiveCard(b) || shownWhenFolded(b))) {
+  if (
+    !blocks.some(
+      (b) => (live && isCard(b)) || isLiveCard(b) || shownWhenFolded(b),
+    )
+  ) {
     return null;
   }
 
@@ -133,6 +154,8 @@ function CoachCardHostInner({
         usedKeys={usedKeys}
         replyInFlight={replyInFlight}
         onAction={active ? onAction : undefined}
+        // Told to the Coach with the next message (roadmap C2).
+        onCardTap={active ? noteCardTap : undefined}
         onQuickReply={
           // A card with several asks (the recipe card) names its own key.
           active ? (message, k) => onQuickReply(message, k ?? key) : undefined
@@ -196,6 +219,7 @@ function CoachCardHostInner({
       style={styles.cards}
     >
       {blocks.map((block, index) => {
+        if (!isCard(block)) return null;
         const slot = (stage: "card" | "receipt", node: React.ReactNode) => (
           // One slot per block: when it folds to a receipt or opens again,
           // it morphs in place instead of jumping.

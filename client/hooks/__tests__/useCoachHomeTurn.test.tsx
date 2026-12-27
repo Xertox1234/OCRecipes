@@ -1,11 +1,14 @@
 // @vitest-environment jsdom
 import React from "react";
 import { act, renderHook } from "@testing-library/react";
+import { AccessibilityInfo } from "react-native";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 import { useCoachHomeTurn } from "../useCoachHomeTurn";
 import { refreshCoachTimeline } from "@/hooks/useCoachTimeline";
+import { getViewedCoachConversation } from "@/hooks/useCoachUnreadReplies";
+import { clearCardTaps, recordCardTap } from "@/lib/coach-card-tap-store";
 import { QUERY_KEYS } from "@/lib/query-keys";
 
 const { stream, main, photo } = vi.hoisted(() => ({
@@ -25,6 +28,7 @@ const { stream, main, photo } = vi.hoisted(() => ({
     startStream: vi.fn(),
     options: null as null | {
       trackText?: boolean;
+      notifyWhenAway?: boolean;
       onDone: (fullText: string, blocks?: unknown[]) => void;
       onError: (message: string, code?: string) => void;
     },
@@ -73,8 +77,9 @@ function setup(
   const scrollToEnd = vi.fn();
   const onHandoffResend = vi.fn();
   const hook = renderHook(
-    () =>
+    ({ focused }: { focused: boolean }) =>
       useCoachHomeTurn({
+        focused,
         pages,
         openCard,
         scrollToEnd,
@@ -84,6 +89,7 @@ function setup(
         screenContext,
       }),
     {
+      initialProps: { focused: true },
       wrapper: ({ children }) => (
         <QueryClientProvider client={client}>{children}</QueryClientProvider>
       ),
@@ -133,6 +139,36 @@ describe("useCoachHomeTurn", () => {
   it("does not track the reply's text on the screen", () => {
     setup();
     expect(stream.options?.trackText).toBe(false);
+  });
+
+  // "Coach replied, tap to open", when the answer lands on another page.
+  it("marks the chat as seen only while it is in front", () => {
+    const { client, rerender } = setup();
+    expect(stream.options?.notifyWhenAway).toBe(true);
+    expect(getViewedCoachConversation(client)).toBe(7);
+    rerender({ focused: false });
+    expect(getViewedCoachConversation(client)).toBeNull();
+    rerender({ focused: true });
+    expect(getViewedCoachConversation(client)).toBe(7);
+  });
+
+  it("tells the Coach what was tapped on its cards, once", async () => {
+    clearCardTaps();
+    const tap = { messageId: 4, blockIndex: 1, control: "button" } as const;
+    recordCardTap(tap);
+    const { result } = setup();
+    await act(async () => void (await result.current.send("and then?")));
+    expect(stream.startStream).toHaveBeenLastCalledWith(7, "and then?", {
+      writeCards: true,
+      homeCards: true,
+      cardTaps: [tap],
+    });
+    act(() => stream.options?.onError("lost"));
+    await act(async () => void (await result.current.send("again")));
+    expect(stream.startStream).toHaveBeenLastCalledWith(7, "again", {
+      writeCards: true,
+      homeCards: true,
+    });
   });
 
   it("gives the question back and shows the limit banner at the daily limit", async () => {
@@ -211,6 +247,22 @@ describe("useCoachHomeTurn", () => {
       await act(async () => void (await result.current.send("an apple")));
       act(() => stream.options?.onDone("Logged.", [card("saved")]));
       expect(invalidate).toHaveBeenCalledWith(summary);
+    });
+
+    // Its card comes already saved, so no Save tap says so.
+    it("is said with the reply, for a screen reader", async () => {
+      const say = vi.spyOn(AccessibilityInfo, "announceForAccessibility");
+      const { result } = setup();
+      await act(async () => void (await result.current.send("an apple")));
+      const saved = { ...card("saved"), receipt: "✓ Logged 1 apple" };
+      act(() => stream.options?.onDone("There you go.", [saved]));
+      expect(say).toHaveBeenLastCalledWith(
+        "There you go. Logged 1 apple. Undo is on the card.",
+      );
+      act(() => stream.options?.onDone("", [saved]));
+      expect(say).toHaveBeenLastCalledWith(
+        "Logged 1 apple. Undo is on the card.",
+      );
     });
 
     it("leaves them alone for a card that waits on Save", async () => {
@@ -774,6 +826,7 @@ describe("useCoachHomeTurn: the question saved before the answer", () => {
     const hook = renderHook(
       (props: { messages: typeof asked | null }) =>
         useCoachHomeTurn({
+          focused: true,
           pages: props.messages ? [props.messages] : [],
           openCard: null,
           scrollToEnd: vi.fn(),

@@ -268,6 +268,7 @@ function renderBlock(
         <RecipeHero
           block={block}
           onAction={onAction}
+          onTap={onTap}
           onAsk={
             onQuickReply
               ? (m, which) =>

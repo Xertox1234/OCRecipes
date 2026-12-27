@@ -61,7 +61,6 @@ const BLOCK_NAMES: Record<string, string> = {
   recipe_questions: "Recipe questions",
   suggestion_list: "Suggestions",
   weekly_report: "Weekly report",
-  memory_refs: "What I remembered",
   checked_trail: "What I checked",
 };
 
@@ -220,9 +219,22 @@ export function askAgainTexts(
 
 const ONE_TIME = new Set(["quick_replies", "form"]);
 
+/** The notes a reply used are named under it, not drawn as a card. */
+export function isCard(block: CoachBlock): boolean {
+  return block.type !== "memory_refs";
+}
+
+/** The notes (by id) a reply used, or null. */
+export function rememberedNotes(
+  blocks: readonly CoachBlock[],
+): readonly number[] | null {
+  for (const b of blocks) if (b.type === "memory_refs") return b.ids;
+  return null;
+}
+
 /** Kept (as a receipt) once its reply is no longer the newest. */
 export function shownWhenFolded(block: CoachBlock): boolean {
-  return !ONE_TIME.has(block.type);
+  return isCard(block) && !ONE_TIME.has(block.type);
 }
 
 /** The newest Coach reply in the timeline: its cards stay open. */

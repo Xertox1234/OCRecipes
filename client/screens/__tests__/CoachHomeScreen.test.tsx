@@ -58,7 +58,9 @@ const {
   sendAgain,
   reading,
   saved,
+  stale,
 } = vi.hoisted(() => ({
+  stale: vi.fn(),
   /** What the Coach wrote in the notebook. */
   saved: {
     asked: {} as Record<
@@ -180,6 +182,7 @@ const {
   },
   chat: { focusField: (_focused: boolean) => {} },
   turn: {
+    focused: false,
     sentText: null as string | null,
     unsureQuestion: null as number | null,
     screenContext: undefined as string | undefined,
@@ -543,12 +546,20 @@ vi.mock("@/hooks/useCoachHomeSaves", () => ({
     return { saves: saved.saves, undo: saved.undo };
   },
 }));
+vi.mock("@/hooks/useStaleReminders", () => ({ useStaleReminders: stale }));
+vi.mock("@/components/coach/MemoryRefsTag", () => ({
+  default: (p: { ids: readonly number[] }) => (
+    <p>{`from the notebook ${p.ids.join()}`}</p>
+  ),
+}));
 vi.mock("@/hooks/useCoachHomeTurn", () => ({
   useCoachHomeTurn: (p: {
+    focused: boolean;
     screenContext?: string;
     pages: { id: number }[][];
     scrollToEnd: () => void;
   }) => {
+    turn.focused = p.focused;
     turn.screenContext = p.screenContext;
     turn.pages = p.pages;
     turn.scrollToEnd = p.scrollToEnd;
@@ -713,6 +724,25 @@ describe("CoachHomeScreen: the Today line", () => {
     expect(plus.disabled).toBe(true);
     act(() => line.props.onClosed());
     expect(chatHidden()).toBeNull();
+  });
+});
+
+describe("CoachHomeScreen: what the Coach remembered", () => {
+  it("names the notes a reply used, under it", () => {
+    const used = {
+      ...reply,
+      metadata: { blocks: [{ type: "memory_refs", ids: [5, 6] }] },
+    };
+    timeline.value = { ...loaded, data: { pages: [{ messages: [used] }] } };
+    render(<CoachHomeScreen />);
+    render(<>{list.props.renderMessage({ message: used })}</>);
+    expect(screen.getByText("from the notebook 5,6")).toBeTruthy();
+  });
+
+  it("clears old phone reminders, and says when the chat is in front", () => {
+    render(<CoachHomeScreen />);
+    expect(stale).toHaveBeenLastCalledWith(true);
+    expect(turn.focused).toBe(true);
   });
 });
 

@@ -33,6 +33,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { CoachChatBase } from "@/components/coach/CoachChatBase";
+import MemoryRefsTag from "@/components/coach/MemoryRefsTag";
 import {
   HoldToTalkMic,
   VoicePanel,
@@ -51,6 +52,7 @@ import {
   replyText,
   latestAssistantId,
   liveCard,
+  rememberedNotes,
   pastCards,
   timelineCards,
 } from "@/components/coach/card-host-utils";
@@ -133,6 +135,7 @@ import { useDayLines } from "@/hooks/useCoachDays";
 import { type PastOutcome, useCoachPast } from "@/hooks/useCoachPast";
 import { useCoachSearch } from "@/hooks/useCoachSearch";
 import { useCoachHomeSaves } from "@/hooks/useCoachHomeSaves";
+import { useStaleReminders } from "@/hooks/useStaleReminders";
 import { useCoachTimeline } from "@/hooks/useCoachTimeline";
 import SavedToNotebookPopup from "@/components/coach/SavedToNotebookPopup";
 import { useLocalToday } from "@/hooks/useLocalToday";
@@ -438,6 +441,7 @@ export default function CoachHomeScreen() {
     if (!sheets.searchOpen) endSearch();
     listRef.current?.scrollToEnd();
   };
+  const isFocused = useIsFocused();
   const {
     inputText,
     setInputText,
@@ -461,6 +465,7 @@ export default function CoachHomeScreen() {
     photoUnderWay,
     conversationId,
   } = useCoachHomeTurn({
+    focused: isFocused,
     pages,
     openCard,
     scrollToEnd: showNewest,
@@ -470,7 +475,6 @@ export default function CoachHomeScreen() {
     screenContext: cook ? cookQuestionContext(cook, cookedRecipe) : undefined,
   });
 
-  const isFocused = useIsFocused();
   const { screenReaderEnabled, reducedMotion } = useAccessibility();
   const months = useMemo(
     () => rowMonths([...pastRows, ...rows]),
@@ -537,6 +541,7 @@ export default function CoachHomeScreen() {
     dayLogVisible,
   });
   const turnBusy = isStreaming || sentText !== null || isSendingPhoto;
+  useStaleReminders(isCoachPro);
   const { saves, undo: undoSaves } = useCoachHomeSaves({
     notebook: isCoachPro,
     focused: isFocused,
@@ -1030,6 +1035,7 @@ export default function CoachHomeScreen() {
       const text = replyText(m.content, blocks);
       const made = recipesByMessage.get(m.id);
       const savedId = savedIds.get(m.id) ?? made?.savedRecipeId ?? null;
+      const remembered = rememberedNotes(blocks);
       return (
         <CoachHomeReply
           message={m}
@@ -1063,6 +1069,7 @@ export default function CoachHomeScreen() {
             adjustChoices={adjustChoices}
             askText={askTexts.get(m.id) ?? null}
           />
+          {remembered ? <MemoryRefsTag ids={remembered} flush /> : null}
           {made ? (
             <CoachGeneratedRecipe
               messageId={m.id}

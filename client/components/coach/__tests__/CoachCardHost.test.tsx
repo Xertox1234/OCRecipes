@@ -10,6 +10,7 @@ import {
   tapped,
   updateUse,
 } from "@/lib/composed-uses";
+import { clearCardTaps, takeCardTaps } from "@/lib/coach-card-tap-store";
 import { COMPOSED_CARD_SAMPLES } from "@shared/constants/composed-card-samples";
 import type { CoachBlock } from "@shared/schemas/coach-blocks";
 
@@ -24,6 +25,8 @@ vi.mock("@/components/coach/blocks", () => ({
     onQuickReply?: (m: string, k?: string) => void;
     blockKey?: string;
     blockIndex?: number;
+    messageId?: number;
+    onCardTap?: (messageId: number, place: number, control: string) => void;
     askAgain?: { onPress: () => void; disabled: boolean };
     finder?: { onLockedButton: () => void };
     adjustChoices?: Map<string, unknown>;
@@ -44,6 +47,13 @@ vi.mock("@/components/coach/blocks", () => ({
             {`ask ${p.blockKey}`}
           </button>
         </>
+      ) : null}
+      {p.onCardTap ? (
+        <button
+          onClick={() => p.onCardTap?.(p.messageId!, p.blockIndex!, "view")}
+        >
+          {`tap ${p.blockKey}`}
+        </button>
       ) : null}
       {p.askAgain ? (
         <button disabled={p.askAgain.disabled} onClick={p.askAgain.onPress}>
@@ -111,6 +121,46 @@ describe("CoachCardHost", () => {
     renderComponent(host(true));
     expect(screen.getByText("card recipe_card active")).toBeTruthy();
     expect(screen.getByText("card quick_replies active")).toBeTruthy();
+  });
+
+  // Shown under the reply as "From your notebook", not as a card.
+  it("draws no card for the notes a reply used", () => {
+    const only = (live: boolean, shown: unknown[]) => (
+      <CoachCardHost
+        {...search}
+        messageId={5}
+        blocks={shown as CoachBlock[]}
+        content="Here you go"
+        live={live}
+        liveCardId={null}
+        replyInFlight={false}
+        usedKeys={new Set()}
+        onAction={vi.fn()}
+        onQuickReply={vi.fn()}
+        cardEdits={{}}
+        onWriteCardEdit={vi.fn()}
+      />
+    );
+    const notes = { type: "memory_refs", ids: [3] };
+    const { container, rerender } = renderComponent(only(true, [notes]));
+    expect(container.textContent).toBe("");
+    rerender(only(false, [notes]));
+    expect(container.textContent).toBe("");
+    rerender(only(true, [blocks[0], notes]));
+    expect(screen.getByText("card recipe_card active")).toBeTruthy();
+    expect(screen.queryByText(/memory_refs/)).toBeNull();
+  });
+
+  it("notes what is tapped on a card that acts", () => {
+    clearCardTaps();
+    const { rerender } = renderComponent(host(true, [2, 3]));
+    fireEvent.click(screen.getByText("tap 5-0"));
+    expect(takeCardTaps(() => true)).toEqual([
+      { messageId: 5, blockIndex: 2, control: "view" },
+    ]);
+    rerender(host(false, [2, 3]));
+    fireEvent.click(screen.getByLabelText(/Chicken wrap/));
+    expect(screen.queryByText("tap 5-0")).toBeNull();
   });
 
   it("tells a card its place in the stored message", () => {
