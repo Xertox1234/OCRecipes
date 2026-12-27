@@ -138,6 +138,7 @@ import { useStaleReminders } from "@/hooks/useStaleReminders";
 import { useCoachTimeline } from "@/hooks/useCoachTimeline";
 import SavedToNotebookPopup from "@/components/coach/SavedToNotebookPopup";
 import { useLocalToday } from "@/hooks/useLocalToday";
+import { placeUnsent } from "@/components/coach/unsent-utils";
 import { UnsentWords, YourWords } from "@/components/coach/Messages";
 import CoachPlusMenu, {
   CoachScanButton,
@@ -998,13 +999,32 @@ export default function CoachHomeScreen() {
   };
 
   const replyInFlight = sentText !== null;
+  // Words that weren't sent stay where they were said: above what was saved
+  // since, or at the end.
+  const { passed, waiting } = useMemo(
+    () => placeUnsent(unsent, rows),
+    [unsent, rows],
+  );
+  const passedBusy = passed.size > 0 && composerBusy;
+  const unsentRef = useRef({ retryUnsent, editUnsent });
+  useEffect(() => {
+    unsentRef.current = { retryUnsent, editUnsent };
+  });
+  const onRetryUnsent = useCallback(
+    (id: string) => void unsentRef.current.retryUnsent(id),
+    [],
+  );
+  const onEditUnsent = useCallback(
+    (id: string) => unsentRef.current.editUnsent(id),
+    [],
+  );
   // An older reply's menu grows down from where it was held. A message sent
   // follows the end again, whether or not the menu is still open.
   const [olderMenuOpen, setOlderMenuOpen] = useState(false);
   if (olderMenuOpen && replyInFlight) setOlderMenuOpen(false);
   // Drawn big. It shrinks as a message is sent, while the chat moves anyway,
   // and stays small above a question that got no answer.
-  const askedSince = replyInFlight || unsent.length > 0;
+  const askedSince = replyInFlight || waiting.length > 0;
   const newestReplyId = useMemo(
     () => (askedSince ? null : closingReplyId(rows)),
     [askedSince, rows],
@@ -1193,11 +1213,32 @@ export default function CoachHomeScreen() {
           {row.message.id === foundId ? (
             <FoundMark label={foundLabel} claimFocus={claimFocus} />
           ) : null}
+          {passed.get(row.message.id)?.map((u) => (
+            <UnsentWords
+              key={u.id}
+              id={u.id}
+              text={u.text}
+              reason={u.reason}
+              canRetry={u.canRetry}
+              busy={passedBusy}
+              onRetry={onRetryUnsent}
+              onEdit={onEditUnsent}
+            />
+          ))}
           {drawn}
         </View>
       ) : null;
     },
-    [drawMessage, foundId, foundLabel, claimFocus],
+    [
+      drawMessage,
+      foundId,
+      foundLabel,
+      claimFocus,
+      passed,
+      passedBusy,
+      onRetryUnsent,
+      onEditUnsent,
+    ],
   );
   // The list redraws a row only when its data or this changes.
   const rowContext = useMemo(
@@ -1222,6 +1263,8 @@ export default function CoachHomeScreen() {
       readAloudOff,
       speakingMessageId,
       canRetry,
+      passed,
+      passedBusy,
     }),
     [
       foundId,
@@ -1244,15 +1287,29 @@ export default function CoachHomeScreen() {
       readAloudOff,
       speakingMessageId,
       canRetry,
+      passed,
+      passedBusy,
     ],
   );
 
   // The exchange in flight: the question at once, then the streaming reply,
   // held until the saved copy arrives in the timeline.
-  // Words that weren't sent come after it: it is saved above them.
+  // Words that weren't sent before it stay above it.
   const liveFooter =
-    sentText === null && unsent.length === 0 ? null : (
+    sentText === null && waiting.length === 0 ? null : (
       <>
+        {waiting.map((u) => (
+          <UnsentWords
+            key={u.id}
+            id={u.id}
+            text={u.text}
+            reason={u.reason}
+            canRetry={u.canRetry}
+            busy={composerBusy}
+            onRetry={onRetryUnsent}
+            onEdit={onEditUnsent}
+          />
+        ))}
         {sentText === null ? null : (
           <CoachLiveExchange
             sentText={sentText}
@@ -1265,15 +1322,6 @@ export default function CoachHomeScreen() {
             wordsRef={messageRef}
           />
         )}
-        {unsent.map((u) => (
-          <UnsentWords
-            key={u.id}
-            {...u}
-            busy={composerBusy}
-            onRetry={(id) => void retryUnsent(id)}
-            onEdit={editUnsent}
-          />
-        ))}
       </>
     );
 

@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { type CoachSend, sameWords, sendFates } from "../unsent-utils";
+import {
+  type CoachSend,
+  placeUnsent,
+  sameWords,
+  sendFates,
+} from "../unsent-utils";
 import type { TimelineMessage } from "../timeline-utils";
 
 const send = (id: string, over: Partial<CoachSend> = {}): CoachSend => ({
@@ -127,5 +132,59 @@ describe("sendFates", () => {
       question: 11,
       answered: true,
     });
+  });
+});
+
+describe("placeUnsent", () => {
+  /** The rows of a chat, oldest first, as the list has them. */
+  const chat = (...messages: TimelineMessage[]) =>
+    messages.map((message) => ({ kind: "message", message }) as const);
+  const place = (
+    sends: CoachSend[],
+    rows: Parameters<typeof placeUnsent>[1],
+  ) => {
+    const { passed, waiting } = placeUnsent(sends, rows);
+    return {
+      passed: [...passed].map(([id, s]) => [id, s.map((u) => u.id)]),
+      waiting: waiting.map((u) => u.id),
+    };
+  };
+
+  it("waits at the end until something newer is saved, then stays above it", () => {
+    const sends = [send("a"), send("b"), send("c", { after: 12 })];
+    const old = chat(row(9, "user"), row(10, "assistant"));
+    expect(place(sends, old)).toEqual({
+      passed: [],
+      waiting: ["a", "b", "c"],
+    });
+    const newer = chat(row(11, "user", "a stew"), row(12, "assistant"));
+    expect(place(sends, [...old, ...newer])).toEqual({
+      passed: [[11, ["a", "b"]]],
+      waiting: ["c"],
+    });
+  });
+
+  it("goes above everything when the chat was empty", () => {
+    const rows = chat(row(3, "user", "a stew"));
+    expect(place([send("a", { after: null })], rows).passed).toEqual([
+      [3, ["a"]],
+    ]);
+  });
+
+  it("goes by the time when the chat wasn't read yet", () => {
+    const rows = chat(
+      row(3, "user", "a stew", { createdAt: "2026-12-27T11:59:00Z" }),
+      row(4, "user", "a salad"),
+    );
+    const early = send("a", { after: null, loaded: false });
+    expect(place([early], rows).passed).toEqual([[4, ["a"]]]);
+  });
+
+  it("never goes with a message that isn't drawn", () => {
+    const hidden = row(11, "user", "x", { role: "system" });
+    expect(place([send("a")], chat(hidden)).waiting).toEqual(["a"]);
+    expect(
+      place([send("a")], chat(hidden, row(12, "user", "a stew"))).passed,
+    ).toEqual([[12, ["a"]]]);
   });
 });

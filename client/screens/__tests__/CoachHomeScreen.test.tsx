@@ -202,6 +202,9 @@ const {
       text: string;
       reason: string;
       canRetry: boolean;
+      after: number | null;
+      loaded: boolean;
+      sentAt: number;
     }[],
     retryUnsent: vi.fn(),
     editUnsent: vi.fn(),
@@ -910,11 +913,18 @@ describe("CoachHomeScreen: under a reply", () => {
   });
 
   describe("with a message that wasn't sent", () => {
+    /** Failed after the newest message, unless said otherwise. */
+    const unsent = (id: string, text: string, after = 6) => ({
+      id,
+      text,
+      reason: "No.",
+      canRetry: true,
+      after,
+      loaded: true,
+      sentAt: 0,
+    });
     beforeEach(() => {
-      turn.unsent = [
-        { id: "send-1", text: "a soup", reason: "No.", canRetry: true },
-        { id: "send-2", text: "a stew", reason: "No.", canRetry: true },
-      ];
+      turn.unsent = [unsent("send-1", "a soup"), unsent("send-2", "a stew")];
     });
     afterEach(() => {
       turn.unsent = [];
@@ -944,15 +954,42 @@ describe("CoachHomeScreen: under a reply", () => {
       expect(turn.retryUnsent).not.toHaveBeenCalled();
     });
 
-    it("draws what is being sent above it, where it will be saved", () => {
+    it("draws what is being sent below it, in the order it was said", () => {
       turn.sentText = "and now?";
       render(<CoachHomeScreen />);
       const drawn = footer();
       const text = drawn.container.textContent ?? "";
-      expect(text.indexOf("a soup")).toBeGreaterThan(text.indexOf("and now?"));
+      expect(text.indexOf("and now?")).toBeGreaterThan(text.indexOf("a stew"));
       turn.retryUnsent.mockClear();
       fireEvent.click(drawn.getAllByLabelText("Try again")[0]);
       expect(turn.retryUnsent).not.toHaveBeenCalled();
+    });
+
+    it("keeps it above what was saved after it, and that reply big", () => {
+      // Failed after 4; 5 and 6 were asked and answered since.
+      turn.unsent = [unsent("send-1", "a soup", 4)];
+      const view = render(<CoachHomeScreen />);
+      expect(list.props.footer).toBeNull();
+      expect(list.props.extraData).toMatchObject({ newestReplyId: 6 });
+      const row = (message: typeof asked) =>
+        render(<>{list.props.renderMessage({ message })}</>);
+      const drawn = row(asked);
+      const text = drawn.container.textContent ?? "";
+      expect(text.indexOf("a soup")).toBeGreaterThan(-1);
+      expect(text.indexOf(asked.content)).toBeGreaterThan(
+        text.indexOf("a soup"),
+      );
+      fireEvent.click(drawn.getByLabelText("Try again"));
+      expect(turn.retryUnsent).toHaveBeenCalledWith("send-1");
+      fireEvent.click(drawn.getByText("a soup"));
+      expect(turn.editUnsent).toHaveBeenCalledWith("send-1");
+      drawn.unmount();
+      expect(row(answer).container.textContent).not.toContain("a soup");
+      // Gone or busy, the list has to draw the row again.
+      const before = list.props.extraData;
+      turn.checkingChat = true;
+      view.rerender(<CoachHomeScreen />);
+      expect(list.props.extraData).not.toEqual(before);
     });
   });
 
@@ -2143,7 +2180,17 @@ describe("CoachHomeScreen: the AI notice", () => {
     expect(keys().at(-1)).toBe("ai-after-start");
     // The first question of all didn't go: it is there, and so is the notice.
     turn.sentText = null;
-    turn.unsent = [{ id: "s", text: "Hi", reason: "No.", canRetry: true }];
+    turn.unsent = [
+      {
+        id: "s",
+        text: "Hi",
+        reason: "No.",
+        canRetry: true,
+        after: null,
+        loaded: true,
+        sentAt: 0,
+      },
+    ];
     rerender(<CoachHomeScreen />);
     expect(screen.queryByText("What are we cooking today?")).toBeNull();
     expect(keys().at(-1)).toBe("ai-after-start");
