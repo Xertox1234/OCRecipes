@@ -31,7 +31,7 @@ const ALLOWED = new Set<string>();
 // bare dot or bar that carries no text or icon, so the lighter text tone is
 // the intended fill there:
 const FILL_ALLOWED = new Set([
-  "navigation/MainTabNavigator.tsx", // 8px unread dots
+  "components/NewDot.tsx", // 11px "something new" dot
   "components/CalorieBudgetBar.tsx", // progress bar fill
   "components/coach/CoachCalendar.tsx", // 5px dot under a day
   "components/coach/CoachTodayLine.tsx", // progress bar fill

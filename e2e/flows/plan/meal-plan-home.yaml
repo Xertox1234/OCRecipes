@@ -16,15 +16,11 @@ env:
       USERNAME: ${USERNAME}
       PASSWORD: ${PASSWORD}
 
-# Navigate to Plan tab (tabBarButtonTestID handle from MainTabNavigator.tsx)
 - runFlow:
-    file: ../../helpers/tap-tab.yaml
-    env:
-      TAB: "tab-plan"
+    file: ../../helpers/open-plan-page.yaml
 
 # Verify meal plan home elements. The action row's buttons expose a11y
-# labels, not their visible text ("Browse Recipes", not "Recipes"), and tab
-# switches can briefly re-flash the splash overlay — wait with margin.
+# labels, not their visible text ("Browse Recipes", not "Recipes").
 - extendedWaitUntil:
     visible: "Browse Recipes"
     timeout: 15000

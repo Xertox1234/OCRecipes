@@ -1,0 +1,80 @@
+appId: com.ocrecipes.app
+
+# Open one of the app's areas from the Coach's side menu and confirm it opened.
+# The app has no tab bar: it starts on the Coach, and the menu is the way out.
+#
+#   - runFlow:
+#       file: ../../helpers/open-area.yaml
+#       env:
+#         AREA: "You"
+#         SHOWS: "YOUR LIBRARY"
+#
+# AREA is the menu row's label (client/components/coach/coach-drawer-utils.ts).
+# SHOWS is a text the area's first page has, not the chat's or the menu's. Both
+# are full-string regexes.
+#
+# "Did it open?" is asked of the "Back to your Coach" button, which exists only
+# outside the chat. SHOWS alone cannot answer it on Android: a page kept mounted
+# under the chat is in Maestro's view tree, so Home's greeting "shows" while the
+# chat is in front (Android emulator, 2026-12-27). For the same reason, wait for
+# that button to go, not for a text of the chat, to know the chat is back.
+#
+# Works from the chat and from any other area: those carry a "Back to your
+# Coach" button, tapped first. An area opened again shows its first page.
+#
+# Why the loop: on the iOS macos-26 runner a tap is sometimes lost. Maestro
+# finds the button, taps it and reports success, but nothing happens, and it
+# does not re-tap on its own (seen on the old tab bar, runs 40583018319 and
+# 40548172630). So each round opens the menu only if it is shut and taps the
+# row only if it shows, and the last wait fails naming what never appeared.
+# Every tap inside is optional for that reason; the last wait is the contract.
+#
+# The menu button reads "Menu, new recipe" and the You row "You, new recipe"
+# while a generated recipe is unopened, and the Coach button "…, new reply".
+---
+- repeat:
+    times: 3
+    while:
+      visible: "Back to your Coach(, new reply)?"
+    commands:
+      - tapOn:
+          text: "Back to your Coach(, new reply)?"
+          optional: true
+      - extendedWaitUntil:
+          notVisible: "Back to your Coach(, new reply)?"
+          timeout: 5000
+          optional: true
+- extendedWaitUntil:
+    visible: "Menu(, new recipe)?"
+    timeout: 15000
+- repeat:
+    times: 3
+    while:
+      notVisible: "Back to your Coach(, new reply)?"
+    commands:
+      - runFlow:
+          when:
+            notVisible: "${AREA}(, new recipe)?"
+          commands:
+            - tapOn:
+                text: "Menu(, new recipe)?"
+                optional: true
+            - extendedWaitUntil:
+                visible: "${AREA}(, new recipe)?"
+                timeout: 5000
+                optional: true
+      - runFlow:
+          when:
+            visible: "${AREA}(, new recipe)?"
+          commands:
+            - tapOn:
+                text: "${AREA}(, new recipe)?"
+                optional: true
+      - extendedWaitUntil:
+          visible: "Back to your Coach(, new reply)?"
+          timeout: 10000
+          optional: true
+- assertVisible: "Back to your Coach(, new reply)?"
+- extendedWaitUntil:
+    visible: ${SHOWS}
+    timeout: 10000

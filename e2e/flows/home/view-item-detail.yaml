@@ -15,16 +15,15 @@ env:
       USERNAME: ${USERNAME}
       PASSWORD: ${PASSWORD}
 
-# History is not a tab — it lives at Profile → Library → Scan History.
-# The tab tap uses the tabBarButtonTestID handle; the library row's a11y
-# label is "Scan History: N items", so the selector needs the regex suffix
-# (Maestro text matching is full-string).
+# History lives at You → Library → Scan History. The library row's a11y label
+# is "Scan History: N items", so the selector needs the regex suffix (Maestro
+# text matching is full-string).
 - runFlow:
-    file: ../../helpers/tap-tab.yaml
+    file: ../../helpers/open-area.yaml
     env:
-      TAB: "tab-profile"
-# Tab switches can briefly re-flash the splash overlay and the library grid
-# loads its counts async — wait for the row before touching it
+      AREA: "You"
+      SHOWS: "Scan History:.*"
+# The library grid loads its counts async — wait for the row before touching it
 - extendedWaitUntil:
     visible: "Scan History.*"
     timeout: 15000

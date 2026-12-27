@@ -25,10 +25,12 @@ import { GestureDetector, usePanGesture } from "react-native-gesture-handler";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { Logo } from "@/components/Logo";
+import { NewDot } from "@/components/NewDot";
 import { ThemedText } from "@/components/ThemedText";
 import { focusForScreenReader } from "@/lib/a11y-focus";
 import { kitAnimate, useKitMotion } from "@/components/kit/motion";
 import { useKitHaptics } from "@/components/kit/useKitHaptics";
+import { useHasUnreadGeneratedRecipe } from "@/hooks/useGeneratedRecipeNotices";
 import { useTheme } from "@/hooks/useTheme";
 import { useContentWidth } from "@/hooks/useContentWidth";
 import {
@@ -65,6 +67,8 @@ export function CoachDrawer({
   const width = Math.min(MAX_WIDTH, Math.round(columnWidth * 0.82));
   const { reducedMotion } = useKitMotion();
   const haptic = useKitHaptics();
+  // It landed in Saved items, under You.
+  const newRecipe = useHasUnreadGeneratedRecipe();
 
   // Stays mounted through the slide out, then unmounts.
   const [mounted, setMounted] = useState(open);
@@ -205,7 +209,14 @@ export function CoachDrawer({
               style={[styles.divider, { backgroundColor: theme.border }]}
             />
             {personal.map((area) => (
-              <DrawerRow key={area.key} area={area} onPress={pick} />
+              <DrawerRow
+                key={area.key}
+                area={area}
+                onPress={pick}
+                news={
+                  area.key === "you" && newRecipe ? "new recipe" : undefined
+                }
+              />
             ))}
           </ScrollView>
         </Animated.View>
@@ -217,28 +228,34 @@ export function CoachDrawer({
 function DrawerRow({
   area,
   onPress,
+  news,
 }: {
   area: DrawerArea;
   onPress: (area: DrawerArea) => void;
+  /** Something unseen in this area: a dot, and these words when spoken. */
+  news?: string;
 }) {
   const { theme } = useTheme();
   return (
     <Pressable
       onPress={() => onPress(area)}
       accessibilityRole="button"
-      accessibilityLabel={area.label}
+      accessibilityLabel={news ? `${area.label}, ${news}` : area.label}
       style={({ pressed }) => [
         styles.row,
         pressed ? { backgroundColor: theme.backgroundSecondary } : null,
       ]}
     >
-      <Feather
-        name={area.icon}
-        size={20}
-        color={theme.text}
-        accessible={false}
-        importantForAccessibility="no-hide-descendants"
-      />
+      <View>
+        <Feather
+          name={area.icon}
+          size={20}
+          color={theme.text}
+          accessible={false}
+          importantForAccessibility="no-hide-descendants"
+        />
+        {news ? <NewDot testID={`drawer-dot-${area.key}`} /> : null}
+      </View>
       <ThemedText type="body" style={styles.rowLabel}>
         {area.label}
       </ThemedText>

@@ -18,12 +18,13 @@ appId: com.ocrecipes.app
 #
 # Three entry states are possible:
 #   Sign In   — already logged out: both gated blocks skip, contract holds.
-#   Hello.*   — Main app: the logout block walks Profile tab → Settings →
-#               Sign Out → confirms the in-app confirmation sheet.
+#   Search the chat — the signed-in app, on the Coach: the logout block walks
+#               menu → Settings → Sign Out → confirms the in-app
+#               confirmation sheet.
 #   wizard    — a PREVIOUS attempt died mid-onboarding, leaving an account
 #               with onboardingCompleted:false; relaunch routes straight into
-#               the wizard (Get Started / Go back screens), which has no tab
-#               bar and no logout. Without the escape below, one onboarding
+#               the wizard (Get Started / Go back screens), which has no
+#               menu and no logout. Without the escape below, one onboarding
 #               flake would turn the whole retry attempt into a guaranteed
 #               red job. The escape is one linear pass of optional taps in
 #               wizard screen order. The wizard RESUMES AT ITS STRANDED
@@ -41,13 +42,13 @@ appId: com.ocrecipes.app
 #               block.
 ---
 - extendedWaitUntil:
-    visible: "(Sign In|Hello.*|Get Started|Go back)"
+    visible: "(Sign In|Search the chat|Get Started|Go back)"
     timeout: 30000
 
-# Wizard-escape — only when neither Sign In nor Home is showing (see header)
+# Wizard-escape — only when neither Sign In nor the chat is showing (see header)
 - runFlow:
     when:
-      notVisible: "(Sign In|Hello.*)"
+      notVisible: "(Sign In|Search the chat)"
     commands:
       - tapOn:
           text: "Skip.*for now"
@@ -86,7 +87,7 @@ appId: com.ocrecipes.app
           text: "Skip.*for now"
           optional: true
       - extendedWaitUntil:
-          visible: "Hello.*"
+          visible: "Search the chat"
           timeout: 30000
 
 # UI logout — only when authenticated (Main app showing)
@@ -95,17 +96,15 @@ appId: com.ocrecipes.app
       notVisible: "Sign In"
     commands:
       - runFlow:
-          file: tap-tab.yaml
+          file: open-area.yaml
           env:
-            TAB: "tab-profile"
-      # Gear button on ProfileCard (a11y label "Settings"); Settings is a
-      # ProfileStack screen
-      - tapOn: "Settings"
+            AREA: "Settings"
+            SHOWS: "Edit Profile"
       # The row sits below the first screenful.
       - scrollUntilVisible:
           element: "Sign Out"
           direction: DOWN
-          # Clear of the tab bar, which floats over the list.
+          # Clear of the Coach button, which floats over the list.
           centerElement: true
       - tapOn: "Sign Out"
       # In-app ConfirmationModal sheet (issue #908). This was a native

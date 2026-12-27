@@ -88,8 +88,8 @@ interface CoachChatBaseProps {
 }
 
 /**
- * Shared structural shell used by both CoachChat (full-screen FlatList view)
- * and CoachOverlayContent (modal ScrollView view).
+ * Shared structural shell used by both CoachHomeScreen (the full-screen
+ * chat) and CoachOverlayContent (modal ScrollView view).
  *
  * Provides:
  *  - KeyboardAvoidingView wrapper

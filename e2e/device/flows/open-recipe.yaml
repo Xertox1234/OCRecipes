@@ -7,6 +7,11 @@ tags:
 # detail screen writes nothing when it opens; its favourite, add-to-plan
 # and coach buttons are never tapped.
 - runFlow: ../helpers/launch-installed.yaml
+- runFlow:
+    file: ../../helpers/open-area.yaml
+    env:
+      AREA: "Scan & log"
+      SHOWS: "Hello.*"
 
 # Curated cards' labels read "Curated recipe. <title>, … Double tap to view
 # recipe." (or "<title>. Curated recipe. Double tap to view."). Tap the

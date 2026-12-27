@@ -34,15 +34,16 @@ onFlowComplete:
       PASSWORD: ${PASSWORD}
 
 - runFlow:
-    file: ../../helpers/tap-tab.yaml
+    file: ../../helpers/open-area.yaml
     env:
-      TAB: "tab-profile"
+      AREA: "You"
+      SHOWS: "YOUR LIBRARY"
 
 # The switch sits in the settings card, below the library tiles. Scroll to the row's text, but
 # tap the switch by its testID (InlineSettings.tsx), which is the whole row.
 # Centre it: the scroll otherwise stops with the row at the screen's foot, and the switch's
-# centre (y 2086) fell under the tab bar (top 2085), so the tap hit the Profile tab and the
-# switch stayed off (nightly E2E, Android emulator, 2026-12-18).
+# centre once fell under the tab bar of that time (nightly E2E, Android emulator, 2026-12-18).
+# The Coach button floats at the same height now.
 - scrollUntilVisible:
     element: "Plan for my family"
     direction: DOWN
@@ -69,8 +70,8 @@ onFlowComplete:
     when:
       notVisible: "Add a person"
     commands:
-      # The row sits right below the switch, where the scroll above leaves it under the tab bar:
-      # a tap there lands on a tab (measured on the iOS simulator: it opened Coach). Centre it first.
+      # The row sits right below the switch, where the scroll above can leave it under the
+      # floating Coach button: a tap there opens the Coach. Centre it first.
       - scrollUntilVisible:
           element: "Family"
           direction: DOWN
@@ -112,9 +113,7 @@ onFlowComplete:
 
 # The Plan grid now shows the filter chips, with one for the new person.
 - runFlow:
-    file: ../../helpers/tap-tab.yaml
-    env:
-      TAB: "tab-plan"
+    file: ../../helpers/open-plan-page.yaml
 - extendedWaitUntil:
     visible: '\d+ of 28 planned'
     timeout: 15000

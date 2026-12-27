@@ -1,9 +1,9 @@
-// The bottom-tab navigator with its own scene container, so the Coach tab can
-// open as a full-height sheet over the tab it came from (docs/superpowers/
-// specs/2026-12-15-coach-chat-sheet-design.md, Step 0). The stock
-// BottomTabView sets every unfocused tab to `display: none`, which leaves
-// nothing behind the sheet while it is dragged. Same TabRouter, routes,
-// options and BottomTabBar as stock; only the scenes are drawn here.
+// The app's areas, on the bottom-tab router but with no bar drawn: the Coach is
+// the home and slides up as a full-height sheet over the area you came from;
+// the others open from its side menu and lead back with the "Coach" button.
+// Same TabRouter, routes and options as the stock bottom tabs. The scenes are
+// drawn here because the stock view sets every unfocused tab to `display:
+// none`, which leaves nothing behind the sheet while it slides up.
 import React, {
   useCallback,
   useEffect,
@@ -39,7 +39,6 @@ import {
   useNavigationBuilder,
 } from "@react-navigation/native";
 import {
-  BottomTabBar,
   BottomTabBarHeightContext,
   type BottomTabNavigationEventMap,
   type BottomTabNavigationOptions,
@@ -48,20 +47,15 @@ import {
 } from "@react-navigation/bottom-tabs";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import {
-  BorderRadius,
-  FontFamily,
-  Shadows,
-  Spacing,
-  tabBarHeight,
-} from "@/constants/theme";
+import { BorderRadius, FontFamily, Shadows, Spacing } from "@/constants/theme";
+import { NewDot } from "@/components/NewDot";
 import { ThemedText } from "@/components/ThemedText";
 import { useTheme } from "@/hooks/useTheme";
 import { useAccessibility } from "@/hooks/useAccessibility";
+import { useHasUnreadCoachReply } from "@/hooks/useCoachUnreadReplies";
 import { CoachSheetFrame, SHEET_OPEN_MS } from "@/navigation/CoachSheetFrame";
 import { isSheetTakingBack } from "@/hooks/useSheetBackHandler";
 import { isCookStepOpen } from "@/lib/chat-cook-session";
-import { MAIN_TABS_LAYOUT } from "@/navigation/main-tabs-layout";
 import {
   SHEET_ROUTE,
   type SceneRole,
@@ -70,7 +64,7 @@ import {
   sceneRole,
 } from "@/navigation/coach-sheet-utils";
 
-/** Room left under the other areas for the Coach v2 "Coach" button. */
+/** Room left under the other areas for the "Coach" button. */
 export const COACH_BUTTON_ROOM = 64;
 
 /** The stock "fade" tab transition: 150 ms, linear (bottom-tabs FadeSpec). */
@@ -107,8 +101,6 @@ function SheetTabNavigator({
   const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
   const { reducedMotion } = useAccessibility();
-  // Coach v2 (Phase 2): the Coach is the home; no tab bar, no closing it.
-  const v2 = MAIN_TABS_LAYOUT;
 
   const focusedRoute = state.routes[state.index];
   const focusedName = focusedRoute.name;
@@ -143,7 +135,7 @@ function SheetTabNavigator({
 
   // Tabs load when first shown, as with the stock navigator's `lazy` — the
   // tab under the sheet too, so a deep link straight into the Coach still has
-  // something behind it to drag down to.
+  // something behind it while it slides up.
   const [loaded, setLoaded] = useState<string[]>([]);
   const needed = state.routes
     .filter((route) => roleOf(route.name) !== "hidden")
@@ -183,9 +175,8 @@ function SheetTabNavigator({
   const sheetAtRoot = (sheetRoute?.state?.index ?? 0) === 0;
   // Such a screen has a system header. Laid out while it slides up from below
   // the screen, iOS puts that header under the clock, where Back can't be
-  // tapped, and leaves it there. So it stays in place, hidden or not. Only
-  // while the sheet is locked: otherwise the tab bar follows `progress`.
-  const staysUp = useEffectEvent(() => v2.sheetLocked && !sheetAtRoot);
+  // tapped, and leaves it there. So it stays in place, hidden or not.
+  const staysUp = useEffectEvent(() => !sheetAtRoot);
   useLayoutEffect(() => {
     if (staysUp()) {
       progress.set(1);
@@ -203,32 +194,12 @@ function SheetTabNavigator({
       );
     }
   }, [sheetOpen, reducedMotion, progress]);
-  // Only for the unlocked layout, which nothing but the tests uses now. Goes
-  // with the tab bar.
-  useLayoutEffect(() => {
-    if (!v2.sheetLocked && !sheetOpen) progress.set(0);
-  }, [v2.sheetLocked, sheetOpen, progress]);
-
-  // Closing hands back to the tab under the sheet, read when the slide ends.
-  const underRef = useRef(track.under);
   const stateKeyRef = useRef(state.key);
   useLayoutEffect(() => {
-    underRef.current = track.under;
     stateKeyRef.current = state.key;
   });
-  const onClosed = useCallback(() => {
-    navigation.dispatch({
-      ...TabActions.jumpTo(underRef.current),
-      target: stateKeyRef.current,
-    });
-  }, [navigation]);
 
-  // Locked open under Coach v2: no handle, drag, back or escape closes it.
-  // Otherwise by a drag, on the chat itself only.
-  const atChatRoot = sheetAtRoot && !v2.sheetLocked;
-
-  // Coach v2 Android back: on the chat it leaves the app (there is no tab
-  // under it to close to); on another area's first screen it returns to the
+  // Android back: on the chat it leaves the app (the Coach is the home); on another area's first screen it returns to the
   // Coach. Deeper screens are left to their own stack.
   const focusedAtRoot = (focusedRoute.state?.index ?? 0) === 0;
   const backToCoach = useCallback(() => {
@@ -238,7 +209,7 @@ function SheetTabNavigator({
     });
   }, [navigation]);
   useEffect(() => {
-    if (!v2.sheetLocked || !focusedAtRoot) return;
+    if (!focusedAtRoot) return;
     const sub = BackHandler.addEventListener("hardwareBackPress", () => {
       // A root-stack modal (Scan, a detail sheet) over the tabs owns back.
       if (!navigation.isFocused()) return false;
@@ -252,14 +223,11 @@ function SheetTabNavigator({
       return true;
     });
     return () => sub.remove();
-  }, [v2.sheetLocked, focusedAtRoot, sheetOpen, backToCoach, navigation]);
+  }, [focusedAtRoot, sheetOpen, backToCoach, navigation]);
 
-  const barHeight = v2.tabBarHidden
-    ? insets.bottom + COACH_BUTTON_ROOM
-    : tabBarHeight(insets.bottom);
-  const tabBarStyle = useAnimatedStyle(() => ({
-    transform: [{ translateY: progress.get() * (barHeight + 24) }],
-  }));
+  // Screens read this as the tab bar's height (useBottomTabBarHeight): the
+  // room to leave under their content.
+  const roomBelow = insets.bottom + COACH_BUTTON_ROOM;
 
   return render(
     <View style={styles.root}>
@@ -268,10 +236,10 @@ function SheetTabNavigator({
           if (!loaded.includes(route.key)) return null;
           const role = roleOf(route.name);
           const scene = (
-            // Screens pad their bottom by this. The sheet has no tab bar, but
-            // the home indicator (or Android's nav bar) still sits there.
+            // Nothing floats over the Coach, but the home indicator (or
+            // Android's nav bar) still sits there.
             <BottomTabBarHeightContext.Provider
-              value={route.name === SHEET_ROUTE ? insets.bottom : barHeight}
+              value={route.name === SHEET_ROUTE ? insets.bottom : roomBelow}
             >
               {descriptors[route.key].render()}
             </BottomTabBarHeightContext.Provider>
@@ -285,14 +253,7 @@ function SheetTabNavigator({
               testID={`tab-scene-${route.name}`}
             >
               {route.name === SHEET_ROUTE ? (
-                <CoachSheetFrame
-                  open={sheetOpen}
-                  progress={progress}
-                  height={height}
-                  atChatRoot={atChatRoot}
-                  reducedMotion={reducedMotion}
-                  onClosed={onClosed}
-                >
+                <CoachSheetFrame progress={progress} height={height}>
                   {scene}
                 </CoachSheetFrame>
               ) : (
@@ -302,35 +263,14 @@ function SheetTabNavigator({
           );
         })}
       </View>
-      {/* The tab bar slides away while the Coach is open, and leaves the
-          accessibility tree with it. Under Coach v2 there is none. */}
-      {v2.tabBarHidden && !sheetOpen ? (
+      {sheetOpen ? null : (
         <CoachButton bottom={insets.bottom} onPress={backToCoach} />
-      ) : null}
-      {v2.tabBarHidden ? null : (
-        <Animated.View
-          // A real height, not 0: the bar inside is absolutely positioned, and
-          // iOS leaves out of the accessibility tree what lies outside its
-          // parent's bounds.
-          style={[styles.tabBarSlot, { height: barHeight }, tabBarStyle]}
-          pointerEvents={sheetOpen ? "none" : "box-none"}
-          accessibilityElementsHidden={sheetOpen}
-          importantForAccessibility={sheetOpen ? "no-hide-descendants" : "auto"}
-          testID="sheet-tab-bar-slot"
-        >
-          <BottomTabBar
-            state={state}
-            navigation={navigation}
-            descriptors={descriptors}
-            insets={insets}
-          />
-        </Animated.View>
       )}
     </View>,
   );
 }
 
-/** Coach v2: the way back to the chat from the other areas. */
+/** The way back to the chat from the other areas. */
 function CoachButton({
   bottom,
   onPress,
@@ -339,6 +279,7 @@ function CoachButton({
   onPress: () => void;
 }) {
   const { theme } = useTheme();
+  const unread = useHasUnreadCoachReply();
   return (
     <View
       style={[styles.coachButtonSlot, { bottom: bottom + Spacing.sm }]}
@@ -347,7 +288,9 @@ function CoachButton({
       <Pressable
         onPress={onPress}
         accessibilityRole="button"
-        accessibilityLabel="Back to your Coach"
+        accessibilityLabel={
+          unread ? "Back to your Coach, new reply" : "Back to your Coach"
+        }
         style={({ pressed }) => [
           styles.coachButton,
           Shadows.medium,
@@ -367,6 +310,7 @@ function CoachButton({
         >
           Coach
         </ThemedText>
+        {unread ? <NewDot testID="coach-button-dot" inset={1} /> : null}
       </Pressable>
     </View>
   );
@@ -417,9 +361,9 @@ function Scene({
 }
 
 // Same props and options as the stock navigator, so the same type — except
-// that this view ignores the `tabBar` prop and the `lazy` (tabs always load on
-// first show), `popToTopOnBlur`, `freezeOnBlur` and `sceneStyle` options, none
-// of which MainTabNavigator uses. Add them here before relying on them.
+// that this view reads only the `animation` option: no bar is drawn, tabs
+// always load on first show, and `popToTopOnBlur`, `freezeOnBlur` and
+// `sceneStyle` do nothing. Add them here before relying on them.
 // createNavigatorFactory is typed as returning `any`, so an annotation, not a
 // cast, gives it the stock signature.
 export const createSheetTabNavigator: typeof createBottomTabNavigator =
@@ -428,7 +372,6 @@ export const createSheetTabNavigator: typeof createBottomTabNavigator =
 const styles = StyleSheet.create({
   root: { flex: 1 },
   scenes: { flex: 1, overflow: "hidden" },
-  tabBarSlot: { position: "absolute", left: 0, right: 0, bottom: 0 },
   coachButtonSlot: {
     position: "absolute",
     left: 0,

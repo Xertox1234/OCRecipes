@@ -7,43 +7,24 @@ tags:
 # only navigate; nothing here creates, edits or deletes data or calls AI.
 - runFlow: ../helpers/launch-installed.yaml
 
-# Scan is a floating action button on root screens (absent on Coach).
+# The app opens on the Coach; the side menu opens the other areas.
+- runFlow:
+    file: ../../helpers/open-area.yaml
+    env:
+      AREA: "Scan & log"
+      SHOWS: "Hello.*"
 - assertVisible: "Open scan menu"
 
-- runFlow:
-    file: ../../helpers/tap-tab.yaml
-    env:
-      TAB: "tab-plan"
-- extendedWaitUntil:
-    visible: "Browse Recipes"
-    timeout: 15000
-
-# Coach lands on the one Coach chat screen (CoachPro) for every plan (owner
-# decision 2026-11-30); its new-chat button proves the tab rendered. A
-# text-free spinner shows until the plan resolves, hence the margin.
-# The Coach opens as a sheet and its tab bar leaves the accessibility tree,
-# so tap-tab.yaml's "selected" wait can't see it: tap, then wait on the chat.
-- tapOn:
-    id: "tab-coach"
-- extendedWaitUntil:
-    visible: "Start a new coach conversation"
-    timeout: 20000
-
-# The Coach opens as a sheet with no tab bar; its grab handle closes it.
-- tapOn: "Close Coach"
+- runFlow: ../../helpers/open-plan-page.yaml
 
 - runFlow:
-    file: ../../helpers/tap-tab.yaml
+    file: ../../helpers/open-area.yaml
     env:
-      TAB: "tab-profile"
+      AREA: "You"
+      SHOWS: "Profile photo. Tap to change"
+
+- tapOn: "Back to your Coach(, new reply)?"
 - extendedWaitUntil:
-    visible: "Profile photo. Tap to change"
+    notVisible: "Back to your Coach(, new reply)?"
     timeout: 10000
-
-- runFlow:
-    file: ../../helpers/tap-tab.yaml
-    env:
-      TAB: "tab-home"
-- extendedWaitUntil:
-    visible: "Hello.*"
-    timeout: 10000
+- assertVisible: "Message your Coach.*"

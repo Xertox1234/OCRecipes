@@ -7,7 +7,7 @@ export type TabContentA11y = "auto" | "no-hide-descendants";
  * `Tab.Navigator`, not inside it, so `SpeedDial`'s `accessibilityViewIsModal`
  * (iOS-only, sibling-scoped) already correctly traps focus on iOS — but has
  * no effect on Android. Mirror that trap here: `"no-hide-descendants"`
- * removes the tab content (screens + tab bar) from the accessibility tree
+ * removes the tab content (screens + Coach button) from the accessibility tree
  * while the menu is open; `"auto"` restores it once the menu closes. No-op
  * on iOS (React Native ignores `importantForAccessibility` there), so the
  * existing iOS trapping via `accessibilityViewIsModal` is unchanged.

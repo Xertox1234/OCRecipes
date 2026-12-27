@@ -56,7 +56,7 @@ env:
     enabled: true
 # The offer sits just above the composer: pin the list's end first (see the
 # scroll note in recipe-finder.yaml — a row behind the composer still counts
-# as visible, and tapping it lands on the tab bar).
+# as visible, and tapping it misses it).
 - waitForAnimationToEnd
 - scroll
 - tapOn:
@@ -72,15 +72,13 @@ env:
 - tapOn: "Close"
 
 # ── Coach Pro: offer → Yes → adjust card → Generate → recipe card ─────
-- tapOn:
-    id: "tab-coach"
+# One chat for good: there is no new conversation to start. The app opens on it.
 - extendedWaitUntil:
-    visible: "Start a new coach conversation"
+    visible: "Message your Coach.*"
     timeout: 20000
-- tapOn: "Start a new coach conversation"
 # Like RecipeChef's input, iOS reads label plus placeholder ("Message your
-# nutrition coach Ask your coach..."), so the selector needs the trailing `.*`.
-- tapOn: "Message your nutrition coach.*"
+# Coach Ask your Coach"), so the selector needs the trailing `.*`.
+- tapOn: "Message your Coach.*"
 - inputText: "Can you make me a recipe for chicken thighs?"
 - tapOn: "Send message"
 # The model is the single decider here (offer_recipe tool). If it answers in
@@ -93,7 +91,7 @@ env:
     when:
       notVisible: "(?s).*Want me to get started\\?.*"
     commands:
-      - tapOn: "Message your nutrition coach.*"
+      - tapOn: "Message your Coach.*"
       - inputText: "Please make that into a recipe for me."
       - tapOn: "Send message"
       - extendedWaitUntil:

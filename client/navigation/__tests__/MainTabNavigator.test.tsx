@@ -1,13 +1,6 @@
 // @vitest-environment jsdom
 import React from "react";
-import * as RN from "react-native";
-import {
-  screen,
-  fireEvent,
-  render,
-  act,
-  waitFor,
-} from "@testing-library/react";
+import { screen, fireEvent, render, act } from "@testing-library/react";
 // @react-navigation/core re-exports the pure router package (CommonActions,
 // StackRouter) and is the declared dependency; native re-exports it unchanged
 // and also loads in this harness since #1214, but imports far more.
@@ -15,22 +8,17 @@ import { CommonActions, StackRouter } from "@react-navigation/core";
 import { renderComponent } from "../../../test/utils/render-component";
 import { createQueryWrapper } from "../../../test/utils/query-wrapper";
 import {
-  clearCoachReplyUnread,
-  markCoachReplyUnread,
   noteCoachReplyFinished,
   viewCoachConversation,
 } from "@/hooks/useCoachUnreadReplies";
 import {
-  clearAllGeneratedRecipesUnread,
   getHeldRecipeDraft,
-  markGeneratedRecipeUnread,
   noteGeneratedRecipeReady,
   noteRecipeDraftReady,
   type HeldRecipeDraft,
 } from "@/hooks/useGeneratedRecipeNotices";
 import type { ImportedRecipeData } from "@shared/types/recipe-import";
 import MainTabNavigator from "../MainTabNavigator";
-import { loadLastBriefSeenDate } from "@/lib/coach-brief-seen";
 
 /**
  * Pins the wiring seam a pure `getTabContentA11y` unit test can't cover:
@@ -46,9 +34,7 @@ import { loadLastBriefSeenDate } from "@/lib/coach-brief-seen";
  * already has its own coverage.
  */
 
-const { mockReminders, mockToast, mockNavigationRef } = vi.hoisted(() => ({
-  // The reminders hook's answer — mutable so a test can turn the dot on.
-  mockReminders: { hasPending: false },
+const { mockToast, mockNavigationRef } = vi.hoisted(() => ({
   // One stable object, like the real useToast() (memoized in ToastProvider).
   mockToast: {
     info: vi.fn(),
@@ -59,56 +45,20 @@ const { mockReminders, mockToast, mockNavigationRef } = vi.hoisted(() => ({
   mockNavigationRef: { isReady: vi.fn(() => true), navigate: vi.fn() },
 }));
 
-vi.mock("@/lib/coach-brief-seen", () => ({
-  loadLastBriefSeenDate: vi.fn(() => Promise.resolve(null)),
-}));
-
 vi.mock("@/navigation/SheetTabNavigator", () => ({
   createSheetTabNavigator: () => ({
     Navigator: ({
       children,
       initialRouteName,
-      screenOptions,
     }: {
       children?: React.ReactNode;
       initialRouteName?: string;
-      screenOptions?: { tabBarHideOnKeyboard?: boolean };
     }) => (
-      <div
-        data-testid="tab-navigator"
-        data-initial={initialRouteName}
-        data-hide-on-keyboard={String(!!screenOptions?.tabBarHideOnKeyboard)}
-      >
+      <div data-testid="tab-navigator" data-initial={initialRouteName}>
         {children}
       </div>
     ),
-    // Marker double that exposes the per-screen options this suite pins.
-    Screen: ({
-      name,
-      options,
-    }: {
-      name: string;
-      options?: {
-        tabBarAccessibilityLabel?: string;
-        tabBarButtonTestID?: string;
-        tabBarIcon?: (props: {
-          color: string;
-          size: number;
-          focused: boolean;
-        }) => React.ReactNode;
-      };
-    }) => (
-      <div
-        data-testid={`tab-screen-${name}`}
-        data-a11y-label={options?.tabBarAccessibilityLabel}
-        data-button-testid={options?.tabBarButtonTestID}
-      >
-        {/* Only the Coach and Profile tabs' icons carry a dot under test. */}
-        {name === "CoachTab" || name === "ProfileTab"
-          ? options?.tabBarIcon?.({ color: "#000", size: 24, focused: false })
-          : null}
-      </div>
-    ),
+    Screen: () => null,
   }),
 }));
 
@@ -121,24 +71,8 @@ vi.mock("@/navigation/ProfileStackNavigator", () => ({
   default: () => null,
 }));
 
-vi.mock("@/hooks/useTheme", () => ({
-  useTheme: () => ({
-    theme: {
-      link: "#000",
-      tabIconDefault: "#666",
-      backgroundSecondary: "#fff",
-      backgroundDefault: "#fff",
-    },
-    isDark: false,
-  }),
-}));
-
 vi.mock("@/hooks/useAccessibility", () => ({
   useAccessibility: () => ({ reducedMotion: false }),
-}));
-
-vi.mock("@/hooks/usePendingReminders", () => ({
-  usePendingReminders: () => ({ hasPending: mockReminders.hasPending }),
 }));
 
 // The real ToastContext pulls in Toast.tsx (Reanimated, gesture handler); the
@@ -172,7 +106,6 @@ vi.mock("@/components/ScanFAB", () => ({
 }));
 
 beforeEach(() => {
-  mockReminders.hasPending = false;
   mockNavigationRef.isReady.mockReturnValue(true);
 });
 
@@ -215,33 +148,6 @@ describe("MainTabNavigator — Android accessibility trap for the tab content be
   });
 });
 
-describe("MainTabNavigator — tab button accessibility labels and testIDs", () => {
-  // This harness proves one thing: MainTabNavigator wires explicit
-  // tabBarAccessibilityLabel/tabBarButtonTestID values into each Tab.Screen's
-  // options (bottom-tabs itself is mocked out above). WHY they must be
-  // explicit is source-reasoned, not observed here: the custom tabBarLabel
-  // render FUNCTION makes bottom-tabs' derived label undefined
-  // (BottomTabBar.tsx only synthesizes one from string labels), which on
-  // Android surfaced as aggregated ", Plan"-style contentDescriptions with
-  // no automation handle — see the E2E todo's evidence chain. The E2E flows
-  // tap tabs by these testIDs.
-  it.each([
-    ["HomeTab", "Home", "tab-home"],
-    ["MealPlanTab", "Plan", "tab-plan"],
-    ["CoachTab", "Coach", "tab-coach"],
-    ["ProfileTab", "Profile", "tab-profile"],
-  ])(
-    "%s exposes accessibilityLabel %j and testID %j",
-    (name, label, testID) => {
-      renderComponent(<MainTabNavigator />);
-
-      const marker = screen.getByTestId(`tab-screen-${name}`);
-      expect(marker.getAttribute("data-a11y-label")).toBe(label);
-      expect(marker.getAttribute("data-button-testid")).toBe(testID);
-    },
-  );
-});
-
 // TanStack batches observer notifications onto a macrotask (notifyManager's
 // default scheduler is setTimeout 0), so a cache write reaches React one task
 // later. The app is unaffected; a test flushes it before asserting.
@@ -255,113 +161,6 @@ function renderWithClient() {
   const utils = render(<MainTabNavigator />, { wrapper });
   return { queryClient, ...utils };
 }
-
-// P2-2026-09-29: the Coach tab's dot already meant "a reminder is waiting".
-// An unread Coach reply composes with it: ONE dot for either, and the tab's
-// spoken label carries the reply (the reminder dot never had a label, and its
-// behaviour is unchanged).
-// The Coach screen decides on its first render whether to open a fresh
-// chat with the opening brief, so the "seen today" date must be read before
-// the user can reach the Coach tab.
-describe("MainTabNavigator — opening brief date", () => {
-  it("reads the brief-seen date when the tabs mount", () => {
-    renderComponent(<MainTabNavigator />);
-    expect(loadLastBriefSeenDate).toHaveBeenCalled();
-  });
-});
-
-describe("MainTabNavigator — Coach tab dot", () => {
-  const coachTab = () => screen.getByTestId("tab-screen-CoachTab");
-  const dots = () => screen.queryAllByTestId("coach-tab-dot");
-
-  it("shows no dot and the plain label when nothing needs attention", () => {
-    renderWithClient();
-
-    expect(dots()).toHaveLength(0);
-    expect(coachTab().getAttribute("data-a11y-label")).toBe("Coach");
-  });
-
-  it("shows the dot for pending reminders alone, with the label unchanged", () => {
-    mockReminders.hasPending = true;
-
-    renderWithClient();
-
-    expect(dots()).toHaveLength(1);
-    expect(coachTab().getAttribute("data-a11y-label")).toBe("Coach");
-  });
-
-  it("shows the dot, and says so in the tab's label, while a Coach reply is unread", async () => {
-    const { queryClient } = renderWithClient();
-
-    act(() => {
-      markCoachReplyUnread(queryClient, 5);
-    });
-
-    await waitFor(() => expect(dots()).toHaveLength(1));
-    // "Coach" stays the prefix, so the accessible name still contains the
-    // visible label (WCAG 2.5.3 Label in Name).
-    expect(coachTab().getAttribute("data-a11y-label")).toBe("Coach, new reply");
-  });
-
-  it("shows ONE dot, not two, when a reminder and an unread reply are both pending", async () => {
-    mockReminders.hasPending = true;
-    const { queryClient } = renderWithClient();
-
-    act(() => {
-      markCoachReplyUnread(queryClient, 5);
-    });
-
-    await waitFor(() =>
-      expect(coachTab().getAttribute("data-a11y-label")).toBe(
-        "Coach, new reply",
-      ),
-    );
-    expect(dots()).toHaveLength(1);
-  });
-
-  it("drops the dot once the last unread reply is cleared — but not while another is still unread", async () => {
-    const { queryClient } = renderWithClient();
-    act(() => {
-      markCoachReplyUnread(queryClient, 5);
-      markCoachReplyUnread(queryClient, 8);
-    });
-    await waitFor(() => expect(dots()).toHaveLength(1));
-
-    act(() => {
-      clearCoachReplyUnread(queryClient, 5);
-    });
-    await settle();
-    expect(dots()).toHaveLength(1);
-
-    act(() => {
-      clearCoachReplyUnread(queryClient, 8);
-    });
-    await waitFor(() => expect(dots()).toHaveLength(0));
-    expect(coachTab().getAttribute("data-a11y-label")).toBe("Coach");
-  });
-
-  it("leaves a pending reminder's dot up when the last unread reply clears", async () => {
-    mockReminders.hasPending = true;
-    const { queryClient } = renderWithClient();
-    act(() => {
-      markCoachReplyUnread(queryClient, 5);
-    });
-    await waitFor(() =>
-      expect(coachTab().getAttribute("data-a11y-label")).toBe(
-        "Coach, new reply",
-      ),
-    );
-
-    act(() => {
-      clearCoachReplyUnread(queryClient, 5);
-    });
-    await waitFor(() =>
-      expect(coachTab().getAttribute("data-a11y-label")).toBe("Coach"),
-    );
-
-    expect(dots()).toHaveLength(1);
-  });
-});
 
 // P2-2026-09-29: the toast half. The reply finishes inside a streaming XHR
 // callback, outside the React tree, so useSendMessage publishes to a
@@ -613,49 +412,8 @@ describe("MainTabNavigator — Coach reply ready toast", () => {
 });
 
 // A recipe generated from the photo sheet lands after the sheet has closed
-// (spec 2026-10-17 recipe-generate-argon-background-completion §5): the
-// Profile tab carries the durable dot, the toast offers to open it.
-describe("MainTabNavigator — Profile tab dot", () => {
-  const profileTab = () => screen.getByTestId("tab-screen-ProfileTab");
-  const dots = () => screen.queryAllByTestId("profile-tab-dot");
-
-  it("shows no dot and the plain label by default", () => {
-    renderWithClient();
-
-    expect(dots()).toHaveLength(0);
-    expect(profileTab().getAttribute("data-a11y-label")).toBe("Profile");
-  });
-
-  it("shows the dot and says so in the label while a generated recipe is unread", async () => {
-    const { queryClient } = renderWithClient();
-
-    act(() => {
-      noteGeneratedRecipeReady(queryClient, 42);
-    });
-
-    await waitFor(() => expect(dots()).toHaveLength(1));
-    expect(profileTab().getAttribute("data-a11y-label")).toBe(
-      "Profile, new recipe",
-    );
-  });
-
-  it("drops the dot once all unread recipes are cleared", async () => {
-    const { queryClient } = renderWithClient();
-    act(() => {
-      markGeneratedRecipeUnread(queryClient, 42);
-      markGeneratedRecipeUnread(queryClient, 43);
-    });
-    await waitFor(() => expect(dots()).toHaveLength(1));
-
-    act(() => {
-      clearAllGeneratedRecipesUnread(queryClient);
-    });
-
-    await waitFor(() => expect(dots()).toHaveLength(0));
-    expect(profileTab().getAttribute("data-a11y-label")).toBe("Profile");
-  });
-});
-
+// (spec 2026-10-17 recipe-generate-argon-background-completion §5): the toast
+// offers to open it; the durable dot is on the Coach's menu (CoachDrawer).
 describe("MainTabNavigator — generated recipe toast bridge", () => {
   const MESSAGE = "Recipe ready — tap to open";
 
@@ -807,31 +565,5 @@ describe("MainTabNavigator — recipe draft toast bridge", () => {
     await settle();
 
     expect(mockToast.info).not.toHaveBeenCalled();
-  });
-});
-
-// iOS draws its keyboard translucent, so the transparent tab bar's icons
-// ghosted through it (owner 2026-12-14). The bar hides while the iOS
-// keyboard is up; Android's keyboard already covers it, so it is left be.
-describe("MainTabNavigator — tab bar under the keyboard", () => {
-  const originalOS = RN.Platform.OS;
-  afterEach(() => {
-    RN.Platform.OS = originalOS;
-  });
-
-  it("hides while the keyboard is up on iOS", () => {
-    RN.Platform.OS = "ios";
-    renderComponent(<MainTabNavigator />);
-    expect(
-      screen.getByTestId("tab-navigator").getAttribute("data-hide-on-keyboard"),
-    ).toBe("true");
-  });
-
-  it("stays as it is on Android", () => {
-    RN.Platform.OS = "android";
-    renderComponent(<MainTabNavigator />);
-    expect(
-      screen.getByTestId("tab-navigator").getAttribute("data-hide-on-keyboard"),
-    ).toBe("false");
   });
 });
