@@ -22,11 +22,15 @@ export async function setupNotificationChannel(): Promise<void> {
     name: "Coach Reminders",
     importance: AndroidImportance.DEFAULT,
   });
-  // Heard as an alarm: at alarm volume, also with the ringer on silent, as
-  // the phone's own timers are.
+  // A phone keeps a channel as it was first made, so this is set for good.
+  // Alarm use: at alarm volume, also with the ringer on silent. Android 16
+  // grants it only to a notification of the alarm category, which
+  // expo-notifications can't set (expo/expo#55844): there it is an ordinary
+  // sound until our own build sets it.
   await Notifications.setNotificationChannelAsync(COOK_TIMER_CHANNEL, {
     name: "Cooking timers",
     importance: AndroidImportance.HIGH,
+    enableVibrate: true,
     audioAttributes: { usage: AndroidAudioUsage.ALARM },
   });
 }

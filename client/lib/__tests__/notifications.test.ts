@@ -59,6 +59,7 @@ describe("setupNotificationChannel", () => {
     expect(setNotificationChannelAsync).toHaveBeenCalledWith("cook-timers", {
       name: "Cooking timers",
       importance: 6,
+      enableVibrate: true,
       audioAttributes: { usage: 4 },
     });
   });
