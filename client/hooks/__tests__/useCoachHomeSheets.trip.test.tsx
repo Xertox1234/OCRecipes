@@ -193,6 +193,17 @@ describe("adding a meal from the week", () => {
     act(() => endChatCook());
   });
 
+  // Its step is about to open in front, for the recipe cooked all along.
+  it("a timer's ring on the way lands in the chat, not on the week", () => {
+    leave();
+    weekGone();
+    act(() => sheets.closeAny());
+    back();
+    expect(nav.getCurrentRoute()?.name).toBe("CoachPro");
+    expect(sheets.weekOpen).toBe(false);
+    expect(focus).not.toHaveBeenCalled();
+  });
+
   it("comes back to the week when something was cooking already", () => {
     startCooking(CHILI);
     leave();

@@ -6,6 +6,7 @@ import { AccessibilityInfo, Linking, Platform } from "react-native";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { renderComponent } from "../../../../../test/utils/render-component";
+import { clearCookRingAnswer } from "@/lib/cook-ring-answer";
 import { CookRingNote } from "../CookRingNote";
 
 const { permission } = vi.hoisted(() => ({
@@ -68,6 +69,18 @@ describe("ringing with the phone locked", () => {
     view.unmount();
     const again = await show();
     expect(again.container.textContent).toBe("");
+  });
+
+  // Sign-out: the next person on this phone has not answered.
+  it("asks again once the answer is cleared", async () => {
+    const view = await show();
+    await press("Not now");
+    view.unmount();
+    expect(await clearCookRingAnswer()).toBe(true);
+    await show();
+    expect(screen.getByText(ASK)).toBeTruthy();
+    vi.spyOn(AsyncStorage, "removeItem").mockRejectedValueOnce(new Error("x"));
+    expect(await clearCookRingAnswer()).toBe(false);
   });
 
   it("says so after a no, with the way to the phone's settings", async () => {
