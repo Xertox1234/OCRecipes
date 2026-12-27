@@ -17,7 +17,7 @@ import { yourTextStyle } from "@/components/coach/Messages";
 import { kitAnimate } from "@/components/kit/motion";
 import { AbsoluteFill, Spacing } from "@/constants/theme";
 import { useTheme } from "@/hooks/useTheme";
-import { liftStart, samePlace, type Rect } from "./send-lift-utils";
+import { liftPath, samePlace, type Rect } from "./send-lift-utils";
 
 /** Past this the message just shows. */
 const PLACE_WAIT_MS = 300;
@@ -40,6 +40,7 @@ export function useSendLift(off: boolean) {
   const [lift, setLift] = useState<Lift | null>(null);
   const wordsRef = useRef<ViewInstance>(null);
   const messageRef = useRef<ViewInstance>(null);
+  const chatRef = useRef<ViewInstance>(null);
   const count = useRef(0);
   const flying = useRef(false);
 
@@ -69,17 +70,20 @@ export function useSendLift(off: boolean) {
     const started = Date.now();
     let before: Rect | null = null;
     let frame = 0;
+    const giveUp = () => {
+      flying.current = false;
+      setLift((prev) => (prev?.id === waiting ? null : prev));
+    };
     const look = () => {
       const now = messageRef.current ? placeOf(messageRef.current) : null;
       if (now && samePlace(before, now)) {
+        // Taller than the chat: the words would fly over what is above it.
+        const top = chatRef.current ? placeOf(chatRef.current).y : 0;
+        if (now.y < top) return giveUp();
         setLift((prev) => (prev?.id === waiting ? { ...prev, to: now } : prev));
         return;
       }
-      if (Date.now() - started > PLACE_WAIT_MS) {
-        flying.current = false;
-        setLift((prev) => (prev?.id === waiting ? null : prev));
-        return;
-      }
+      if (Date.now() - started > PLACE_WAIT_MS) return giveUp();
       before = now;
       frame = requestAnimationFrame(look);
     };
@@ -91,6 +95,8 @@ export function useSendLift(off: boolean) {
     lift,
     wordsRef,
     messageRef,
+    /** What the messages are clipped to. */
+    chatRef,
     begin,
     end,
     /** For the scroll that goes with a send: the landing place holds still. */
@@ -120,19 +126,19 @@ export function SendLift({
     );
   }, [landing, id, fly, onLanded]);
 
-  const start = to ? liftStart(from, to) : { x: 0, y: 0 };
-  const [startX, startY] = [start.x, start.y];
+  // The words stay laid out where they start: the offset reaches the screen a
+  // frame after the layout, and would show them landed first.
+  const { x: pathX, y: pathY } = to ? liftPath(from, to) : { x: 0, y: 0 };
   const [textColor, linkColor] = [theme.text, theme.link];
-  const travel = useAnimatedStyle(() => {
-    const left = 1 - fly.get();
-    return {
-      transform: [{ translateX: startX * left }, { translateY: startY * left }],
-    };
-  });
+  const travel = useAnimatedStyle(() => ({
+    transform: [
+      { translateX: pathX * fly.get() },
+      { translateY: pathY * fly.get() },
+    ],
+  }));
   const turn = useAnimatedStyle(() => ({
     color: interpolateColor(fly.get(), [0, 1], [textColor, linkColor]),
   }));
-  const place = to ?? from;
   return (
     <View
       style={styles.over}
@@ -145,7 +151,7 @@ export function SendLift({
       <Animated.View
         style={[
           styles.words,
-          { left: place.x, top: place.y, width: place.width },
+          { left: from.x, top: from.y, width: (to ?? from).width },
           travel,
         ]}
       >

@@ -40,6 +40,7 @@ export function MessageLine({
   onSend,
   busy,
   button,
+  leaving = false,
   placeholder,
   onFocusChange,
   scan,
@@ -53,6 +54,8 @@ export function MessageLine({
   busy: boolean;
   /** From `lineButton`. */
   button: LineButton;
+  /** The words just sent are still over the line (`SendLift`). */
+  leaving?: boolean;
   placeholder: string;
   onFocusChange: (focused: boolean) => void;
   scan: ReactNode;
@@ -75,6 +78,16 @@ export function MessageLine({
     onFocusChange(focused);
   };
 
+  // iOS measures a field just emptied by the words it had, and again only when
+  // something about it changes: held to one line first, then let go.
+  const empty = value === "";
+  const [wasEmpty, setWasEmpty] = useState(empty);
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => setWasEmpty(empty));
+    return () => cancelAnimationFrame(frame);
+  }, [empty]);
+  const lines = empty && !wasEmpty ? 1 : MAX_LINES;
+
   const roll = useSharedValue(sends ? 1 : 0);
   useEffect(() => {
     roll.set(kitAnimate(sends ? 1 : 0, "snappy", reducedMotion));
@@ -96,7 +109,7 @@ export function MessageLine({
               styles.input,
               {
                 color: theme.text,
-                maxHeight: LINE_HEIGHT * MAX_LINES * fontScale + 2 * Spacing.md,
+                maxHeight: LINE_HEIGHT * lines * fontScale + 2 * Spacing.md,
               },
             ]}
             value={value}
@@ -105,7 +118,8 @@ export function MessageLine({
             onFocus={() => onFocused(true)}
             onBlur={() => onFocused(false)}
             placeholder={placeholder}
-            placeholderTextColor={theme.textSecondary}
+            // Not seen under the words that are leaving.
+            placeholderTextColor={leaving ? "transparent" : theme.textSecondary}
             selectionColor={theme.control}
             cursorColor={theme.control}
             multiline

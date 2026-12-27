@@ -57,6 +57,16 @@ describe("useSendLift", () => {
     expect(now().isFlying()).toBe(false);
   });
 
+  it("gives up on a message that starts above the chat", () => {
+    const { now, messageRef } = setup();
+    now().chatRef.current = view(() => ({ x: 0, y: 110, width: 402 }));
+    messageRef.current = view(() => ({ x: 80, y: 60, width: 296 }));
+    act(() => now().begin("a very long soup"));
+    frames(60);
+    expect(now().lift).toBeNull();
+    expect(now().isFlying()).toBe(false);
+  });
+
   it("a second send ends the first, whose landing then changes nothing", () => {
     const { now } = setup();
     act(() => now().begin("a soup"));
@@ -84,8 +94,9 @@ describe("SendLift", () => {
       />,
     );
     const words = screen.getByText("a soup").parentElement!;
+    // Laid out where they start, so nothing shows at the end first.
     expect(words.style).toMatchObject({
-      left: "280px",
+      left: "16px",
       top: "500px",
       width: "80px",
     });

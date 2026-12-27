@@ -510,16 +510,23 @@ vi.mock("@/hooks/useGroceryRemoval", () => ({
 }));
 const { listEnd, lift } = vi.hoisted(() => ({
   listEnd: vi.fn(),
-  lift: { off: false, flying: false, begin: vi.fn(), end: vi.fn() },
+  lift: {
+    now: null as object | null,
+    off: false,
+    flying: false,
+    begin: vi.fn(),
+    end: vi.fn(),
+  },
 }));
 vi.mock("@/components/coach/SendLift", () => ({
   SendLift: () => null,
   useSendLift: (off: boolean) => {
     lift.off = off;
     return {
-      lift: null,
+      lift: lift.now,
       wordsRef: { current: null },
       messageRef: { current: null },
+      chatRef: { current: null },
       begin: lift.begin,
       end: lift.end,
       isFlying: () => lift.flying,
@@ -2208,6 +2215,7 @@ describe("CoachHomeScreen: the message line", () => {
     turn.sentText = null;
     turn.inputText = "";
     phone.screenReader = false;
+    lift.now = null;
     lift.flying = false;
     lift.begin.mockClear();
     lift.end.mockClear();
@@ -2271,6 +2279,15 @@ describe("CoachHomeScreen: the message line", () => {
     lift.flying = true;
     act(() => turn.scrollToEnd());
     expect(listEnd).toHaveBeenLastCalledWith(false);
+  });
+
+  it("tells the line that its words are leaving", () => {
+    lift.now = { id: 1 };
+    const { rerender } = render(<CoachHomeScreen />);
+    expect(chat.bar?.leaving).toBe(true);
+    lift.now = null;
+    rerender(<CoachHomeScreen />);
+    expect(chat.bar?.leaving).toBe(false);
   });
 
   it("has no lift with a screen reader", () => {

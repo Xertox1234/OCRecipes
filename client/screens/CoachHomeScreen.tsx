@@ -447,7 +447,15 @@ export default function CoachHomeScreen() {
     cook?.servings,
   );
   const { screenReaderEnabled, reducedMotion } = useAccessibility();
-  const lift = useSendLift(reducedMotion || screenReaderEnabled);
+  const {
+    lift,
+    wordsRef,
+    messageRef,
+    chatRef,
+    begin: beginLift,
+    end: endLift,
+    isFlying,
+  } = useSendLift(reducedMotion || screenReaderEnabled);
   /** Back to the newest messages, from a past day, the calendar or a search. */
   const showNewest = () => {
     closePast();
@@ -455,7 +463,7 @@ export default function CoachHomeScreen() {
     // A voice call's answer comes in here too, also while one is typing.
     if (!sheets.searchOpen) endSearch();
     // At once under words on their way: where they land must hold still.
-    listRef.current?.scrollToEnd(!lift.isFlying());
+    listRef.current?.scrollToEnd(!isFlying());
   };
   const isFocused = useIsFocused();
   const {
@@ -1248,8 +1256,8 @@ export default function CoachHomeScreen() {
             isStreaming={isStreaming}
             textStore={textStore}
             pendingReply={pendingReply}
-            lifting={lift.lift !== null}
-            wordsRef={lift.messageRef}
+            lifting={lift !== null}
+            wordsRef={messageRef}
           />
         )}
         {unsent.map((u) => (
@@ -1357,12 +1365,12 @@ export default function CoachHomeScreen() {
               value={inputText}
               onChangeText={setInputText}
               onSend={() => {
-                lift.begin(inputText);
+                beginLift(inputText);
                 void send().then((sent) => {
-                  if (!sent) lift.end();
+                  if (!sent) endLift();
                 });
               }}
-              wordsRef={lift.wordsRef}
+              wordsRef={wordsRef}
               // The call is the turn while it runs: its answers come in
               // through the same send.
               busy={composerBusy}
@@ -1371,6 +1379,7 @@ export default function CoachHomeScreen() {
                 talking: talk.mode !== "off" || listening,
                 micAvailable: true,
               })}
+              leaving={lift !== null}
               placeholder={
                 listening
                   ? "Say “next” or “repeat”"
@@ -1425,6 +1434,7 @@ export default function CoachHomeScreen() {
             >
               {/* Kept mounted under the step, so its place is not lost. */}
               <View
+                ref={chatRef}
                 style={styles.root}
                 accessibilityElementsHidden={atStep || calendarOpen}
                 importantForAccessibility={
@@ -1706,9 +1716,7 @@ export default function CoachHomeScreen() {
         onClose={() => setShowUpgrade(false)}
         onUpgrade={clearDailyLimit}
       />
-      {lift.lift ? (
-        <SendLift key={lift.lift.id} lift={lift.lift} onLanded={lift.end} />
-      ) : null}
+      {lift ? <SendLift key={lift.id} lift={lift} onLanded={endLift} /> : null}
     </View>
   );
 }

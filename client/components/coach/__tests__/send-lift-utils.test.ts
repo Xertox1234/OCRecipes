@@ -1,4 +1,4 @@
-import { liftStart, samePlace } from "../send-lift-utils";
+import { liftPath, samePlace } from "../send-lift-utils";
 
 const at = (x: number, y: number, width = 80, height = 24) => ({
   x,
@@ -8,9 +8,9 @@ const at = (x: number, y: number, width = 80, height = 24) => ({
 });
 
 describe("send-lift-utils", () => {
-  it("starts as far from the landing place as the words are", () => {
-    expect(liftStart(at(16, 700), at(280, 520))).toEqual({ x: -264, y: 180 });
-    expect(liftStart(at(16, 700), at(16, 700))).toEqual({ x: 0, y: 0 });
+  it("goes from the line to the landing place", () => {
+    expect(liftPath(at(16, 700), at(280, 520))).toEqual({ x: 264, y: -180 });
+    expect(liftPath(at(16, 700), at(16, 700))).toEqual({ x: 0, y: 0 });
   });
 
   it.each([

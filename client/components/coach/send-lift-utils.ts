@@ -5,9 +5,9 @@ export interface Rect {
   height: number;
 }
 
-/** Where the words start, seen from where they land. */
-export function liftStart(from: Rect, to: Rect): { x: number; y: number } {
-  return { x: from.x - to.x, y: from.y - to.y };
+/** How far the words go, from the line to where they land. */
+export function liftPath(from: Rect, to: Rect): { x: number; y: number } {
+  return { x: to.x - from.x, y: to.y - from.y };
 }
 
 /** Two looks at the message a frame apart: it is laid out and holds still. */

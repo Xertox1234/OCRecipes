@@ -18,12 +18,10 @@ import {
   View,
   type ViewInstance,
 } from "react-native";
-import Animated from "react-native-reanimated";
 
 import BlockRenderer, { type FinderContext } from "@/components/coach/blocks";
 import type { AdjustChoicesStore } from "@/components/recipe-finder/recipe-offer-utils";
 import { Morph } from "@/components/kit/Morph";
-import { morphTransitions, useKitMotion } from "@/components/kit/motion";
 import { Receipt } from "@/components/kit/Receipt";
 import { receiptSpoken } from "@/components/kit/receipt-utils";
 import { Spacing } from "@/constants/theme";
@@ -106,7 +104,6 @@ function CoachCardHostInner({
   askText?: string | null;
 }) {
   const [opened, setOpened] = useState<ReadonlySet<number>>(new Set());
-  const { reducedMotion } = useKitMotion();
   // The receipt a screen reader was on is replaced by the card: follow it.
   const [justOpened, setJustOpened] = useState<number | null>(null);
   const openedRef = useRef<ViewInstance>(null);
@@ -213,11 +210,10 @@ function CoachCardHostInner({
   };
 
   return (
-    // The column moves too, so cards below a morphing one travel with it.
-    <Animated.View
-      layout={morphTransitions(reducedMotion).layout}
-      style={styles.cards}
-    >
+    // A real view, without a layout animation of its own: the words above
+    // shrink when a newer reply comes, and each card (`Morph`) would glide to
+    // its new place over what is under it. Flattened, this would not hold them.
+    <View collapsable={false} style={styles.cards}>
       {blocks.map((block, index) => {
         if (!isCard(block)) return null;
         const slot = (stage: "card" | "receipt", node: React.ReactNode) => (
@@ -252,7 +248,7 @@ function CoachCardHostInner({
         }
         return slot("receipt", receipt(block, index));
       })}
-    </Animated.View>
+    </View>
   );
 }
 

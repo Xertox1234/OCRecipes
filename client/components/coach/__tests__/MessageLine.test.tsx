@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import React from "react";
-import { fireEvent, screen } from "@testing-library/react";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { StyleSheet } from "react-native";
 import { renderComponent } from "../../../../test/utils/render-component";
 import { FontFamily } from "@/constants/theme";
@@ -70,6 +70,15 @@ describe("MessageLine", () => {
     expect(maxHeight).toBe(lineHeight * 5 + paddingVertical * 2);
   });
 
+  // Seen in the simulator: it kept five lines until the next change to it.
+  it("is one line high as soon as the words are gone", async () => {
+    const { rerender } = renderComponent(line({ value: "a\nb\nc" }));
+    const five = look().maxHeight as number;
+    rerender(line());
+    expect(look().maxHeight).toBe(five - 4 * (look().lineHeight as number));
+    await waitFor(() => expect(look().maxHeight).toBe(five));
+  });
+
   it("shows the mic with nothing typed, and Send with words", () => {
     const { rerender } = renderComponent(line());
     expect(role("mic")).toBeTruthy();
@@ -111,6 +120,16 @@ describe("MessageLine", () => {
     expect(onSend).not.toHaveBeenCalled();
     expect(input.props.value).toBe(more.value);
     expect(input.props.editable).not.toBe(false);
+  });
+
+  it("hides its placeholder under the words that are leaving", () => {
+    const { rerender } = renderComponent(line({ leaving: true }));
+    expect(input.props).toMatchObject({
+      placeholder: "Say or type anything",
+      placeholderTextColor: "transparent",
+    });
+    rerender(line());
+    expect(input.props.placeholderTextColor).not.toBe("transparent");
   });
 
   it("tells when it is being typed in", () => {
