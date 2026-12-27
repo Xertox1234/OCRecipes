@@ -18,6 +18,8 @@ import {
   clearChatCook,
   endChatCook,
   getChatCook,
+  isCookStepOpen,
+  setCookStepOpen,
   startChatCook,
 } from "@/lib/chat-cook-session";
 import { OFFER_TEXT } from "@shared/lib/finder-fallback-text";
@@ -59,7 +61,10 @@ const {
   reading,
   saved,
   stale,
+  syncRings,
 } = vi.hoisted(() => ({
+  /** Brings the phone's rings in line with the cooking timers. */
+  syncRings: vi.fn(async () => {}),
   stale: vi.fn(),
   /** What the Coach wrote in the notebook. */
   saved: {
@@ -332,6 +337,10 @@ vi.mock("@/components/coach/CoachCardHost", () => ({
 }));
 vi.mock("@/context/AuthContext", () => ({
   useAuthContext: () => ({ user: { id: 41, under18: person.under18 } }),
+}));
+vi.mock("@/lib/cook-timer-rings", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/cook-timer-rings")>()),
+  syncCookTimerRings: syncRings,
 }));
 vi.mock("@/components/coach/chat-cook/CoachCookPanel", () => ({
   default: (p: {
@@ -1607,6 +1616,110 @@ describe("CoachHomeScreen: the search", () => {
     expect(past.close).toHaveBeenCalledTimes(1);
     expect(route.setParams).toHaveBeenCalledWith({
       selectedConversationId: undefined,
+    });
+  });
+
+  // A tap on a cooking timer's ring. After a cold start the recipe is still
+  // only on the phone when the tap arrives.
+  describe("opened from a timer that rang", () => {
+    const tapped = async () => {
+      route.params = { selectedConversationId: 0 };
+      route.setParams.mockImplementation(() => {
+        route.params = undefined;
+      });
+      await act(async () => render(<CoachHomeScreen />));
+    };
+
+    it("opens the step being cooked", async () => {
+      act(() => {
+        startChatCook({
+          recipeId: 7,
+          recipeType: "community",
+          title: "Bean chili",
+          servings: null,
+        });
+        setCookStepOpen(false);
+      });
+      turn.readChat.mockClear();
+      await tapped();
+      expect(isCookStepOpen()).toBe(true);
+      expect(turn.readChat).not.toHaveBeenCalled();
+    });
+
+    // As after a cold start: saved on the phone, not here yet.
+    it("opens a step that has still to be read from the phone", async () => {
+      await act(() => clearChatCook());
+      const at = Date.now();
+      await AsyncStorage.setItem(
+        "@ocrecipes/chat_cook",
+        JSON.stringify({
+          owner: "41",
+          session: {
+            recipeId: 7,
+            recipeType: "community",
+            title: "Bean chili",
+            servings: null,
+            card: 1,
+            timers: [],
+            at,
+          },
+        }),
+      );
+      act(() => setCookStepOpen(false));
+      await tapped();
+      expect(getChatCook()?.title).toBe("Bean chili");
+      expect(isCookStepOpen()).toBe(true);
+    });
+
+    it("closes a search left open over the chat", async () => {
+      act(() => endChatCook());
+      act(() => {
+        startChatCook({
+          recipeId: 7,
+          recipeType: "community",
+          title: "Bean chili",
+          servings: null,
+        });
+      });
+      act(() => setCookStepOpen(false));
+      const view = openPanel();
+      route.params = { selectedConversationId: 0 };
+      route.setParams.mockImplementation(() => {
+        route.params = undefined;
+      });
+      await act(async () => view.rerender(<CoachHomeScreen />));
+      expect(screen.queryByText("search panel")).toBeNull();
+      expect(isCookStepOpen()).toBe(true);
+    });
+
+    // Killed mid-change, refused once, or allowed in the phone's settings.
+    it("checks the phone's rings on opening and on coming back", async () => {
+      let back = (_state: string) => {};
+      const heard: ((state: string) => void)[] = [];
+      vi.spyOn(AppState, "addEventListener").mockImplementation(
+        (_event, listener) => {
+          heard.push(listener as (state: string) => void);
+          return { remove: vi.fn() } as ReturnType<
+            typeof AppState.addEventListener
+          >;
+        },
+      );
+      back = (state) => heard.forEach((listener) => listener(state));
+      syncRings.mockClear();
+      await act(async () => void render(<CoachHomeScreen />));
+      expect(syncRings).toHaveBeenCalledTimes(1);
+      vi.useFakeTimers({ now: Date.now() + 5_000, toFake: ["Date"] });
+      await act(async () => back("active"));
+      vi.useRealTimers();
+      expect(syncRings).toHaveBeenCalledTimes(2);
+      vi.mocked(AppState.addEventListener).mockRestore();
+    });
+
+    it("shows the newest messages when nothing is being cooked", async () => {
+      act(() => endChatCook());
+      turn.readChat.mockClear();
+      await tapped();
+      expect(turn.readChat).toHaveBeenCalledTimes(1);
     });
   });
 

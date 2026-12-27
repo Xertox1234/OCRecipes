@@ -1,5 +1,4 @@
 import { useCallback } from "react";
-import { Platform } from "react-native";
 import * as Notifications from "expo-notifications";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { requestNotificationPermission } from "@/lib/notifications";
@@ -39,8 +38,10 @@ let clearGeneration = 0;
  * Cancel every OS-scheduled coach reminder, clear delivered ones from the tray
  * and drop the global id map. Reminders carry the signed-in user's journal
  * text, so every session-ending path runs this (via useAuth's
- * clearDurableLocalState — auth audit 2026-10-10 M2). Coach reminders are the
- * only local notifications this app schedules, so cancel-all is exact. Never
+ * clearDurableLocalState — auth audit 2026-10-10 M2). The only other local
+ * notifications are a cooking timer's rings (cook-timer-rings.ts), which name
+ * the recipe and end with the session too, so cancel-all is right there; a
+ * caller that keeps the session sets them again (useHealthConsent). Never
  * throws; returns false if any step failed so the durable-owner marker is not
  * advanced and the next auth resolution retries.
  */
@@ -115,13 +116,12 @@ export function useNotebookNotifications() {
             // (constructing this URL from a bare entryId) still serves
             // notifications delivered before `url` existed.
             data: { entryId, url: `ocrecipes://notebook-entry/${entryId}` },
-            ...(Platform.OS === "android"
-              ? { channelId: "coach-reminders" }
-              : {}),
           },
           trigger: {
             type: Notifications.SchedulableTriggerInputTypes.DATE,
             date: fireDate,
+            // Android only; iOS ignores it.
+            channelId: "coach-reminders",
           },
         });
 

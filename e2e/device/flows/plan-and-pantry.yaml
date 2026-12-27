@@ -52,6 +52,10 @@ tags:
     visible:
       id: "BackButton"
     timeout: 10000
+# And the page's own button: the Pantry opened above stays mounted under it.
+- extendedWaitUntil:
+    visible: "Generate new grocery list"
+    timeout: 10000
 - takeScreenshot: plan-grocery-lists
 # Back = to the Coach and in again, which shows the area's first page. Used
 # instead of `id: BackButton`, which a stacked screen can leave in the tree

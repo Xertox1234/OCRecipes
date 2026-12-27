@@ -25,6 +25,7 @@ import { useAccessibility } from "@/hooks/useAccessibility";
 import { useHaptics } from "@/hooks/useHaptics";
 import { useTheme } from "@/hooks/useTheme";
 import { useTTS } from "@/hooks/useTTS";
+import { sayTimersInApp } from "@/lib/cook-timer-rings";
 import {
   takeFinishedTimers,
   type ChatCookSession,
@@ -54,6 +55,8 @@ export function CoachCookAlarm({
   const haptics = useHaptics();
   const { screenReaderEnabled } = useAccessibility();
   const { speak, stop, isSpeaking } = useTTS();
+  // While this is here, the phone's own notification for a timer stays hidden.
+  useEffect(() => sayTimersInApp(), []);
   // Every timer that ended since the notice was last dismissed.
   const [ended, setEnded] = useState<string[]>([]);
   const silence = useEffectEvent(() => {

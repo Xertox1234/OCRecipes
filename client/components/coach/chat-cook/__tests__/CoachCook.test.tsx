@@ -15,6 +15,7 @@ import {
 } from "@/lib/chat-cook-session";
 import { focusForScreenReader } from "@/lib/a11y-focus";
 import { cookCards } from "@/lib/cook-mode-utils";
+import { ringsWhileOpen } from "@/lib/cook-timer-rings";
 import CoachCookPanel from "../CoachCookPanel";
 import { CoachCookAlarm } from "../CoachCookAlarm";
 import { CoachCookDock } from "../CoachCookDock";
@@ -30,6 +31,7 @@ vi.mock("@/hooks/useCookRecipe", () => ({
   useCookRecipe: () => recipe.value,
 }));
 vi.mock("expo-speech", () => phone);
+vi.mock("../CookRingNote", () => ({ CookRingNote: () => <p>ring note</p> }));
 vi.mock("@/hooks/useTTS", () => ({ useTTS: () => tts }));
 vi.mock("@/lib/a11y-focus", () => ({ focusForScreenReader: vi.fn() }));
 vi.mock("expo-keep-awake", () => ({ useKeepAwake: keepAwake }));
@@ -165,6 +167,24 @@ describe("cooking in the chat", () => {
     press(/^Pause timer, 6 minutes 59 seconds/);
     press("Cancel the 8 min timer");
     expect(button("Start the 8 min timer")).toBeTruthy();
+  });
+
+  it("talks about ringing under a timer, only while one runs", () => {
+    setCookCard(2);
+    renderComponent(<Cooking />);
+    expect(screen.queryByText("ring note")).toBeNull();
+    press("Start the 8 min timer");
+    expect(screen.getByText("ring note")).toBeTruthy();
+    press(/^Pause timer/);
+    expect(screen.queryByText("ring note")).toBeNull();
+  });
+
+  it("keeps the phone's own ring hidden while it says timers itself", () => {
+    const ring = { type: "cook-timer" };
+    const view = renderComponent(<Cooking docked focused={false} />);
+    expect(ringsWhileOpen(ring)).toBe(false);
+    view.unmount();
+    expect(ringsWhileOpen(ring)).toBe(true);
   });
 
   it("calls out a timer once when it ends, on another step too", async () => {

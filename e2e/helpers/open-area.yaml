@@ -19,6 +19,10 @@ appId: com.ocrecipes.app
 # chat is in front (Android emulator, 2026-12-27). For the same reason, wait for
 # that button to go, not for a text of the chat, to know the chat is back.
 #
+# Only for rows that leave the chat for another area: Scan & log, Family,
+# Progress, You, Settings. Search, Today, Plan, Grocery list, Recipes, Pantry
+# and Side chats open over the chat, where that button never appears.
+#
 # Works from the chat and from any other area: those carry a "Back to your
 # Coach" button, tapped first. An area opened again shows its first page.
 #

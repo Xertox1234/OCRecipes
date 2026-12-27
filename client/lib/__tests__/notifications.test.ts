@@ -8,17 +8,31 @@ import { Platform } from "react-native";
 
 import {
   installForegroundNotificationHandler,
+  requestNotificationPermission,
   setupNotificationChannel,
 } from "../notifications";
 
 const setNotificationChannelAsync = vi.fn();
 const setNotificationHandler = vi.fn();
+const ask = vi.hoisted(() => vi.fn());
 vi.mock("expo-notifications", () => ({
+  getPermissionsAsync: async () => ({ status: "undetermined" }),
+  requestPermissionsAsync: ask,
   setNotificationChannelAsync: (...args: unknown[]) =>
     setNotificationChannelAsync(...args),
   setNotificationHandler: (...args: unknown[]) =>
     setNotificationHandler(...args),
-  AndroidImportance: { DEFAULT: 3 },
+  AndroidImportance: { DEFAULT: 5, HIGH: 6 },
+  AndroidAudioUsage: { ALARM: 4 },
+}));
+const rings = vi.hoisted(() => ({
+  whileOpen: vi.fn(() => false),
+  sync: vi.fn(),
+}));
+vi.mock("../cook-timer-rings", () => ({
+  COOK_TIMER_CHANNEL: "cook-timers",
+  ringsWhileOpen: rings.whileOpen,
+  syncCookTimerRings: rings.sync,
 }));
 
 describe("setupNotificationChannel", () => {
@@ -38,13 +52,24 @@ describe("setupNotificationChannel", () => {
     (Platform as { OS: string }).OS = "android";
     await setupNotificationChannel();
 
-    expect(setNotificationChannelAsync).toHaveBeenCalledTimes(1);
     const [channelId, config] = setNotificationChannelAsync.mock.calls[0] as [
       string,
       Record<string, unknown>,
     ];
     expect(channelId).toBe("coach-reminders");
     expect(config).not.toHaveProperty("sound");
+  });
+
+  // A channel cannot be changed once a phone has it.
+  it("gives cooking timers their own channel, heard as an alarm", async () => {
+    (Platform as { OS: string }).OS = "android";
+    await setupNotificationChannel();
+    expect(setNotificationChannelAsync).toHaveBeenCalledWith("cook-timers", {
+      name: "Cooking timers",
+      importance: 6,
+      enableVibrate: true,
+      audioAttributes: { usage: 4 },
+    });
   });
 
   it("is a no-op on iOS — channels are an Android-only concept", async () => {
@@ -78,5 +103,34 @@ describe("installForegroundNotificationHandler", () => {
         shouldSetBadge: false,
       });
     }
+  });
+
+  it("shows a cooking timer's ring that the app itself would not say", async () => {
+    rings.whileOpen.mockReturnValueOnce(true);
+    installForegroundNotificationHandler();
+    const { handleNotification } = setNotificationHandler.mock.lastCall?.[0];
+    const data = { type: "cook-timer" };
+    await expect(
+      handleNotification({ request: { content: { data } } }),
+    ).resolves.toEqual({
+      shouldShowBanner: true,
+      shouldShowList: true,
+      shouldPlaySound: true,
+      shouldSetBadge: false,
+    });
+    expect(rings.whileOpen).toHaveBeenLastCalledWith(data);
+  });
+});
+
+// Asked by a dated note, say, while a timer runs.
+describe("requestNotificationPermission", () => {
+  it.each([
+    ["granted", 1],
+    ["denied", 0],
+  ])("%s: cooking timers' rings set %i time(s)", async (status, times) => {
+    rings.sync.mockClear();
+    ask.mockResolvedValue({ status });
+    await requestNotificationPermission();
+    expect(rings.sync).toHaveBeenCalledTimes(times);
   });
 });

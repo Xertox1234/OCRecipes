@@ -108,8 +108,7 @@ function parseReminderRows(
 
 /**
  * Today's unacknowledged reminders (the user's local day), newest first —
- * read only. The opening brief shows the reason for the Coach tab dot from
- * this; clearing stays with `acknowledgeReminders`, when the user acts.
+ * read only. The opening brief is made from this; clearing stays with `acknowledgeReminders`, when the user acts.
  */
 export async function getTodaysPendingReminders(
   userId: string,

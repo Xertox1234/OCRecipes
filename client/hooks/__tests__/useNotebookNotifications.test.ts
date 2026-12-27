@@ -85,6 +85,20 @@ describe("useNotebookNotifications", () => {
       expect(map()).toEqual({ "42": "scheduled-id" });
     });
 
+    // Android reads the channel from the trigger; in the content it is ignored
+    // and the reminder lands in the fallback channel.
+    it("names its Android channel in the trigger", async () => {
+      const { result } = renderHook(() => useNotebookNotifications());
+      await act(() =>
+        result.current.scheduleCommitmentReminder(7, "Walk", "2099-01-04"),
+      );
+      const [request] = mockScheduleNotificationAsync.mock.lastCall as [
+        { content: object; trigger: object },
+      ];
+      expect(request.trigger).toMatchObject({ channelId: "coach-reminders" });
+      expect(request.content).not.toHaveProperty("channelId");
+    });
+
     it("a failed step does not block the next one", async () => {
       mockScheduleNotificationAsync.mockRejectedValueOnce(new Error("native"));
       const { result } = renderHook(() => useNotebookNotifications());

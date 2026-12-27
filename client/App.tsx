@@ -52,6 +52,7 @@ import {
   installForegroundNotificationHandler,
   setupNotificationChannel,
 } from "@/lib/notifications";
+import { startCookTimerRings } from "@/lib/cook-timer-rings";
 import { initReporter, reportError } from "@/lib/reporter";
 import { logger } from "@/lib/logger";
 import { removeRetiredKeys } from "@/lib/retired-storage";
@@ -63,6 +64,7 @@ SplashScreen.setOptions({ duration: 0 });
 
 initReporter();
 installForegroundNotificationHandler();
+startCookTimerRings();
 
 // Persist ONLY the small, offline-critical reads — the centralized QUERY_KEYS
 // (food log, daily summary, frequent items, daily budget, dietary profile,

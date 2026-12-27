@@ -164,11 +164,13 @@ import {
   type TimelineRow,
 } from "@/components/coach/timeline-utils";
 import {
+  getChatCook,
   initChatCook,
   setCookStepOpen,
   useChatCook,
   useCookStepOpen,
 } from "@/lib/chat-cook-session";
+import { syncCookTimerRings } from "@/lib/cook-timer-rings";
 import { focusForScreenReader } from "@/lib/a11y-focus";
 import { getDeviceTimezone } from "@/lib/timezone";
 import { keepUnsent } from "@/screens/coach-home-utils";
@@ -519,7 +521,9 @@ export default function CoachHomeScreen() {
   useEffect(() => {
     // Docked where it was, if the app was closed while cooking. Again when the
     // app comes back: yesterday's recipe goes.
-    if (userId) void initChatCook(userId, now.getTime());
+    // The phone's rings may have parted from the timers while it was away.
+    if (userId)
+      void initChatCook(userId, now.getTime()).then(() => syncCookTimerRings());
   }, [userId, now]);
   const cookOpen = useCookStepOpen();
   const [dockFocus, setDockFocus] = useState(false);
@@ -716,19 +720,33 @@ export default function CoachHomeScreen() {
   // Coach"). They are all in this chat by date; the reply was made elsewhere,
   // so this phone's copy may not have it yet.
   const wanted = route.params?.selectedConversationId;
-  const onWanted = useEffectEvent(() => {
-    setMenuOpen(false);
+  const showChat = useEffectEvent(() => {
     // As for a jump: the step waits docked, without the focus.
     if (atStep) setCookStepOpen(false);
     setDockFocus(false);
     showNewest();
     void readChat();
   });
+  const onWanted = useEffectEvent((id: number) => {
+    setMenuOpen(false);
+    // 0: from a cooking timer that rang (cook-timer-rings.ts). After a cold
+    // start its recipe has still to be read from the phone.
+    if (id === 0 && userId) {
+      // A sheet stays above every screen, so it goes first.
+      sheets.closeAny();
+      void initChatCook(userId).then(() => {
+        if (getChatCook()) setCookStepOpen(true);
+        else showChat();
+      });
+      return;
+    }
+    showChat();
+  });
   useEffect(() => {
     if (wanted === undefined) return;
     navigation.setParams({ selectedConversationId: undefined });
     // eslint-disable-next-line react-hooks/set-state-in-effect -- consumes a one-shot navigation param, cleared above
-    onWanted();
+    onWanted(wanted);
   }, [wanted, navigation]);
 
   const stepResult = async (way: "older" | "newer") => {

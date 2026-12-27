@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AppState, Linking } from "react-native";
 import * as Notifications from "expo-notifications";
+import { syncCookTimerRings } from "@/lib/cook-timer-rings";
 import {
   isPushRegistered,
   registerPushToken,
@@ -16,6 +17,8 @@ export type NotificationPermissionState = "unknown" | "on" | "off";
  */
 export function useNotificationPermission(): {
   state: NotificationPermissionState;
+  /** While "off": whether the phone would still show its question. */
+  canAsk: boolean;
   /**
    * Asks, or opens the phone's settings once it may not ask again. Resolves
    * true only when notifications are on by the time it returns.
@@ -23,6 +26,7 @@ export function useNotificationPermission(): {
   turnOn: () => Promise<boolean>;
 } {
   const [state, setState] = useState<NotificationPermissionState>("unknown");
+  const [canAsk, setCanAsk] = useState(false);
   const stateRef = useRef<NotificationPermissionState>("unknown");
 
   const settle = useCallback((granted: boolean) => {
@@ -31,6 +35,8 @@ export function useNotificationPermission(): {
     if (granted && stateRef.current !== "on" && !isPushRegistered()) {
       void registerPushToken({ prompt: false });
     }
+    // A cooking timer may be running already.
+    if (granted && stateRef.current !== "on") void syncCookTimerRings();
     stateRef.current = granted ? "on" : "off";
     setState(stateRef.current);
   }, []);
@@ -38,7 +44,10 @@ export function useNotificationPermission(): {
   useEffect(() => {
     const read = () => {
       Notifications.getPermissionsAsync()
-        .then(({ status }) => settle(status === "granted"))
+        .then(({ status, canAskAgain }) => {
+          setCanAsk(canAskAgain !== false);
+          settle(status === "granted");
+        })
         .catch(() => {});
     };
     read();
@@ -67,5 +76,5 @@ export function useNotificationPermission(): {
     }
   }, [settle]);
 
-  return { state, turnOn };
+  return { state, canAsk, turnOn };
 }

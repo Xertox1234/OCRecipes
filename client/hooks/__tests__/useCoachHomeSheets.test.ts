@@ -32,6 +32,18 @@ describe("useCoachHomeSheets", () => {
     expect(focusForScreenReader).toHaveBeenCalledExactlyOnceWith(menu);
   });
 
+  it("closes whatever is open, for a step that takes the focus", () => {
+    const menu = { current: {} as ViewInstance };
+    const { result } = renderHook(() => useCoachHomeSheets());
+    for (const open of ["openDay", "openWeek", "openSearch"] as const) {
+      act(() => result.current[open](menu));
+      expect(result.current.anyOpen).toBe(true);
+      act(() => result.current.closeAny());
+      expect(result.current.anyOpen).toBe(false);
+    }
+    expect(focusForScreenReader).not.toHaveBeenCalled();
+  });
+
   it("gives the focus back after a search, unless the chat went to a result", () => {
     const search = { current: {} as ViewInstance };
     const { result } = renderHook(() => useCoachHomeSheets());

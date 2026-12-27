@@ -132,7 +132,7 @@ export default function SavedItemsScreen() {
   const queryClient = useQueryClient();
 
   // A recipe generated in the background lands here. Opening this list is
-  // seeing every new one (the Profile dot goes), and the refetch picks up a
+  // seeing every new one (the dot on You goes), and the refetch picks up a
   // recipe whose reply was lost on the wire after the server had saved it.
   useFocusEffect(
     useCallback(() => {
