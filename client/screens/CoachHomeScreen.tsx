@@ -1656,11 +1656,8 @@ export default function CoachHomeScreen() {
                   onCancel={cancelJump}
                   onOpenLog={(day) => {
                     setCalendarOpen(false);
-                    // The day goes with the calendar at the newest messages.
                     sheets.openDay(
-                      scrolledBack && calendarOpener.current
-                        ? calendarOpener.current
-                        : menuButtonRef,
+                      calendarOpener.current ?? menuButtonRef,
                       day,
                     );
                   }}
