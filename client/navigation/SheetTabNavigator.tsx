@@ -310,7 +310,7 @@ function CoachButton({
         >
           Coach
         </ThemedText>
-        {unread ? <NewDot testID="coach-button-dot" /> : null}
+        {unread ? <NewDot testID="coach-button-dot" inset={1} /> : null}
       </Pressable>
     </View>
   );

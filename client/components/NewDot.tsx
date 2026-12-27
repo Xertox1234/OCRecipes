@@ -6,9 +6,16 @@ import { useTheme } from "@/hooks/useTheme";
 /**
  * The small red "something new" dot on the corner of a control. Drawn only:
  * the control's own label carries the news for a screen reader. Its parent
- * decides the corner by being the box the dot sits in.
+ * decides the corner by being the box the dot sits in. On a rounded parent,
+ * `inset` moves the dot in from the box's corner onto the curve itself.
  */
-export function NewDot({ testID }: { testID: string }) {
+export function NewDot({
+  testID,
+  inset = -2,
+}: {
+  testID: string;
+  inset?: number;
+}) {
   const { theme } = useTheme();
   return (
     <View
@@ -19,6 +26,8 @@ export function NewDot({ testID }: { testID: string }) {
       style={[
         styles.dot,
         {
+          top: inset,
+          right: inset,
           borderColor: theme.backgroundDefault,
           backgroundColor: theme.error,
         },
@@ -30,8 +39,6 @@ export function NewDot({ testID }: { testID: string }) {
 const styles = StyleSheet.create({
   dot: {
     position: "absolute",
-    top: -2,
-    right: -2,
     width: 11,
     height: 11,
     borderRadius: 6,
