@@ -52,27 +52,26 @@ nothing they do.
 
 ## Files
 
-| File in `client/components/coach/`                                              | Job                                              |
-| ------------------------------------------------------------------------------- | ------------------------------------------------ |
-| Create `Messages.tsx`, `message-text-utils.ts`                                  | Your words, the Coach's words, words not sent    |
-| Modify `CoachHomeReply.tsx`, `ReplyActions.tsx`                                 | Read aloud and three dots                        |
-| Modify `blocks/QuickReplies.tsx`                                                | Suggestions as plain lines                       |
-| Modify `CoachLiveExchange.tsx`, `coach-thinking-utils.ts`                       | The waiting line in place of the grey card       |
-| Create `waiting-shape-utils.ts`                                                 | Which drawing goes with which job                |
-| Modify `../../hooks/useCoachHomeTurn.ts`, `useCoachStream.ts`                   | Words not sent; the job behind a step            |
-| Modify `server/services/coach-pro-chat/{types,stream-reply}.ts`, the chat route | The step event also names its tool               |
-| Create `MessageLine.tsx`, `message-line-utils.ts`                               | Words, scan, and the one round button            |
-| Create `SendLift.tsx`, `send-lift-utils.ts`                                     | The words travelling into the chat               |
-| Modify `CoachChatBase.tsx`                                                      | One new prop, `inputBar`, that replaces its bar  |
-| Create `TalkBloom.tsx`, `talk-bloom-utils.ts`; modify `HoldToTalk.tsx`          | The mic that swells                              |
-| Create `CaloriesLeft.tsx`, `CoachDaySheet.tsx`, `calories-left-utils.ts`        | The top right, and the day log it opens          |
-| Modify `CoachCalendar.tsx`, `calendar-utils.ts`                                 | Bigger dot, bigger day                           |
-| Modify `CoachDrawer.tsx`, `coach-drawer-utils.ts`                               | The menu behind the page                         |
-| Modify `client/screens/CoachHomeScreen.tsx`                                     | Uses each of them                                |
-| Modify `client/screens/KitGalleryScreen.tsx`                                    | Every new part, in every state, to try on phones |
+| File in `client/components/coach/`                                              | Job                                             |
+| ------------------------------------------------------------------------------- | ----------------------------------------------- |
+| Create `Messages.tsx`, `message-text-utils.ts`                                  | Your words, the Coach's words, words not sent   |
+| Modify `CoachHomeReply.tsx`, `ReplyActions.tsx`                                 | Read aloud and three dots                       |
+| Modify `blocks/QuickReplies.tsx`                                                | Suggestions as plain lines                      |
+| Modify `CoachLiveExchange.tsx`, `coach-thinking-utils.ts`                       | The waiting line in place of the grey card      |
+| Create `waiting-shape-utils.ts`                                                 | Which drawing goes with which job               |
+| Modify `../../hooks/useCoachHomeTurn.ts`, `useCoachStream.ts`                   | Words not sent; the job behind a step           |
+| Modify `server/services/coach-pro-chat/{types,stream-reply}.ts`, the chat route | The step event also names its tool              |
+| Create `MessageLine.tsx`, `message-line-utils.ts`                               | Words, scan, and the one round button           |
+| Create `SendLift.tsx`, `send-lift-utils.ts`                                     | The words travelling into the chat              |
+| Modify `CoachChatBase.tsx`                                                      | One new prop, `inputBar`, that replaces its bar |
+| Create `TalkBloom.tsx`, `talk-bloom-utils.ts`; modify `HoldToTalk.tsx`          | The mic that swells                             |
+| Create `CaloriesLeft.tsx`, `CoachDaySheet.tsx`, `calories-left-utils.ts`        | The top right, and the day log it opens         |
+| Modify `CoachCalendar.tsx`, `calendar-utils.ts`                                 | Bigger dot, bigger day                          |
+| Modify `CoachDrawer.tsx`, `coach-drawer-utils.ts`                               | The menu behind the page                        |
+| Modify `client/screens/CoachHomeScreen.tsx`                                     | Uses each of them                               |
 
-Replaced by this design, and removed with their tests in the PR that replaces them: `CoachTodayLine`, `today-line-utils`,
-`PhotoThinking`, `CoachPlusButton`, `VoicePanel`. List them in the PR body. Nothing else is deleted.
+**Replaced by this design:** `CoachTodayLine`, `today-line-utils`, `PhotoThinking`, `CoachPlusButton` and `VoicePanel`. Nothing else uses them.
+Approving this plan approves deleting them, with their tests, in the PR that replaces each. Nothing else is deleted.
 
 ---
 
@@ -200,16 +199,21 @@ editUnsent: (id: string) => void; // back into the message line
 - [ ] **Step 1: Failing test** in `useCoachHomeTurn.test`:
   - Offline: `unsent` holds the words with "Not sent. No signal." Any other failure: today's own message.
   - The daily limit: the words stay, `canRetry` is false, and today's limit banner shows.
-  - `retryUnsent` first reads the chat again. Question found there: the unsent copy goes and **nothing is sent**. Chat can't be read: it stays, nothing is sent. Not there: it is sent once.
+  - Only a saved **answer** proves a message arrived. The server can still drop a question it saved, so a saved question alone doesn't.
+  - While its question is in the chat, the unsent copy is hidden and can't be sent. If that question goes, the copy comes back. Once its answer is saved, the copy is gone for good.
+  - `retryUnsent` first reads the chat again. Can't be read: nothing is sent, and the copy stays. Question or answer there: nothing is sent. Neither: it is sent once.
   - Two quick taps on Try again: one send.
-  - A new message can be sent while an unsent one waits; both keep their own words.
+  - A new message can be sent while an unsent one waits; both keep their own words. A fails, B is sent and answered, Try again on A: A is sent once, because B's question and answer are not A's.
+  - The same words sent twice: each saved question counts for one send only.
   - The late answer arrives by itself: the unsent copy goes.
   - A voice hand-off and a search card's button: as today, never kept as words.
   - Signing out clears the list.
 
 - [ ] **Step 2: Watch it fail. Step 3: Implement** where the hook calls `keepUnsent` today. Keep every existing outcome
       (`saved`, `question`, `nothing`, `unread`); change only where the words land. "No signal" comes from
-      `useNetworkStatus`, which the offline banner uses.
+      `useNetworkStatus`, which the offline banner uses. "Newer than the last message at send time" no longer tells two sends
+      apart, so a message is matched by its trimmed words among the questions saved after it was sent, oldest first, skipping
+      any already matched to another send.
 - [ ] **Step 4: Failing test, then draw it.** `UnsentWords` in `Messages.tsx`: the words in `textSecondary`, on the right, the
       reason and "Try again" under them. Tapping the words puts them back in the message line; a screen reader has that
       as an "Edit" action.
@@ -240,15 +244,18 @@ export function waitingShape(tool: string | null): LineShape;
 
 ### Task 7: Undo takes back the Coach's words
 
-Only for a food the Coach logged at once: those words say it is done. A card you save yourself has no such words.
+Only for a food the Coach logged at once: those words say it is done. A card you save with a tap comes with words that offer
+it ("Here's dinner"), and the Coach adds nothing after the tap, so there is nothing to take back.
 
 - [ ] **Step 1: Failing test, server:** undoing a card that was logged at once leaves `takenBack: true` in its saved details (a JSON
-      column, so no migration), and the card is read back with `takenBack: true`. Undoing any other card doesn't.
+      column, so no migration), and the card is read back with `takenBack: true`. Undoing any other card doesn't. The mark is still there
+      after a newer message, a newer card, and the end of the day.
       "Add again" clears it.
 - [ ] **Step 2: Failing test, client:** `CoachHomeReply` hides the reply's words when its at-once card is taken back, on this phone
       straight away and after a restart. The card keeps saying "Taken out of your food log". Your own message stays,
       and so do Report and the other cards. "Add again" brings the words back.
-- [ ] **Step 3: Implement.** Check first that nothing reads "has saved details" as "is saved". Hidden words are also left out
+- [ ] **Step 3: Implement.** `undoWriteCard` blanks the saved details today; it writes the mark there instead. Check first
+      that nothing reads "has saved details" as "is saved". Hidden words are also left out
       of read aloud and copy.
 - [ ] **Step 4: Watch it pass. Commit, review, open PR 2.** This PR changes the server: run `/verify`.
 
@@ -329,7 +336,7 @@ export function bloomScale(level: number): { inner: number; outer: number }; // 
 - [ ] **Step 3: Implement.** Two circles behind the 60 mic in `control` at 28% (inner) and 16% (outer), following
       `volumeLevel` on the UI thread. The words you say appear above the line at 16/500 in `link`, where the message will
       be. The circles never take a touch and are never cut off by the bar. Reduce Motion: one still ring.
-- [ ] **Step 4: Look** on both phones, not only simulators: real loudness, and a slide left that starts Android's back swipe.
+- [ ] **Step 4: Look** on the simulator and the emulator, with a pretend loudness that rises and falls. Real voices wait for Task 13.
 - [ ] **Step 5: Commit** `feat(coach): the mic swells with your voice`, review, open PR 4.
 
 ---
@@ -404,12 +411,13 @@ export function pagePlace(
 
 - [ ] **Step 3: Implement.** The open and drag values move up to the screen, which moves the page with `settle`. The page is
       never taken apart, so the chat keeps its place and the words being typed.
-- [ ] **Step 4: Look** on both phones, with a long chat, the keyboard up, and a cooking step open. Commit, review, open PR 6.
+- [ ] **Step 4: Look** on the simulator and the emulator, with a long chat, the keyboard up, and a cooking step open. Commit, review, open PR 6.
 
 ### Task 13: Both phones
 
 - [ ] **Step 1:** Ask the owner for an app update once PR 6 is merged. It is theirs to run.
-- [ ] **Step 2:** On the iPhone and the Samsung: the lift's landing, the bloom with a real voice, the menu's finger run against the
+- [ ] **Step 2:** On the iPhone and the Samsung: the lift's landing, the bloom with a real voice, a slide left on the mic against
+      Android's back swipe, the menu's finger run against the
       back swipe, a reply arriving while scrolled up, VoiceOver and TalkBack once each, light and dark, orange and lemon.
 - [ ] **Step 3:** Fix what they find before stage 4 starts.
 
@@ -442,5 +450,8 @@ finish after the app is closed. Sound.
    against the daily scans, not the daily Coach messages.
 5. A photo says "Looking at your photo" until the answer comes. Today's three timed steps are made up, so they go.
 6. A message that wasn't sent stays in the chat. Tap it to change the words.
-7. Undo takes back the Coach's words only for food it logged by itself.
+7. Undo takes back the Coach's words only for food it logged by itself. The design's example, "It's in for tonight", was a
+   planned dinner; today the Coach says nothing after you save one, so there are no words to take back.
 8. The pill and jobs that go on get their own plan, straight after this one.
+9. The five old parts this replaces are deleted: the Today line and its rules, the timed photo steps, the "+" button, and the
+   old listening panel.
