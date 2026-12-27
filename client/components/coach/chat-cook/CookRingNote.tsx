@@ -54,8 +54,9 @@ export function CookRingNote() {
     AsyncStorage.setItem(ANSWER_KEY, next).catch(() => {});
   };
   const allow = async () => {
-    reply("asked");
+    // Answered only then: its outcome would stand behind the phone's question.
     const on = await turnOn();
+    reply("asked");
     // The buttons are gone, so the outcome is said.
     AccessibilityInfo.announceForAccessibility(
       on ? "Timers will ring when the phone is locked." : ONLY_OPEN,

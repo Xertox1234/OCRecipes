@@ -89,6 +89,14 @@ describe("ringing with the phone locked", () => {
     expect(settings).toHaveBeenCalled();
   });
 
+  // It would stand behind the phone's own question.
+  it("says no outcome before the phone's question is answered", async () => {
+    permission.turnOn.mockReturnValue(new Promise(() => {}));
+    await show();
+    await press("Turn on");
+    expect(screen.queryByText(ONLY_OPEN)).toBeNull();
+  });
+
   it("does not ask a phone that was refused before, for something else", async () => {
     permission.canAsk = false;
     await show();
