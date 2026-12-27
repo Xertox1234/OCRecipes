@@ -14,13 +14,13 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTheme } from "@/hooks/useTheme";
 
 export const SHEET_OPEN_MS = 320;
-/** Room under the status bar for the grab handle, above the Coach header. */
+/** Extra room under the status bar, above the Coach header. */
 export const SHEET_HANDLE_STRIP = 14;
 const SHEET_RADIUS = 16;
 
 const CoachSheetContext = createContext(false);
 
-/** Top inset for the Coach header: the status bar plus the handle strip. */
+/** Top inset for the Coach header: the status bar plus that room. */
 export function useCoachSheetTopInset(): number {
   const insets = useSafeAreaInsets();
   const inSheet = useContext(CoachSheetContext);

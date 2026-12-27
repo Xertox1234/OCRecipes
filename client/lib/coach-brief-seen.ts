@@ -3,17 +3,13 @@ import { logger } from "@/lib/logger";
 
 /**
  * The last local date (YYYY-MM-DD) a full Coach opening brief was shown on
- * this device. It decides whether opening the Coach tab is the first visit
- * of the day (open a fresh chat with the brief) and whether a later new chat
- * gets the short form. Losing it only means one extra full brief. It is
- * cleared at sign-out (clearBriefSeen), so the next account on this phone
- * gets its own first full brief of the day.
+ * this device. The old Coach used it to open the day with a brief; nothing
+ * shows that brief now, so only the sign-out clear (clearBriefSeen) still
+ * runs, for a date an older version saved.
  */
 export const COACH_BRIEF_SEEN_KEY = "@ocrecipes/coach_brief_seen_date";
 
 // `undefined` = not read yet this session; `null` = read, nothing saved.
-// Nothing reads it since the old Coach's opening brief was removed; only the
-// sign-out clear below still runs.
 let cache: string | null | undefined;
 
 export function getCachedLastBriefSeenDate(): string | null | undefined {

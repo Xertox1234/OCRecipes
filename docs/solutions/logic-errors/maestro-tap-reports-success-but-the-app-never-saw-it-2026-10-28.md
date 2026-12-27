@@ -59,7 +59,8 @@ produce, then re-taps a bounded number of times and finally fails loudly:
     timeout: 5000
 ```
 
-Instances: `e2e/helpers/tap-tab.yaml` (state = `id: ${TAB}, selected: true`)
+Instances: `e2e/helpers/open-area.yaml` (state = the "Back to your Coach"
+button, which exists only outside the chat)
 and `e2e/helpers/open-scan-menu.yaml` (state = the menu action the flow taps
 next). Count re-taps from `commands.json`: a `repeatCommand` SKIPPED means
 the first tap landed, COMPLETED means a re-tap happened.
