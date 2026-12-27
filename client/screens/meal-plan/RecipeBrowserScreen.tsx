@@ -280,7 +280,7 @@ export default function RecipeBrowserScreen() {
   // useMutation returns a new object identity every render, which would
   // make handleRecipePress (and renderItem, which depends on it) re-create
   // on every RecipeBrowserScreen render, including one caused by a single
-  // search keystroke (see CoachChat.tsx for the same pattern).
+  // search keystroke.
   const { mutateAsync: addMealPlanItem } = useAddMealPlanItem();
   const confirmPick = useConfirmPlanPick();
   const { data: favouriteData } = useFavouriteRecipeIds();

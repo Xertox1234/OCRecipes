@@ -184,7 +184,7 @@ export const chatBlockEntrance = {
 } as const;
 
 /** `entering` for one Coach card or chip, `delayMs` into the sequence
- *  (see `client/components/coach/blocks/block-entrance.ts`). Callers gate
+ *  (see `client/components/coach/blocks/index.tsx`). Callers gate
  *  it on reduced motion, where the item simply appears. */
 export function chatBlockRiseEntrance(delayMs: number) {
   return FadeInUp.duration(chatBlockEntrance.duration)

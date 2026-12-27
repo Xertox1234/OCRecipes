@@ -315,15 +315,18 @@ export function useCoachHomeTurn({
       const unsure =
         retryOf === null ? null : { messageId: retryOf, text: sentText };
       if (unsure) setUnsureRetry(unsure);
+      const failure = coachStreamFailure(code);
       void refreshTurn().then((outcome) => {
         // Unread: the effect above looks again.
         if (unsure && outcome !== "unread") settleRetry(unsure);
         // Answered after all: sent again, it would spend another message.
         // The question alone is no proof, as the server may yet drop it.
-        if (outcome === "saved")
+        if (outcome === "saved") {
           setInputText((prev) => (prev === sentText ? "" : prev));
+          // Its own error only: a newer send may have one by now.
+          setError((prev) => (prev === failure.message ? null : prev));
+        }
       });
-      const failure = coachStreamFailure(code);
       if (failure.atDailyLimit) reachedDailyLimit();
       else if (plan.showError) setError(failure.message);
     },

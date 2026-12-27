@@ -208,7 +208,7 @@ describe("linking config", () => {
   });
 
   // A screen that auto-sends route.params.initialMessage (RecipeChatScreen,
-  // CoachProScreen) must never receive it from a link: a tapped URL would post
+  // CoachHomeScreen) must never receive it from a link: a tapped URL would post
   // link-chosen text to the AI as the user's own message, with no tap.
   // These go through linking.getStateFromPath (the wrapper every URL source
   // uses), not the bare parser: a repeated key arrives as an array, which

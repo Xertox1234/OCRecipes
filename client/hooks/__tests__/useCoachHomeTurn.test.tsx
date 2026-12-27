@@ -973,7 +973,11 @@ describe("useCoachHomeTurn: the question saved before the answer", () => {
 
   // Sent again, it would spend another message on an answer already there.
   it.each([
-    ["takes a failed question back out once its answer is there", answered, ""],
+    [
+      "takes a failed question and its error back once it is answered",
+      answered,
+      "",
+    ],
     ["leaves a failed question that may yet be dropped", asked, "a soup"],
   ])("%s", async (_name, rows, box) => {
     const { result, store } = open();
@@ -984,6 +988,7 @@ describe("useCoachHomeTurn: the question saved before the answer", () => {
     });
     await act(async () => stream.options?.onError("boom", "INTERNAL_ERROR"));
     expect(result.current.inputText).toBe(box);
+    expect(result.current.error === null).toBe(box === "");
   });
 
   it("looks for a late photo answer for a minute", async () => {

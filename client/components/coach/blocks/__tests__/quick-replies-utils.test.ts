@@ -8,7 +8,7 @@ import { quickReplyChipColors } from "../quick-replies-utils";
 
 // Coach chat audit 2026-11-24: the chip label is 13px, so WCAG AA needs 4.5:1
 // against the chip fill as it renders. The chips sit on the chat list, which
-// is backgroundRoot (CoachOverlayContent) or backgroundDefault (CoachProScreen).
+// is backgroundRoot (CoachOverlayContent) or backgroundDefault (CoachHomeScreen).
 const SURFACES = ["backgroundRoot", "backgroundDefault"] as const;
 
 /** Splits withOpacity's `#RRGGBBAA` into the colour and its 0–1 alpha. */

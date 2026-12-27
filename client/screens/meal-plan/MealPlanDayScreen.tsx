@@ -276,8 +276,7 @@ export default function MealPlanDayScreen() {
   // useMutation returns a new object identity every render, which would
   // make every useCallback below that depends on it re-create every render
   // (and, since those callbacks feed the memoized MealSlotSection/
-  // MealSlotItem rows, defeat their React.memo). See CoachChat.tsx for the
-  // same pattern.
+  // MealSlotItem rows, defeat their React.memo).
   const { mutate: confirmItem } = useConfirmMealPlanItem();
 
   // Fetch daily summary for confirmed meal plan item IDs

@@ -124,6 +124,8 @@ describe("useReplySpeech", () => {
     act(() => away.speech().begin({ quiet: true }));
     away.step("Checking your pantry");
     away.type("Eat more beans. They");
+    // "Coach replied" says it there.
+    act(() => away.speech().finish("Eat more beans. They keep."));
     const failed = setup("ios");
     act(() => failed.speech().begin({ quiet: true }));
     act(() => failed.speech().stop());

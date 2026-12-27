@@ -29,7 +29,10 @@ function announce(words: string) {
 
 export function useReplySpeech(
   textStore: StreamTextStore,
-  /** The chat is the page in front: a reply isn't read over another page. */
+  /**
+   * The chat is the page in front. Over another page nothing is read: "Coach
+   * replied" says it there.
+   */
   focused: boolean,
 ) {
   const under = useRef(false);
@@ -73,6 +76,7 @@ export function useReplySpeech(
       { logged, cards }: { logged?: string | null; cards?: boolean } = {},
     ) => {
       under.current = false;
+      if (!focused) return;
       const rest = text.slice(announcedOffset(text, saidText.current)).trim();
       // A card on its own shows nothing a screen reader would notice.
       const alone =

@@ -9,7 +9,7 @@ import ChatStackNavigator from "../ChatStackNavigator";
  * One Coach chat for every plan (owner decision 2026-11-30): CoachPro is the
  * stack's only first screen, so there is no `initialRouteName` to pick and no
  * Chat / ChatList route left. The `isPremiumResolved` mount guard stays:
- * CoachProScreen reads the plan through `usePremiumFeature`, which reads the
+ * CoachHomeScreen reads the plan through `usePremiumFeature`, which reads the
  * free defaults until the subscription resolves, so mounting early would show
  * a Coach Pro user the free layout (and keep it, with no retry, on a hard
  * subscription error).

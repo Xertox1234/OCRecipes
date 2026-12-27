@@ -403,7 +403,7 @@ describe("SheetTabNavigator", () => {
   });
 });
 
-describe("SheetTabNavigator with the Coach v2 switch on", () => {
+describe("SheetTabNavigator with the tab bar hidden", () => {
   beforeEach(() => {
     mockCoachV2.enabled = true;
   });
