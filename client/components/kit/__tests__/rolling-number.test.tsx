@@ -35,6 +35,20 @@ describe("RollingNumber", () => {
     expect(view.container.textContent).toContain(".");
   });
 
+  // One digit left to grow alone would stand out of its row.
+  it("holds every part to the text size it is given", () => {
+    const { container } = renderComponent(
+      <RollingNumber value={1170.5} decimals={1} maxScale={1.3} />,
+    );
+    const parts = [...container.querySelectorAll("span, p, div")].filter(
+      (e) => e.children.length === 0 && e.textContent,
+    );
+    expect(parts.length).toBeGreaterThan(8);
+    for (const part of parts) {
+      expect(part.getAttribute("maxFontSizeMultiplier")).toBe("1.3");
+    }
+  });
+
   it("says the words it is given", () => {
     renderComponent(
       <RollingNumber value={1170} spoken="1,170 calories left" />,

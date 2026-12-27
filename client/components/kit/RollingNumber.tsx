@@ -21,6 +21,8 @@ interface RollingNumberProps {
   color?: string;
   /** Read aloud instead of the number ("1,170 calories left"). */
   spoken?: string;
+  /** How far the reader's text size may grow it, as on `ThemedText`. */
+  maxScale?: number;
 }
 
 /** One place's whole wheel, with a second 0 so 9 can turn to 0. */
@@ -36,10 +38,11 @@ type Roll = { from: number; to: number };
  */
 export function RollingNumber(props: RollingNumberProps) {
   if (!Number.isFinite(props.value)) {
-    const { type, color, spoken } = props;
+    const { type, color, spoken, maxScale } = props;
     return (
       <ThemedText
         type={type}
+        maxScale={maxScale}
         accessibilityLabel={spoken}
         style={color ? { color } : undefined}
       >
@@ -56,6 +59,7 @@ function Rolling({
   type = "body",
   color,
   spoken,
+  maxScale,
 }: RollingNumberProps) {
   const { reducedMotion } = useKitMotion();
   const units = Math.max(0, Math.round(value * Math.pow(10, decimals)));
@@ -105,6 +109,7 @@ function Rolling({
         <View style={styles.measure} pointerEvents="none">
           <ThemedText
             type={type}
+            maxScale={maxScale}
             style={styles.digit}
             onLayout={(e) => setZero(e.nativeEvent.layout.width)}
           >
@@ -112,6 +117,7 @@ function Rolling({
           </ThemedText>
           <ThemedText
             type={type}
+            maxScale={maxScale}
             onLayout={(e) => setCommaWidth(e.nativeEvent.layout.width)}
           >
             {","}
@@ -132,23 +138,31 @@ function Rolling({
               >
                 <View style={zero ? { width: zero } : null}>
                   {/* Gives the window the type's own height. */}
-                  <ThemedText type={type} style={[styles.digit, styles.unseen]}>
+                  <ThemedText
+                    type={type}
+                    maxScale={maxScale}
+                    style={[styles.digit, styles.unseen]}
+                  >
                     {"0"}
                   </ThemedText>
                   <Wheel place={place} roll={roll} along={along}>
-                    <ThemedText type={type} style={[styles.digit, ink]}>
+                    <ThemedText
+                      type={type}
+                      maxScale={maxScale}
+                      style={[styles.digit, ink]}
+                    >
                       {WHEEL.join("\n")}
                     </ThemedText>
                   </Wheel>
                 </View>
                 {comma && (
-                  <ThemedText type={type} style={ink}>
+                  <ThemedText type={type} maxScale={maxScale} style={ink}>
                     {","}
                   </ThemedText>
                 )}
               </Place>
               {decimals > 0 && above === 0 && (
-                <ThemedText type={type} style={ink}>
+                <ThemedText type={type} maxScale={maxScale} style={ink}>
                   {"."}
                 </ThemedText>
               )}

@@ -8,7 +8,12 @@ import { useQuery } from "@tanstack/react-query";
 
 import { ThemedText } from "@/components/ThemedText";
 import { RollingNumber } from "@/components/kit/RollingNumber";
-import { BorderRadius, FontFamily, Spacing } from "@/constants/theme";
+import {
+  BorderRadius,
+  FontFamily,
+  MAX_FONT_SCALE_CONSTRAINED,
+  Spacing,
+} from "@/constants/theme";
 import { GOALS_QUERY_KEY } from "@/hooks/useCalorieGoal";
 import { useDailySummary } from "@/hooks/useDailySummary";
 import { useLocalToday } from "@/hooks/useLocalToday";
@@ -57,11 +62,23 @@ export default function CaloriesLeft({
       >
         {left ? (
           <>
-            <RollingNumber value={left.value} color={theme.text} />
-            <ThemedText style={{ color: theme.text }}>{left.word}</ThemedText>
+            <RollingNumber
+              value={left.value}
+              color={theme.text}
+              maxScale={MAX_FONT_SCALE_CONSTRAINED}
+            />
+            <ThemedText
+              maxScale={MAX_FONT_SCALE_CONSTRAINED}
+              style={{ color: theme.text }}
+            >
+              {left.word}
+            </ThemedText>
           </>
         ) : (
-          <ThemedText style={[styles.strong, { color: theme.text }]}>
+          <ThemedText
+            maxScale={MAX_FONT_SCALE_CONSTRAINED}
+            style={[styles.strong, { color: theme.text }]}
+          >
             Today
           </ThemedText>
         )}
@@ -71,7 +88,12 @@ export default function CaloriesLeft({
 }
 
 const styles = StyleSheet.create({
-  button: { minHeight: 44, justifyContent: "center" },
+  button: {
+    minHeight: 44,
+    justifyContent: "center",
+    // Its edge where the chat's own is.
+    marginRight: Spacing.sm,
+  },
   pressed: { opacity: 0.6 },
   patch: {
     flexDirection: "row",
