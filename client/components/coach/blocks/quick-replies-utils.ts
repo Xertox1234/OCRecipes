@@ -1,23 +1,14 @@
-import { Colors, withOpacity } from "@/constants/theme";
-
-type Theme = (typeof Colors)["light"] | (typeof Colors)["dark"];
+import type { AppTheme } from "@/constants/accents";
 
 /**
- * The Quick Replies chip's fill, border and label colours. The label is 13px
- * `link` text on a `link` tint, so it needs 4.5:1 against the tint as
- * composited over the chat background (backgroundRoot / backgroundDefault).
- * A 0.15 tint measured 4.14:1 (light) and 4.50:1 (dark, just under); 0.08
- * gives about 4.56:1 and 4.99:1. The 0.3 border still outlines the chip.
- * Guarded by __tests__/quick-replies-utils.test.ts.
+ * A suggestion's words, and the outline it needs when your colour is the
+ * text's own (lemon, all black): without one it reads as part of the reply.
  */
-export function quickReplyChipColors(theme: Pick<Theme, "link">): {
-  fill: string;
-  border: string;
-  text: string;
-} {
+export function suggestionColors(
+  theme: Pick<AppTheme, "link" | "linkLooksLikeText">,
+): { text: string; outline: string | null } {
   return {
-    fill: withOpacity(theme.link, 0.08),
-    border: withOpacity(theme.link, 0.3),
     text: theme.link,
+    outline: theme.linkLooksLikeText ? theme.link : null,
   };
 }

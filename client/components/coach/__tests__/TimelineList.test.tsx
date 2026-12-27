@@ -60,6 +60,23 @@ describe("TimelineList", () => {
     expect(screen.getByText("live exchange")).toBeTruthy();
   });
 
+  it("stops following the end while told to stay", () => {
+    const list = (stay: boolean) => (
+      <TimelineList
+        rows={rows}
+        renderMessage={() => null}
+        stay={stay}
+        onLoadOlder={vi.fn()}
+        onAwayFromEndChange={vi.fn()}
+        onTopDayChange={vi.fn()}
+      />
+    );
+    const { rerender } = renderComponent(list(true));
+    expect(listProps.current.maintainScrollAtEnd).toBe(false);
+    rerender(list(false));
+    expect(listProps.current.maintainScrollAtEnd).toBe(true);
+  });
+
   it("draws what was done under a day, and says it with the day", () => {
     const list = (dayLines: Record<string, string>) => (
       <TimelineList

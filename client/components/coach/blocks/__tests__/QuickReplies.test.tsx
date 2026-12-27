@@ -1,14 +1,33 @@
 // @vitest-environment jsdom
-import React from "react";
+import React, { type ComponentProps } from "react";
 import { screen, fireEvent } from "@testing-library/react";
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { FadeInUp } from "react-native-reanimated";
 import { chatBlockEntrance } from "@/constants/animations";
 import { renderComponent } from "../../../../../test/utils/render-component";
+import { reactProps } from "../../../../../test/utils/react-props";
 import QuickReplies from "../QuickReplies";
 import type { QuickReplies as QuickRepliesType } from "@shared/schemas/coach-blocks";
 
 const { mockSelection } = vi.hoisted(() => ({ mockSelection: vi.fn() }));
+
+const { captured, accent } = vi.hoisted(() => ({
+  captured: {} as Record<string, unknown>,
+  accent: { id: "orange" as "orange" | "lemon" | "black" },
+}));
+vi.mock("@/hooks/useTheme", async () => {
+  const { themeFor } = await import("@/constants/accents");
+  return { useTheme: () => ({ theme: themeFor("light", accent.id) }) };
+});
+vi.mock("@/components/PressableScale", async () => {
+  const { Pressable } = await import("react-native");
+  return {
+    PressableScale: (p: ComponentProps<typeof Pressable>) => {
+      captured[p.accessibilityLabel ?? ""] = p.style;
+      return <Pressable {...p} />;
+    },
+  };
+});
 
 vi.mock("@/hooks/useHaptics", () => ({
   useHaptics: () => ({
@@ -27,7 +46,7 @@ const block: QuickRepliesType = {
 };
 
 describe("QuickReplies", () => {
-  it("renders a chip per option", () => {
+  it("draws a line per option", () => {
     renderComponent(<QuickReplies block={block} />);
     expect(screen.getByText("Yes please")).toBeTruthy();
     expect(screen.getByText("Not now")).toBeTruthy();
@@ -60,6 +79,44 @@ describe("QuickReplies", () => {
   it("renders nothing once used (used branch)", () => {
     const { container } = renderComponent(<QuickReplies block={block} used />);
     expect(container.querySelector('[aria-label="Yes please"]')).toBeNull();
+  });
+});
+
+describe("QuickReplies — look", () => {
+  const style = (label: string) =>
+    Object.assign({}, ...[captured[label]].flat(3).filter(Boolean)) as Record<
+      string,
+      unknown
+    >;
+
+  it("is plain words in your colour, nothing around them", () => {
+    accent.id = "orange";
+    renderComponent(<QuickReplies block={block} />);
+    const words = screen.getByText("Yes please");
+    expect(words.style.fontSize).toBe("16px");
+    expect(style("Yes please").minHeight).toBeGreaterThanOrEqual(44);
+    // "No" is narrower than a fingertip.
+    expect(style("Yes please").minWidth).toBeGreaterThanOrEqual(44);
+    expect(style("Yes please").backgroundColor).toBeUndefined();
+    expect(style("Yes please").borderWidth).toBeUndefined();
+  });
+
+  it.each(["lemon", "black"] as const)(
+    "has an outline in %s, where your colour is the text's",
+    (id) => {
+      accent.id = id;
+      renderComponent(<QuickReplies block={block} />);
+      expect(style("Yes please")).toMatchObject({ borderWidth: 1.5 });
+      expect(style("Yes please").borderColor).toBeTruthy();
+      expect(style("Yes please").backgroundColor).toBeUndefined();
+    },
+  );
+
+  it("wraps instead of scrolling sideways", () => {
+    accent.id = "orange";
+    const { container } = renderComponent(<QuickReplies block={block} />);
+    for (const n of container.querySelectorAll("*"))
+      expect(Object.keys(reactProps(n))).not.toContain("horizontal");
   });
 });
 

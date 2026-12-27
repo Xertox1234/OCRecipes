@@ -80,10 +80,12 @@ const {
     number,
     {
       live: boolean;
+      newest: boolean;
       recipeKept: boolean;
       isSpeaking: boolean;
       onSpeak?: (id: number, words: string) => void;
       onRetry?: () => void;
+      onOlderMenu: (open: boolean) => void;
     }
   >(),
   sendAgain: vi.fn(async (_question: object) => true),
@@ -208,6 +210,7 @@ const {
   list: {
     props: {} as {
       rows: { key: string }[];
+      stay: boolean;
       watchedId: number | null;
       renderMessage: (row: { message: object }) => React.ReactNode;
       onWatchedVisibleChange: (visible: boolean) => void;
@@ -381,8 +384,8 @@ vi.mock("@/components/UpgradeModal", () => ({
   UpgradeModal: (p: { visible: boolean }) =>
     p.visible ? <p>upgrade</p> : null,
 }));
-vi.mock("@/components/ChatBubble", () => ({
-  ChatBubble: (p: { content: string }) => <p>{p.content}</p>,
+vi.mock("@/components/coach/Messages", () => ({
+  YourWords: (p: { text: string }) => <p>{p.text}</p>,
 }));
 vi.mock("@/hooks/useCoachHomeRecipes", () => ({
   useCoachHomeRecipes: (options: object) => {
@@ -401,8 +404,10 @@ vi.mock("@/components/coach/CoachHomeReply", () => ({
     message: { id: number };
     text: string;
     live: boolean;
+    newest: boolean;
     recipeKept: boolean;
     isSpeaking: boolean;
+    onOlderMenu: (open: boolean) => void;
     children: React.ReactNode;
   }) => {
     replies.set(p.message.id, p);
@@ -825,6 +830,48 @@ describe("CoachHomeScreen: under a reply", () => {
     turn.sentText = null;
     rerender(<CoachHomeScreen />);
     expect(keys()).toContain("msg-6");
+  });
+
+  it("draws the newest reply big until something is asked, and redraws the rows", () => {
+    const { drawRows, rerender } = draw();
+    expect(drawRows().newest).toBe(true);
+    expect(list.props.extraData).toMatchObject({ newestReplyId: 6 });
+    turn.sentText = "and now?";
+    rerender(<CoachHomeScreen />);
+    expect(drawRows()).toMatchObject({ newest: false, live: true });
+    expect(list.props.extraData).toMatchObject({ newestReplyId: null });
+    // The question was saved and no answer came: it stays small above it.
+    turn.sentText = null;
+    timeline.value = {
+      ...loaded,
+      data: {
+        pages: [{ messages: [{ ...asked, id: 7 }, answer, asked, reply] }],
+      },
+    };
+    rerender(<CoachHomeScreen />);
+    expect(drawRows()).toMatchObject({ newest: false, live: true });
+    // Nothing was saved: the newest again.
+    timeline.value = {
+      ...loaded,
+      data: { pages: [{ messages: [answer, asked, reply] }] },
+    };
+    rerender(<CoachHomeScreen />);
+    expect(drawRows().newest).toBe(true);
+  });
+
+  it("holds the chat still under an older reply's menu, until a message is sent", () => {
+    const { drawRows, rerender } = draw();
+    expect(list.props.stay).toBe(false);
+    const older = drawRows();
+    act(() => older.onOlderMenu(true));
+    expect(list.props.stay).toBe(true);
+    turn.sentText = "and now?";
+    rerender(<CoachHomeScreen />);
+    expect(list.props.stay).toBe(false);
+    // The menu is still open, and the answer is in: the end is followed.
+    turn.sentText = null;
+    rerender(<CoachHomeScreen />);
+    expect(list.props.stay).toBe(false);
   });
 
   it("offers Try again on the newest question only, and not while busy or in the past", () => {

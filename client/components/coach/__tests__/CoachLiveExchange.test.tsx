@@ -23,6 +23,18 @@ describe("CoachLiveExchange", () => {
     expect(screen.queryByLabelText("Your Coach is thinking")).toBeNull();
   });
 
+  it("draws the reply as its saved copy will be, first sentence first", () => {
+    const { rerender } = renderComponent(
+      streaming(createStreamTextStore({ content: "Good choice. Add ri" })),
+    );
+    expect(screen.getByText("Good choice.")).toBeTruthy();
+    expect(screen.getByText("Add ri")).toBeTruthy();
+    expect(screen.queryByTestId("coach-mark")).toBeNull();
+    rerender(exchange("Good choice. Add rice."));
+    expect(screen.getByText("Good choice.")).toBeTruthy();
+    expect(screen.getByText("Add rice.")).toBeTruthy();
+  });
+
   it("leaves the question to the timeline once it is saved", () => {
     const { rerender } = renderComponent(exchange("Here you go"));
     expect(screen.getByText("None of these")).toBeTruthy();

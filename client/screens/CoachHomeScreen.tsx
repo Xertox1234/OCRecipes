@@ -49,6 +49,7 @@ import {
 import {
   askAgainTexts,
   replyText,
+  closingReplyId,
   latestAssistantId,
   liveCard,
   rememberedNotes,
@@ -139,7 +140,7 @@ import { useStaleReminders } from "@/hooks/useStaleReminders";
 import { useCoachTimeline } from "@/hooks/useCoachTimeline";
 import SavedToNotebookPopup from "@/components/coach/SavedToNotebookPopup";
 import { useLocalToday } from "@/hooks/useLocalToday";
-import { ChatBubble } from "@/components/ChatBubble";
+import { YourWords } from "@/components/coach/Messages";
 import CoachPlusMenu, {
   CoachPlusButton,
   usePlusMenu,
@@ -971,6 +972,16 @@ export default function CoachHomeScreen() {
   };
 
   const replyInFlight = sentText !== null;
+  // An older reply's menu grows down from where it was held. A message sent
+  // follows the end again, whether or not the menu is still open.
+  const [olderMenuOpen, setOlderMenuOpen] = useState(false);
+  if (olderMenuOpen && replyInFlight) setOlderMenuOpen(false);
+  // Drawn big. It shrinks as a message is sent, while the chat moves anyway,
+  // and stays small above a question that got no answer.
+  const newestReplyId = useMemo(
+    () => (replyInFlight ? null : closingReplyId(rows)),
+    [replyInFlight, rows],
+  );
   const openScanner = () => {
     // Coach Pro's, like the "+" menu: a card can outlive the plan.
     if (!isCoachPro) setShowUpgrade(true);
@@ -1054,7 +1065,7 @@ export default function CoachHomeScreen() {
     (row: { message: TimelineMessage }) => {
       const m = row.message;
       if (m.role === "user") {
-        return <ChatBubble role="user" content={m.content} />;
+        return <YourWords text={m.content} />;
       }
       if (m.role !== "assistant") return null;
       const blocks = drawnBlocks.get(m.id) ?? NO_BLOCKS;
@@ -1069,10 +1080,12 @@ export default function CoachHomeScreen() {
           text={text.bubble}
           blocks={blocks}
           live={m.id === liveReplyId}
+          newest={m.id === newestReplyId}
           recipeKept={savedId !== null || savingIds.has(m.id)}
           onSpeak={readAloudOff ? undefined : onSpeak}
           isSpeaking={speakingMessageId === m.id}
           onRetry={canRetry ? onRetry : undefined}
+          onOlderMenu={setOlderMenuOpen}
         >
           <CoachCardHost
             messageId={m.id}
@@ -1117,6 +1130,7 @@ export default function CoachHomeScreen() {
     [
       drawnBlocks,
       liveReplyId,
+      newestReplyId,
       liveCardId,
       replyInFlight,
       usedKeys,
@@ -1164,6 +1178,7 @@ export default function CoachHomeScreen() {
       foundId,
       foundLabel,
       liveReplyId,
+      newestReplyId,
       liveCardId,
       replyInFlight,
       usedKeys,
@@ -1185,6 +1200,7 @@ export default function CoachHomeScreen() {
       foundId,
       foundLabel,
       liveReplyId,
+      newestReplyId,
       liveCardId,
       replyInFlight,
       usedKeys,
@@ -1410,6 +1426,7 @@ export default function CoachHomeScreen() {
                             renderMessage={renderMessage}
                             extraData={rowContext}
                             dayLines={dayLines}
+                            stay={olderMenuOpen}
                             footer={past ? null : liveFooter}
                             onLoadOlder={past ? past.loadOlder : loadOlder}
                             past={

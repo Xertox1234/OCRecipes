@@ -3,11 +3,16 @@ import { fireEvent, screen } from "@testing-library/react";
 import { renderComponent } from "../../../../test/utils/render-component";
 import MemoryRefsTag from "../MemoryRefsTag";
 
-const { mockNavigate, notebook } = vi.hoisted(() => ({
+const { mockNavigate, notebook, accent } = vi.hoisted(() => ({
   mockNavigate: vi.fn(),
+  accent: { id: "orange" as "orange" | "lemon" },
   notebook: { data: [] as unknown[] },
 }));
 
+vi.mock("@/hooks/useTheme", async () => {
+  const { themeFor } = await import("@/constants/accents");
+  return { useTheme: () => ({ theme: themeFor("light", accent.id) }) };
+});
 vi.mock("@react-navigation/native", () => ({
   useNavigation: () => ({ navigate: mockNavigate }),
 }));
@@ -47,4 +52,15 @@ it("opens the memory on tap", () => {
 it("skips memories it can't find, and renders nothing when none are left", () => {
   const { container } = renderComponent(<MemoryRefsTag ids={[99]} />);
   expect(container.textContent).toBe("");
+});
+
+it("underlines the names only where your colour is the text's", () => {
+  const line = () =>
+    screen.getByText("quick breakfasts").style.textDecorationLine;
+  const { unmount } = renderComponent(<MemoryRefsTag ids={[6]} />);
+  expect(line()).toBe("");
+  unmount();
+  accent.id = "lemon";
+  renderComponent(<MemoryRefsTag ids={[6]} />);
+  expect(line()).toBe("underline");
 });

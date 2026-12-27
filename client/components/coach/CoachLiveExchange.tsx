@@ -7,7 +7,7 @@
 import React from "react";
 import { StyleSheet, View } from "react-native";
 
-import { ChatBubble } from "@/components/ChatBubble";
+import { CoachWords, YourWords } from "@/components/coach/Messages";
 import { PhotoThinking, StepLine } from "@/components/coach/PhotoThinking";
 import type { CoachSendKind } from "@/components/coach/coach-photo-utils";
 import { KitText, SkeletonCard } from "@/components/kit";
@@ -39,15 +39,13 @@ export function CoachLiveExchange({
   const step = status || "Your Coach is thinking";
   return (
     <View style={styles.live}>
-      {questionSaved ? null : (
-        <ChatBubble role="user" content={sentText} animateEntry />
-      )}
+      {questionSaved ? null : <YourWords text={sentText} animateEntry />}
       {photoKind !== null ? (
         <PhotoThinking kind={photoKind} />
       ) : isStreaming ? (
         content.trim().length > 0 ? (
           <>
-            <ChatBubble role="assistant" content={content} animateEntry />
+            <CoachWords size="newest" text={content} animateEntry />
             {/* A step taken after the first words. */}
             {status ? <KitText variant="secondary">{status}</KitText> : null}
           </>
@@ -59,7 +57,7 @@ export function CoachLiveExchange({
         )
       ) : pendingReply !== null ? (
         pendingReply.trim().length > 0 ? (
-          <ChatBubble role="assistant" content={pendingReply} />
+          <CoachWords size="newest" text={pendingReply} />
         ) : (
           // Only a card came: it is drawn from the saved copy.
           <SkeletonCard label="Your Coach is thinking" />

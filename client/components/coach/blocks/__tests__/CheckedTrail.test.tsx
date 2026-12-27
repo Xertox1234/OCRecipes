@@ -13,6 +13,12 @@ describe("CheckedTrail (show-the-work spec 2026-11-09)", () => {
     ).toBeDefined();
   });
 
+  it("starts where the reply's words do, at the edge of the list", () => {
+    const { container } = renderComponent(<CheckedTrail items={["pantry"]} />);
+    for (const n of container.querySelectorAll<HTMLElement>("*"))
+      expect(parseInt(n.style.paddingLeft || "0", 10)).toBe(0);
+  });
+
   it("is not a button and reads with commas", () => {
     renderComponent(<CheckedTrail items={["beef burger", "your pantry"]} />);
     expect(screen.queryAllByRole("button")).toHaveLength(0);
