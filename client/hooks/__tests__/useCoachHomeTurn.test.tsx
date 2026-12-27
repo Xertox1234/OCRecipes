@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import React from "react";
 import { act, renderHook } from "@testing-library/react";
-import { AccessibilityInfo } from "react-native";
+import { AccessibilityInfo, Platform } from "react-native";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
@@ -250,20 +250,26 @@ describe("useCoachHomeTurn", () => {
     });
 
     // Its card comes already saved, so no Save tap says so.
-    it("is said with the reply, for a screen reader", async () => {
-      const say = vi.spyOn(AccessibilityInfo, "announceForAccessibility");
-      const { result } = setup();
-      await act(async () => void (await result.current.send("an apple")));
-      const saved = { ...card("saved"), receipt: "✓ Logged 1 apple" };
-      act(() => stream.options?.onDone("There you go.", [saved]));
-      expect(say).toHaveBeenLastCalledWith(
-        "There you go. Logged 1 apple. Undo is on the card.",
-      );
-      act(() => stream.options?.onDone("", [saved]));
-      expect(say).toHaveBeenLastCalledWith(
-        "Logged 1 apple. Undo is on the card.",
-      );
-    });
+    it.each(["ios", "android"] as const)(
+      "is said with the reply (%s)",
+      async (os) => {
+        const before = Platform.OS;
+        Platform.OS = os;
+        const say = vi.spyOn(AccessibilityInfo, "announceForAccessibility");
+        const { result } = setup();
+        await act(async () => void (await result.current.send("an apple")));
+        const saved = { ...card("saved"), receipt: "✓ Logged 1 apple" };
+        act(() => stream.options?.onDone("There you go.", [saved]));
+        expect(say).toHaveBeenLastCalledWith(
+          "There you go. Logged 1 apple. Undo is on the card.",
+        );
+        act(() => stream.options?.onDone("", [saved]));
+        expect(say).toHaveBeenLastCalledWith(
+          "Logged 1 apple. Undo is on the card.",
+        );
+        Platform.OS = before;
+      },
+    );
 
     it("leaves them alone for a card that waits on Save", async () => {
       const { result, client } = setup();
