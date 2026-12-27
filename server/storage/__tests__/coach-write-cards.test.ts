@@ -156,6 +156,62 @@ describe("coach-write-cards storage", () => {
       expect(rows).toHaveLength(1);
     });
 
+    it("stays marked as taken back, whatever comes after", async () => {
+      const { card } = await logNow();
+      const undone = await undoWriteCard(card.id, user.id, async () => {});
+      expect(undone).toMatchObject({
+        status: "undone",
+        card: { status: "live", savedAt: null },
+      });
+      const refs = async () =>
+        (await getWriteCard(card.id, user.id))?.savedRefs;
+      expect(await refs()).toEqual({ takenBack: true });
+      // A newer card locks this one.
+      await create("grocery");
+      expect((await getWriteCard(card.id, user.id))?.status).toBe("expired");
+      expect(await refs()).toEqual({ takenBack: true });
+    });
+
+    it("is marked when it closes at the undo, its day over", async () => {
+      const { card } = await logNow();
+      await undoWriteCard(
+        card.id,
+        user.id,
+        async () => {},
+        new Date(),
+        () => true,
+      );
+      expect(await getWriteCard(card.id, user.id)).toMatchObject({
+        status: "expired",
+        savedRefs: { takenBack: true },
+      });
+    });
+
+    it("added again it counts as logged, and a second undo takes it back too", async () => {
+      const { card } = await logNow();
+      await undoWriteCard(card.id, user.id, async () => {});
+      const again = await saveWriteCard(card.id, user.id, async () => ({
+        scannedItemIds: [6],
+      }));
+      expect(again).toMatchObject({
+        status: "saved",
+        card: { savedRefs: { scannedItemIds: [6], takenBack: false } },
+      });
+      await undoWriteCard(card.id, user.id, async () => {});
+      expect((await getWriteCard(card.id, user.id))?.savedRefs).toEqual({
+        takenBack: true,
+      });
+    });
+
+    it("no other card's undo is marked", async () => {
+      const { card } = await create();
+      await saveWriteCard(card.id, user.id, async () => ({
+        scannedItemIds: [7],
+      }));
+      await undoWriteCard(card.id, user.id, async () => {});
+      expect((await getWriteCard(card.id, user.id))?.savedRefs).toBeNull();
+    });
+
     it("can be withdrawn: the log is reverted and the card closed, never live", async () => {
       const { card } = await logNow();
       const revert = vi.fn(async () => {});

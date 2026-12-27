@@ -120,8 +120,11 @@ function isKept(block: CoachBlock): boolean {
   );
 }
 
-/** Whether something was saved from one of these cards, kept up to date. */
-export function useSaveCardKept(blocks: readonly CoachBlock[]): boolean {
+/** Whether one of these cards is so, kept up to date. */
+function useAnyCard(
+  blocks: readonly CoachBlock[],
+  is: (block: CoachBlock) => boolean,
+): boolean {
   return useSyncExternalStore(
     (notify) => {
       const stops = blocks.flatMap((b) =>
@@ -129,8 +132,28 @@ export function useSaveCardKept(blocks: readonly CoachBlock[]): boolean {
       );
       return () => stops.forEach((stop) => stop());
     },
-    () => blocks.some(isKept),
+    () => blocks.some(is),
   );
+}
+
+/** Whether something was saved from one of these cards. */
+export function useSaveCardKept(blocks: readonly CoachBlock[]): boolean {
+  return useAnyCard(blocks, isKept);
+}
+
+/** The Coach logged it by itself, and it is not in the log now. */
+function isTakenBack(block: CoachBlock): boolean {
+  if (block.type !== "write_card") return false;
+  if (!block.loggedAtOnce && block.takenBack === undefined) return false;
+  return (
+    effectiveCardStatus(block.status, getWriteCardSession(block.cardId)) !==
+    "saved"
+  );
+}
+
+/** Whether a reply's "it's logged" is no longer true, kept up to date. */
+export function useLogTakenBack(blocks: readonly CoachBlock[]): boolean {
+  return useAnyCard(blocks, isTakenBack);
 }
 
 /**

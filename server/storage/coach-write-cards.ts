@@ -390,7 +390,11 @@ export async function saveWriteCard(
       .update(coachWriteCards)
       .set({
         status: "saved",
-        savedRefs,
+        // Added again: the reply that said it was logged is right once more.
+        savedRefs:
+          card.savedRefs?.takenBack === undefined
+            ? savedRefs
+            : { ...savedRefs, takenBack: false },
         savedAt: new Date(),
         ...(edits !== undefined && { edits }),
       })
@@ -467,11 +471,14 @@ export async function undoWriteCard(
         .where(eq(coachWriteCards.id, otherLive.id));
     }
     const replaced = !!otherLive && !otherClosed;
+    // The Coach said it was logged: the mark takes those words back too.
+    const loggedByCoach =
+      !!card.savedRefs?.loggedAtOnce || card.savedRefs?.takenBack !== undefined;
     const [undone] = await tx
       .update(coachWriteCards)
       .set({
         status: replaced || isClosed(card) ? "expired" : "live",
-        savedRefs: null,
+        savedRefs: loggedByCoach ? { takenBack: true } : null,
         savedAt: null,
       })
       .where(eq(coachWriteCards.id, id))

@@ -6,7 +6,13 @@
  * stay reportable, privacy audit G7).
  * Spec: docs/superpowers/specs/2026-12-24-line-redesign-design.md, section 5
  */
-import React, { useContext, useEffect, useRef, useState } from "react";
+import React, {
+  useContext,
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+} from "react";
 import { Pressable, StyleSheet, View, type ViewInstance } from "react-native";
 import { Feather } from "@expo/vector-icons";
 import * as Clipboard from "expo-clipboard";
@@ -14,7 +20,10 @@ import Animated, { FadeIn } from "react-native-reanimated";
 
 import { CoachWords } from "@/components/coach/Messages";
 import ReplyActions from "@/components/coach/ReplyActions";
-import { useSaveCardKept } from "@/components/coach/blocks/write-cards/write-card-session";
+import {
+  useLogTakenBack,
+  useSaveCardKept,
+} from "@/components/coach/blocks/write-cards/write-card-session";
 import { ShopWeekContext } from "@/components/coach/shop-week-context";
 import type { TimelineMessage } from "@/components/coach/timeline-utils";
 import { KitText } from "@/components/kit";
@@ -104,10 +113,19 @@ export function CoachHomeReply({
     tappedCards.size > 0 ||
     blocks.some((b) => b.type === "composed_card" && !!b.used?.length);
 
-  const words = text.trim();
+  // "Logged two eggs" goes when the eggs do. The card says what happened.
+  const takenBack = useLogTakenBack(blocks);
+  const words = takenBack ? "" : text.trim();
   // A fixed safety reply is not the Coach's answer to rate.
   const canRate = !isSafetyReplyText(message.content);
   const speak = words && onSpeak ? () => onSpeak(message.id, text) : undefined;
+  // The button that stops it goes with the words.
+  const stopSpeaking = useEffectEvent(() => {
+    if (isSpeaking) onSpeak?.(message.id, text);
+  });
+  useEffect(() => {
+    if (takenBack) stopSpeaking();
+  }, [takenBack]);
   const copy = words
     ? async () => {
         setMenuOpen(false);

@@ -1689,6 +1689,9 @@ export const chatSearchLines = pgTable(
 export interface CoachWriteCardSavedRefs {
   /** Applied at once by the Coach, not by a tap (T2): the longer Undo. */
   loggedAtOnce?: true;
+  /** A log applied at once that was undone: kept after the undo, so the
+   *  reply's "it's logged" stays gone. False once it was added again. */
+  takenBack?: boolean;
   /** Saved by the user's spoken yes on a Coach voice call (V3), not a tap. */
   savedBy?: "voice";
   /** Saved by a button on a card the Coach put together (Coach v2 Phase 5):

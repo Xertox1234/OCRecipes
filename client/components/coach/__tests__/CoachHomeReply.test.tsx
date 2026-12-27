@@ -581,3 +581,119 @@ describe("CoachHomeReply", () => {
     expect(canRetry()).toBe(false);
   });
 });
+
+describe("a food the Coach logged by itself, taken out again", () => {
+  const logged = (more: Partial<WriteCardBlock> = {}): CoachBlock => ({
+    type: "write_card",
+    kind: "food",
+    cardId: "c1",
+    status: "saved",
+    loggedAtOnce: true,
+    payload: {
+      mealType: "lunch",
+      day: "today",
+      items: [
+        {
+          name: "Egg",
+          unitLabel: "egg",
+          count: 2,
+          perUnit: { calories: 70, protein: 6, carbs: 1, fat: 5 },
+          source: "estimate",
+        },
+      ],
+    },
+    ...more,
+  });
+  const words = () => screen.queryByText("Logged two eggs.");
+  const reply = (block: CoachBlock, rest = {}) => (
+    <CoachHomeReply
+      message={message}
+      text="Logged two eggs."
+      blocks={[block]}
+      live
+      newest
+      recipeKept={false}
+      onSpeak={onSpeak}
+      isSpeaking={false}
+      onRetry={onRetry}
+      onOlderMenu={onOlderMenu}
+      {...rest}
+    >
+      <p>cards</p>
+    </CoachHomeReply>
+  );
+  const undo = () =>
+    act(() =>
+      updateWriteCardSession("c1", {
+        undone: true,
+        status: "live",
+        actedOn: "saved",
+      }),
+    );
+  const addAgain = () => {
+    act(() => updateWriteCardSession("c1", { undone: false }));
+    // The card is open again, and nothing is logged yet.
+    expect(words()).toBeNull();
+    act(() =>
+      updateWriteCardSession("c1", { status: "saved", actedOn: "live" }),
+    );
+  };
+
+  it("loses its words at once, and keeps its card and Report", () => {
+    renderComponent(reply(logged()));
+    expect(words()).toBeTruthy();
+    undo();
+    expect(words()).toBeNull();
+    expect(screen.getByText("cards")).toBeTruthy();
+    expect(button("Read aloud")).toBeNull();
+    more();
+    expect(items()).not.toContain("Copy");
+    expect(items()).toContain("Report");
+  });
+
+  it("gets them back once it is added again, and loses them at a second undo", () => {
+    const { rerender } = renderComponent(reply(logged()));
+    undo();
+    rerender(
+      reply(
+        logged({ loggedAtOnce: undefined, takenBack: true, status: "live" }),
+      ),
+    );
+    expect(words()).toBeNull();
+    addAgain();
+    expect(words()).toBeTruthy();
+    rerender(
+      reply(
+        logged({ loggedAtOnce: undefined, takenBack: false, status: "saved" }),
+      ),
+    );
+    expect(words()).toBeTruthy();
+    undo();
+    expect(words()).toBeNull();
+  });
+
+  it.each(["live", "replaced", "expired"] as const)(
+    "stays without them after a restart (%s)",
+    (status) => {
+      renderComponent(
+        reply(logged({ loggedAtOnce: undefined, takenBack: true, status })),
+      );
+      expect(words()).toBeNull();
+    },
+  );
+
+  it("stops reading words that just went", () => {
+    renderComponent(reply(logged(), { isSpeaking: true }));
+    expect(onSpeak).not.toHaveBeenCalled();
+    undo();
+    // The same call as its stop button.
+    expect(onSpeak).toHaveBeenCalledTimes(1);
+    expect(onSpeak).toHaveBeenCalledWith(4, "Logged two eggs.");
+  });
+
+  it("a card that was saved with a tap keeps its words", () => {
+    renderComponent(reply(logged({ loggedAtOnce: undefined })));
+    undo();
+    expect(words()).toBeTruthy();
+  });
+});

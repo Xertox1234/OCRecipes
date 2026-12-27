@@ -109,6 +109,34 @@ describe("enrichWriteCardBlocks and logs applied at once", () => {
   });
 });
 
+describe("enrichWriteCardBlocks and a log that was taken back", () => {
+  it.each([
+    ["live", { takenBack: true }, true],
+    ["expired", { takenBack: true }, true],
+    ["replaced", { takenBack: true }, true],
+    ["saved", { scannedItemIds: [9], takenBack: false }, false],
+    ["live", null, undefined],
+    ["saved", { scannedItemIds: [9] }, undefined],
+  ] as const)("a %s card with %j says %s", async (status, savedRefs, says) => {
+    vi.mocked(storage.getWriteCardsByIds).mockResolvedValue([
+      createMockCoachWriteCard({
+        id: CARD_ID,
+        kind: "food",
+        payload: foodPayload,
+        status,
+        savedAt: status === "saved" ? new Date() : null,
+        savedRefs: savedRefs as CoachWriteCardSavedRefs | null,
+      }),
+    ]);
+    const block = blockOf(
+      await enrichWriteCardBlocks([messageWithCard()], "user-42"),
+    );
+    expect(block.takenBack).toBe(says);
+    // The app reads it through this.
+    expect(writeCardBlockSchema.parse(block).takenBack).toBe(says);
+  });
+});
+
 // Coach voice (V3): a card saved by the user's spoken yes says so.
 describe("enrichWriteCardBlocks and a card saved by voice", () => {
   beforeEach(() => vi.clearAllMocks());
