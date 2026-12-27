@@ -2815,9 +2815,17 @@ describe("handleCoachChat", () => {
       ).toEqual([
         // step first: a new client queues it, then ignores the plain status
         // (no flicker, one announcement); old clients ignore `step`.
-        { type: "step", label: "Looking up beef burger…" },
+        {
+          type: "step",
+          label: "Looking up beef burger…",
+          tool: "lookup_nutrition",
+        },
         { type: "status", label: "Looking up nutrition…" },
-        { type: "step", label: "Checking your pantry…" },
+        {
+          type: "step",
+          label: "Checking your pantry…",
+          tool: "get_pantry_items",
+        },
         { type: "status", label: "Checking your pantry…" },
       ]);
     });

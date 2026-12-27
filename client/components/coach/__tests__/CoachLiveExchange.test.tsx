@@ -1,9 +1,18 @@
 // @vitest-environment jsdom
 import React from "react";
-import { screen } from "@testing-library/react";
+import { act, screen } from "@testing-library/react";
+import { AccessibilityInfo } from "react-native";
 import { renderComponent } from "../../../../test/utils/render-component";
 import { CoachLiveExchange } from "../CoachLiveExchange";
 import { createStreamTextStore } from "@/hooks/useCoachStream";
+
+vi.mock("@/components/kit/LineDrawing", () => ({
+  LineDrawing: (p: { shape: string }) => (
+    <i data-testid="line" data-shape={p.shape} />
+  ),
+}));
+const lines = () =>
+  screen.queryAllByTestId("line").map((l) => l.getAttribute("data-shape"));
 
 const exchange = (pendingReply: string | null, questionSaved = false) => (
   <CoachLiveExchange
@@ -20,7 +29,7 @@ describe("CoachLiveExchange", () => {
   it("holds a finished reply's words until they are saved", () => {
     renderComponent(exchange("Here you go"));
     expect(screen.getByText("Here you go")).toBeTruthy();
-    expect(screen.queryByLabelText("Your Coach is thinking")).toBeNull();
+    expect(lines()).toEqual([]);
   });
 
   it("draws the reply as its saved copy will be, first sentence first", () => {
@@ -43,9 +52,10 @@ describe("CoachLiveExchange", () => {
     expect(screen.getByText("Here you go")).toBeTruthy();
   });
 
-  it("keeps the waiting card up for a reply that is only a card", () => {
+  it("keeps the line up for a reply that is only a card", () => {
     renderComponent(exchange(""));
-    expect(screen.getByLabelText("Your Coach is thinking")).toBeTruthy();
+    expect(lines()).toEqual(["flat"]);
+    expect(screen.getByText("Thinking")).toBeTruthy();
   });
 
   const streaming = (store: ReturnType<typeof createStreamTextStore>) => (
@@ -59,12 +69,51 @@ describe("CoachLiveExchange", () => {
     />
   );
 
-  it("shows the step the Coach is on", () => {
-    renderComponent(
-      streaming(createStreamTextStore({ status: "Checking your pantry" })),
-    );
+  it("draws one line that shows the step the Coach is on", () => {
+    const store = createStreamTextStore();
+    renderComponent(streaming(store));
+    expect(lines()).toEqual(["flat"]);
+    expect(screen.getByText("Thinking")).toBeTruthy();
+    act(() => store.setStatus("Thinking…"));
+    expect(screen.getByText("Thinking")).toBeTruthy();
+    act(() => store.setStatus("Checking your pantry…", "get_pantry_items"));
+    expect(lines()).toEqual(["jar"]);
     expect(screen.getByText("Checking your pantry")).toBeTruthy();
-    expect(screen.getByLabelText("Checking your pantry")).toBeTruthy();
+    // No grey card stands in for one that may not come.
+    expect(screen.queryByRole("progressbar")).toBeNull();
+  });
+
+  it("leaves saying the steps to the reply's own speech", () => {
+    const say = vi.spyOn(
+      AccessibilityInfo,
+      "announceForAccessibilityWithOptions",
+    );
+    say.mockClear();
+    const store = createStreamTextStore();
+    renderComponent(streaming(store));
+    act(() => store.setStatus("Checking your pantry…", "get_pantry_items"));
+    expect(say).not.toHaveBeenCalled();
+    expect(
+      screen.getByText("Checking your pantry").getAttribute("aria-live"),
+    ).toBeNull();
+  });
+
+  it.each([
+    ["photo", "Looking at your photo"],
+    ["barcode", "Looking up that barcode"],
+  ] as const)("says what it does with a %s", (kind, words) => {
+    renderComponent(
+      <CoachLiveExchange
+        sentText="A photo"
+        questionSaved
+        photoKind={kind}
+        isStreaming={false}
+        textStore={createStreamTextStore()}
+        pendingReply={null}
+      />,
+    );
+    expect(lines()).toEqual(["flat"]);
+    expect(screen.getByText(words)).toBeTruthy();
   });
 
   it("shows a step taken after the words began, under them", () => {
@@ -72,10 +121,12 @@ describe("CoachLiveExchange", () => {
       streaming(
         createStreamTextStore({
           content: "Let me look.",
-          status: "Checking your pantry",
+          status: "Checking your pantry…",
+          tool: "get_pantry_items",
         }),
       ),
     );
+    expect(lines()).toEqual([]);
     expect(screen.getByText("Let me look.")).toBeTruthy();
     expect(screen.getByText("Checking your pantry")).toBeTruthy();
   });
@@ -100,7 +151,7 @@ describe("CoachLiveExchange", () => {
     expect(screen.getAllByTestId("pending-card-outline")).toHaveLength(2);
   });
 
-  it("holds none for a photo, whose own steps are up", () => {
+  it("holds none for a photo, whose line is up", () => {
     renderComponent(
       <CoachLiveExchange
         sentText="A photo"

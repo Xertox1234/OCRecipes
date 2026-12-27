@@ -350,7 +350,7 @@ async function streamCoachTurn(ctx: TurnContext): Promise<void> {
         : event.type === "status"
           ? { status: event.label }
           : event.type === "step"
-            ? { step: event.label }
+            ? { step: event.label, tool: event.tool }
             : event.type === "safety_override"
               ? { safety_override: event.message }
               : { blocks: event.blocks },

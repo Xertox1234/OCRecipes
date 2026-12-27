@@ -546,9 +546,7 @@ export function useCoachHomeTurn({
         cancelPhotoAnnounce();
         photoAnnounce.current = setTimeout(
           () =>
-            AccessibilityInfo.announceForAccessibility(
-              photoThinkingStep(kind, 0),
-            ),
+            AccessibilityInfo.announceForAccessibility(photoThinkingStep(kind)),
           500,
         );
       },

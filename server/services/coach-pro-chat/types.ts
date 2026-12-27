@@ -12,7 +12,7 @@ export type CoachChatEvent =
   | { type: "status"; label: string }
   // A specific step label (show-the-work spec 2026-11-09). `status` stays the
   // plain label for runtime 5.1.0 clients, which have no pacing queue.
-  | { type: "step"; label: string }
+  | { type: "step"; label: string; tool: string }
   | { type: "safety_override"; message: string };
 
 export interface CoachChatParams {

@@ -155,7 +155,7 @@ async function* streamProReply(
         reply.trailEntries.push(step.trail);
         // step first: a new client queues it and then ignores the plain
         // status, so the line never flickers between the two labels.
-        yield { type: "step", label: step.label };
+        yield { type: "step", label: step.label, tool: call.name };
         yield { type: "status", label: plainStatusLabel(call.name) };
       }
       if (isAborted()) break;
