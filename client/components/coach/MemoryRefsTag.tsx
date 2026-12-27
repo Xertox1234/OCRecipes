@@ -23,14 +23,7 @@ function shortName(e: { label?: string | null; content: string }): string {
  * server-filtered; any not in the local notebook are skipped. Each name opens
  * that memory.
  */
-export default function MemoryRefsTag({
-  ids,
-  flush = false,
-}: {
-  ids: readonly number[];
-  /** The new home: in line with the reply's words, which have no avatar. */
-  flush?: boolean;
-}) {
+export default function MemoryRefsTag({ ids }: { ids: readonly number[] }) {
   const { theme } = useTheme();
   const navigation =
     useNavigation<NativeStackNavigationProp<RootStackParamList>>();
@@ -41,7 +34,7 @@ export default function MemoryRefsTag({
   if (used.length === 0) return null;
 
   return (
-    <View style={[styles.row, flush && styles.flush]}>
+    <View style={styles.row}>
       <ThemedText type="caption" style={{ color: theme.textSecondary }}>
         From your notebook:
       </ThemedText>
@@ -75,6 +68,5 @@ const styles = StyleSheet.create({
     paddingRight: Spacing.lg,
     marginTop: -Spacing.xs,
   },
-  flush: { paddingLeft: 0, paddingRight: 0, marginTop: 0 },
   link: { minHeight: 44, justifyContent: "center" },
 });

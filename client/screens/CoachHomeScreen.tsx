@@ -1069,7 +1069,7 @@ export default function CoachHomeScreen() {
             adjustChoices={adjustChoices}
             askText={askTexts.get(m.id) ?? null}
           />
-          {remembered ? <MemoryRefsTag ids={remembered} flush /> : null}
+          {remembered ? <MemoryRefsTag ids={remembered} /> : null}
           {made ? (
             <CoachGeneratedRecipe
               messageId={m.id}
