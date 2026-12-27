@@ -27,6 +27,7 @@ can be settled by reading code or by Vitest.
 
 - [ ] L18: on a long chat with many card rows, scrolling and folding a card are checked for dropped frames on a phone. Either a fix ships, or the reason none is needed is written here.
 - [ ] With VoiceOver (iPhone) and TalkBack (Android), opening a card and opening the side menu each move focus into what opened. A failure is fixed, or written here with the reason.
+- [ ] The message line (Line stage 3, PR 3), on both phones: sent words lift into the chat without a stutter, the `confirm` haptic is felt once, and with VoiceOver and TalkBack the message just appears.
 
 ## Implementation Notes
 
@@ -49,3 +50,7 @@ can be settled by reading code or by Vitest.
 ### 2026-12-24
 
 - Initial creation, from the two criteria the audit Low findings run could not check.
+
+### 2026-12-27
+
+- Added the message line. Seen in the iPhone simulator and the Android emulator only, neither of which has haptics.
