@@ -25,6 +25,7 @@ export const CARD_TAP_CONTROLS = {
   action_card: ["button"],
   suggestion_list: ["item"],
   recipe_card: ["view", "cook"],
+  my_recipe: ["view", "cook"],
   meal_plan_card: ["add_plan"],
   weekly_report: ["open"],
   commitment_card: ["dismiss"],

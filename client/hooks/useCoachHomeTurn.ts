@@ -229,10 +229,9 @@ export function useCoachHomeTurn({
     });
     // One announcement for the finished reply instead of a live region
     // that would re-read the text as it streams.
-    // A food logged at once has no Save tap to say so; on Android its card is
-    // a live region.
-    const logged =
-      Platform.OS === "ios" && blocks ? loggedAtOnceReceipt(blocks) : null;
+    // A food logged at once has no Save tap to say so, and its card here is
+    // not a live region.
+    const logged = blocks ? loggedAtOnceReceipt(blocks) : null;
     const said = [wordless ? null : fullText, logged].filter(Boolean).join(" ");
     if (said) AccessibilityInfo.announceForAccessibility(said);
   };
