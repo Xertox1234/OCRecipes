@@ -7,84 +7,6 @@ vi.mock("@/hooks/useReportChatMessage", () => ({
   useReportChatMessage: () => ({ mutateAsync: vi.fn() }),
 }));
 
-it("puts read aloud, report and regenerate in one row under the reply", () => {
-  renderComponent(
-    <ReplyActions
-      messageId={7}
-      onSpeak={vi.fn()}
-      isSpeaking={false}
-      onRetry={vi.fn()}
-    />,
-  );
-  const row = screen.getByTestId("reply-actions-7");
-  expect(row.textContent).toContain("Regenerate");
-  // Read aloud stays touch-only: the reply row carries it as an action.
-  expect(screen.getByLabelText("Read aloud")).toBeTruthy();
-  expect(screen.queryByRole("button", { name: "Read aloud" })).toBeNull();
-  expect(
-    screen.getByRole("button", { name: "Report this reply" }),
-  ).toBeTruthy();
-  expect(
-    screen.getByRole("button", { name: "Regenerate response" }),
-  ).toBeTruthy();
-});
-
-it("offers Regenerate only on the reply that can be retried", () => {
-  renderComponent(
-    <ReplyActions messageId={7} onSpeak={vi.fn()} isSpeaking={false} />,
-  );
-  expect(
-    screen.queryByRole("button", { name: "Regenerate response" }),
-  ).toBeNull();
-});
-
-it("draws no read-aloud control where the chat has no speech", () => {
-  renderComponent(<ReplyActions messageId={7} isSpeaking={false} />);
-  expect(screen.queryByLabelText("Read aloud")).toBeNull();
-  expect(
-    screen.getByRole("button", { name: "Report this reply" }),
-  ).toBeTruthy();
-});
-
-it("leaves out the report flag on a held reply", () => {
-  renderComponent(
-    <ReplyActions
-      messageId={7}
-      isSpeaking={false}
-      onRetry={vi.fn()}
-      showReport={false}
-    />,
-  );
-  expect(
-    screen.queryByRole("button", { name: "Report this reply" }),
-  ).toBeNull();
-  expect(
-    screen.getByRole("button", { name: "Regenerate response" }),
-  ).toBeTruthy();
-});
-
-it("calls back for read aloud and regenerate", () => {
-  const onSpeak = vi.fn();
-  const onRetry = vi.fn();
-  renderComponent(
-    <ReplyActions
-      messageId={7}
-      onSpeak={onSpeak}
-      isSpeaking={false}
-      onRetry={onRetry}
-    />,
-  );
-  fireEvent.click(screen.getByLabelText("Read aloud"));
-  fireEvent.click(screen.getByRole("button", { name: "Regenerate response" }));
-  expect(onSpeak).toHaveBeenCalledTimes(1);
-  expect(onRetry).toHaveBeenCalledTimes(1);
-});
-
-it("shows Stop while the reply is being read", () => {
-  renderComponent(<ReplyActions messageId={7} onSpeak={vi.fn()} isSpeaking />);
-  expect(screen.getByLabelText("Stop reading aloud")).toBeTruthy();
-});
-
 const rating = {
   rating: null,
   reasonsOpen: false,
@@ -94,40 +16,72 @@ const rating = {
   chooseReason: vi.fn(async () => {}),
   closeReasons: vi.fn(),
 };
-
-it("puts the thumbs between read aloud and report (Coach v2 step 1)", () => {
+const draw = (more: object = {}) =>
   renderComponent(
     <ReplyActions
       messageId={7}
       onSpeak={vi.fn()}
       isSpeaking={false}
-      rating={rating}
+      menuOpen={false}
+      onMenu={vi.fn()}
+      reporting={false}
+      onReportCancel={vi.fn()}
+      {...more}
     />,
   );
-  const labels = Array.from(
-    screen.getByTestId("reply-actions-7").querySelectorAll("[aria-label]"),
-  ).map((n) => n.getAttribute("aria-label"));
-  expect(labels).toEqual([
-    "Read aloud",
-    "Helpful",
-    "Not helpful",
-    "Report this reply",
-  ]);
+const labels = () =>
+  [
+    ...screen
+      .getByTestId("reply-actions-7")
+      .querySelectorAll("button[aria-label]"),
+  ].map((n) => n.getAttribute("aria-label"));
+
+it("is read aloud and three dots, nothing else", () => {
+  draw({ rating });
+  expect(labels()).toEqual(["Read aloud", "More"]);
+  // Touch-only: the reply itself carries it as an action.
+  expect(screen.queryByRole("button", { name: "Read aloud" })).toBeNull();
 });
 
-it("draws no thumbs on a reply that cannot be rated", () => {
-  renderComponent(<ReplyActions messageId={7} isSpeaking={false} showReport />);
-  expect(screen.queryByRole("button", { name: "Helpful" })).toBeNull();
+it("is the dots alone where there is nothing to read aloud", () => {
+  draw({ onSpeak: undefined });
+  expect(labels()).toEqual(["More"]);
 });
 
-it("draws the row for the thumbs alone", () => {
-  renderComponent(
-    <ReplyActions
-      messageId={7}
-      isSpeaking={false}
-      showReport={false}
-      rating={rating}
-    />,
-  );
-  expect(screen.getByRole("button", { name: "Helpful" })).toBeTruthy();
+it("reads aloud, and says Stop while it reads", () => {
+  const onSpeak = vi.fn();
+  draw({ onSpeak, isSpeaking: true });
+  fireEvent.click(screen.getByLabelText("Stop reading aloud"));
+  expect(onSpeak).toHaveBeenCalledTimes(1);
+});
+
+it("the dots open the menu and say whether it is open", () => {
+  const onMenu = vi.fn();
+  const { unmount } = draw({ onMenu });
+  const dots = () => screen.getByRole("button", { name: "More" });
+  expect(dots().getAttribute("aria-expanded")).toBe("false");
+  fireEvent.click(dots());
+  expect(onMenu).toHaveBeenCalledTimes(1);
+  unmount();
+  draw({ menuOpen: true });
+  expect(dots().getAttribute("aria-expanded")).toBe("true");
+});
+
+it("asks why under the row, and shows a rating that didn't save", () => {
+  const { unmount } = draw({ rating: { ...rating, reasonsOpen: true } });
+  expect(screen.getByText("What went wrong? (optional)")).toBeTruthy();
+  unmount();
+  draw({ rating: { ...rating, error: "Couldn't save your rating." } });
+  expect(screen.getByText("Couldn't save your rating.")).toBeTruthy();
+});
+
+it("a cancelled report leaves the row as it was, with no flag", () => {
+  const onReportCancel = vi.fn();
+  draw({ reporting: true, onReportCancel });
+  expect(screen.getByText("What is wrong with this reply?")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  expect(onReportCancel).toHaveBeenCalledTimes(1);
+  expect(
+    screen.queryByRole("button", { name: "Report this reply" }),
+  ).toBeNull();
 });

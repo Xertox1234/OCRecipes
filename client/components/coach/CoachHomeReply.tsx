@@ -1,17 +1,18 @@
 /**
  * Coach v2 home: one saved Coach reply, its words, its cards and what can be
- * done with it. The newest one has its buttons under it; an older one opens a
- * small menu when held; with a screen reader, which has no dependable hold,
- * every reply has the row (every AI reply must stay reportable, privacy audit
- * G7). Spec: docs/superpowers/specs/2026-12-26-coach-v2-phase6-finish-design.md
+ * done with it. The newest one has a row under it, read aloud and three dots;
+ * an older one shows it, with its menu open, when held; with a screen reader,
+ * which has no dependable hold, every reply has the row (every AI reply must
+ * stay reportable, privacy audit G7).
+ * Spec: docs/superpowers/specs/2026-12-24-line-redesign-design.md, section 5
  */
-import React, { useContext, useState } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
+import React, { useContext, useEffect, useRef, useState } from "react";
+import { Pressable, StyleSheet, View, type ViewInstance } from "react-native";
 import { Feather } from "@expo/vector-icons";
 import * as Clipboard from "expo-clipboard";
 import Animated, { FadeIn } from "react-native-reanimated";
 
-import { ChatBubble } from "@/components/ChatBubble";
+import { CoachWords } from "@/components/coach/Messages";
 import ReplyActions from "@/components/coach/ReplyActions";
 import { useSaveCardKept } from "@/components/coach/blocks/write-cards/write-card-session";
 import { ShopWeekContext } from "@/components/coach/shop-week-context";
@@ -26,19 +27,18 @@ import { useCommitmentKept } from "@/hooks/useNotebook";
 import { useReplyRating } from "@/hooks/useReplyRating";
 import { useTheme } from "@/hooks/useTheme";
 import { useComposedKept, useTappedPlaces } from "@/lib/composed-uses";
+import { focusForScreenReader } from "@/lib/a11y-focus";
 import { useReplyKept } from "@/lib/kept-replies";
 import { isSafetyReplyText } from "@shared/constants/coach-safety-messages";
 import { copiedMarkdown } from "@shared/lib/markdown-text";
 import type { CoachBlock } from "@shared/schemas/coach-blocks";
-
-/** Under an older reply: nothing, the menu, or the row a choice opened. */
-type Shown = "nothing" | "menu" | "row" | "report";
 
 export function CoachHomeReply({
   message,
   text,
   blocks,
   live,
+  newest,
   recipeKept,
   onSpeak,
   isSpeaking,
@@ -46,11 +46,13 @@ export function CoachHomeReply({
   children,
 }: {
   message: TimelineMessage;
-  /** What its bubble says; empty when only a card came. */
+  /** What it says; empty when only a card came. */
   text: string;
   blocks: readonly CoachBlock[];
   /** The newest Coach reply. */
   live: boolean;
+  /** Drawn big: the newest, with nothing asked since. */
+  newest: boolean;
   /** The recipe it made was saved, or is being saved. */
   recipeKept: boolean;
   /** Left out while something else listens or talks. */
@@ -70,7 +72,10 @@ export function CoachHomeReply({
     messageId: message.id,
     metadata: message.metadata,
   });
-  const [shown, setShown] = useState<Shown>("nothing");
+  /** An older reply was held. */
+  const [held, setHeld] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [reporting, setReporting] = useState(false);
 
   // Asking again takes the reply's cards out of the chat. What was saved from
   // one would stay, with its receipt and Undo gone.
@@ -100,7 +105,8 @@ export function CoachHomeReply({
   const speak = words && onSpeak ? () => onSpeak(message.id, text) : undefined;
   const copy = words
     ? async () => {
-        setShown("nothing");
+        setMenuOpen(false);
+        setHeld(false);
         const copied = await Clipboard.setStringAsync(
           copiedMarkdown(text),
         ).catch(() => false);
@@ -110,49 +116,77 @@ export function CoachHomeReply({
     : undefined;
 
   const always = live || screenReaderEnabled;
+  const rowShown =
+    always || held || reporting || rating.reasonsOpen || !!rating.error;
+  const menuShown = menuOpen && (always || held);
   const hold = always
     ? undefined
     : () => {
         haptics.selection();
-        setShown((now) => (now === "nothing" ? "menu" : "nothing"));
+        setHeld(!held);
+        setMenuOpen(!held);
       };
   const entering = reducedMotion
     ? undefined
     : FadeIn.duration(chatReplyTextFadeMs);
 
+  // The menu, or a cancelled report, takes the button in focus with it. A
+  // report just opened takes the focus itself.
+  const dotsRef = useRef<ViewInstance>(null);
+  const before = useRef({ menuShown, reporting });
+  useEffect(() => {
+    const was = before.current;
+    before.current = { menuShown, reporting };
+    if (
+      (was.reporting && !reporting) ||
+      (was.menuShown && !menuShown && was.reporting === reporting)
+    ) {
+      focusForScreenReader(dotsRef);
+    }
+  }, [menuShown, reporting]);
+
   const items: {
     icon: React.ComponentProps<typeof Feather>["name"];
     label: string;
+    hint?: string;
+    /** A thumb: whether it is the chosen one. */
+    chosen?: boolean;
     onPress: () => void;
   }[] = [];
   if (canRate) {
-    // The row takes over from the menu: it shows the thumb, and asks why.
+    const up = rating.rating === "up";
+    const down = rating.rating === "down";
+    const back = "Takes your rating back";
     items.push(
       {
         icon: "thumbs-up",
         label: "Helpful",
-        onPress: () => {
-          setShown("row");
-          if (rating.rating !== "up") void rating.rate("up");
-        },
+        hint: up ? back : undefined,
+        chosen: up,
+        // The menu stays: its tick is the answer to the tap.
+        onPress: () => void rating.rate("up"),
       },
       {
         icon: "thumbs-down",
         label: "Not helpful",
+        hint: down ? back : undefined,
+        chosen: down,
         onPress: () => {
-          setShown("row");
-          if (rating.rating !== "down") void rating.rate("down");
+          // The row asks why.
+          if (!down) setMenuOpen(false);
+          void rating.rate("down");
         },
       },
     );
   }
-  if (speak) {
+  if (live && !kept && onRetry) {
     items.push({
-      icon: isSpeaking ? "stop-circle" : "volume-2",
-      label: isSpeaking ? "Stop reading aloud" : "Read aloud",
+      icon: "rotate-ccw",
+      label: "Try again",
+      hint: "Asks your question again and replaces this reply",
       onPress: () => {
-        setShown("row");
-        speak();
+        setMenuOpen(false);
+        onRetry();
       },
     });
   }
@@ -162,7 +196,10 @@ export function CoachHomeReply({
   items.push({
     icon: "flag",
     label: "Report",
-    onPress: () => setShown("report"),
+    onPress: () => {
+      setMenuOpen(false);
+      setReporting(true);
+    },
   });
 
   return (
@@ -173,33 +210,44 @@ export function CoachHomeReply({
       onLongPress={hold}
     >
       {words ? (
-        <ChatBubble
-          role="assistant"
-          content={text}
+        <CoachWords
+          text={text}
+          size={newest ? "newest" : "older"}
           onSpeak={speak}
           isSpeaking={isSpeaking}
-          showSpeakButton={false}
           rating={canRate ? rating.rating : undefined}
           onRate={canRate ? (r) => void rating.rate(r) : undefined}
           onCopy={copy && (() => void copy())}
         />
       ) : null}
       {children}
-      {always || shown === "row" || shown === "report" ? (
+      {rowShown ? (
         <Animated.View entering={live ? undefined : entering}>
           <ReplyActions
             messageId={message.id}
-            home
-            onSpeak={speak}
+            onSpeak={
+              speak &&
+              (() => {
+                setMenuOpen(false);
+                speak();
+              })
+            }
             isSpeaking={isSpeaking}
-            onRetry={live && !kept ? onRetry : undefined}
+            menuOpen={menuShown}
+            onMenu={() => {
+              haptics.selection();
+              setMenuOpen(!menuOpen);
+            }}
+            menuRef={dotsRef}
             rating={canRate ? rating : undefined}
-            reportOpen={shown === "report"}
+            reporting={reporting}
+            onReportCancel={() => setReporting(false)}
           />
         </Animated.View>
       ) : null}
-      {!always && shown === "menu" ? (
+      {menuShown ? (
         <Animated.View
+          testID={`reply-menu-${message.id}`}
           entering={entering}
           style={[styles.menu, { backgroundColor: theme.backgroundSecondary }]}
         >
@@ -217,6 +265,13 @@ export function CoachHomeReply({
                 }}
                 accessibilityRole="button"
                 accessibilityLabel={item.label}
+                accessibilityHint={item.hint}
+                accessibilityState={
+                  item.chosen === undefined
+                    ? undefined
+                    : { selected: item.chosen, disabled: rating.sending }
+                }
+                disabled={item.chosen !== undefined && rating.sending}
                 style={({ pressed }) => [
                   styles.item,
                   pressed && { backgroundColor: theme.backgroundTertiary },
@@ -228,7 +283,19 @@ export function CoachHomeReply({
                   color={theme.text}
                   accessible={false}
                 />
-                <KitText variant="body">{item.label}</KitText>
+                <View style={styles.label}>
+                  <KitText variant="body">{item.label}</KitText>
+                </View>
+                {item.chosen ? (
+                  <View testID="chosen-tick">
+                    <Feather
+                      name="check"
+                      size={18}
+                      color={theme.link}
+                      accessible={false}
+                    />
+                  </View>
+                ) : null}
               </Pressable>
             </View>
           ))}
@@ -239,16 +306,14 @@ export function CoachHomeReply({
 }
 
 const styles = StyleSheet.create({
-  // On the reply's text edge: the bubble's side padding, its mark (22) and gap (9).
   menu: {
-    marginLeft: Spacing.lg + 31,
-    marginRight: Spacing.lg,
     marginBottom: Spacing.sm,
     maxWidth: 240,
     borderRadius: BorderRadius.card,
     overflow: "hidden",
   },
   line: { height: StyleSheet.hairlineWidth },
+  label: { flex: 1 },
   item: {
     minHeight: 48,
     flexDirection: "row",

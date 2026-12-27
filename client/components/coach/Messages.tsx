@@ -1,0 +1,153 @@
+/**
+ * The Coach chat's words, without bubbles: yours on the right in the colour
+ * you picked, the Coach's on the left. Neither has a side padding of its own:
+ * both start at the edge of the list, where the cards do.
+ * Spec: docs/superpowers/specs/2026-12-25-line-parts.md, Messages.
+ */
+import React, { memo } from "react";
+import { StyleSheet } from "react-native";
+import Animated, { FadeIn, FadeInUp } from "react-native-reanimated";
+
+import {
+  COPY_ACTION,
+  getReplyAccessibilityActions,
+  handleRateAccessibilityAction,
+  handleSpeakAccessibilityAction,
+} from "@/components/chat-bubble-utils";
+import { splitLead } from "@/components/coach/message-text-utils";
+import { MarkdownText } from "@/components/MarkdownText";
+import { ThemedText } from "@/components/ThemedText";
+import { chatReplyTextFadeMs, chatSentEntrance } from "@/constants/animations";
+import { FontFamily, Spacing } from "@/constants/theme";
+import { useAccessibility } from "@/hooks/useAccessibility";
+import { useTheme } from "@/hooks/useTheme";
+import { spokenMarkdown } from "@shared/lib/markdown-text";
+
+export const YourWords = memo(function YourWords({
+  text,
+  animateEntry = false,
+}: {
+  text: string;
+  /** Just sent. A saved message appears in place. */
+  animateEntry?: boolean;
+}) {
+  const { theme } = useTheme();
+  const { reducedMotion } = useAccessibility();
+  if (!text) return null;
+  return (
+    <Animated.View
+      entering={
+        animateEntry && !reducedMotion
+          ? FadeInUp.duration(chatSentEntrance.duration)
+              .easing(chatSentEntrance.easing)
+              .withInitialValues({
+                opacity: 0,
+                transform: [{ translateY: chatSentEntrance.rise }],
+              })
+          : undefined
+      }
+      style={styles.yours}
+      accessible
+      accessibilityRole="text"
+      accessibilityLabel={`You: ${text}`}
+    >
+      <ThemedText style={[styles.yourText, { color: theme.link }]}>
+        {text}
+      </ThemedText>
+    </Animated.View>
+  );
+});
+
+/**
+ * Memoized: a streaming chat re-renders its parent about 20 times a second,
+ * and each draw parses the markdown (coach chat audit 2026-11-24, L37).
+ */
+export const CoachWords = memo(function CoachWords({
+  text,
+  size,
+  animateEntry = false,
+  onSpeak,
+  isSpeaking = false,
+  rating,
+  onRate,
+  onCopy,
+}: {
+  text: string;
+  /** The newest reply opens with a bigger sentence; an older one is quiet. */
+  size: "newest" | "older";
+  /** Still arriving. A saved reply appears in place. */
+  animateEntry?: boolean;
+  onSpeak?: () => void;
+  isSpeaking?: boolean;
+  /** The chosen thumb, or null. Used only with `onRate`. */
+  rating?: "up" | "down" | null;
+  onRate?: (rating: "up" | "down") => void;
+  onCopy?: () => void;
+}) {
+  const { theme } = useTheme();
+  const { reducedMotion } = useAccessibility();
+  if (!text) return null;
+  const { lead, rest } =
+    size === "newest" ? splitLead(text) : { lead: "", rest: text };
+  return (
+    <Animated.View
+      entering={
+        animateEntry && !reducedMotion
+          ? FadeIn.duration(chatReplyTextFadeMs)
+          : undefined
+      }
+      style={styles.coach}
+      accessible
+      accessibilityRole="text"
+      accessibilityLabel={`NutriCoach: ${spokenMarkdown(text)}`}
+      accessibilityActions={getReplyAccessibilityActions(
+        !!onSpeak,
+        isSpeaking,
+        onRate ? rating : undefined,
+        !!onCopy,
+      )}
+      onAccessibilityAction={(e) => {
+        handleSpeakAccessibilityAction(e.nativeEvent.actionName, onSpeak);
+        handleRateAccessibilityAction(e.nativeEvent.actionName, onRate);
+        if (e.nativeEvent.actionName === COPY_ACTION) onCopy?.();
+      }}
+    >
+      {lead ? (
+        <MarkdownText style={[styles.lead, { color: theme.text }]}>
+          {lead}
+        </MarkdownText>
+      ) : null}
+      {rest ? (
+        <MarkdownText
+          style={
+            size === "newest"
+              ? [styles.rest, { color: theme.text }]
+              : [styles.older, { color: theme.textSecondary }]
+          }
+        >
+          {rest}
+        </MarkdownText>
+      ) : null}
+    </Animated.View>
+  );
+});
+
+const styles = StyleSheet.create({
+  yours: {
+    alignItems: "flex-end",
+    // Cards and suggestions have a gap above them but none below.
+    marginTop: Spacing.lg,
+    marginBottom: Spacing.md,
+  },
+  yourText: {
+    maxWidth: "80%",
+    fontFamily: FontFamily.medium,
+    fontWeight: "500",
+    fontSize: 16,
+    lineHeight: 24,
+  },
+  coach: { gap: 6, marginBottom: Spacing.sm },
+  lead: { fontFamily: FontFamily.medium, fontSize: 18, lineHeight: 26 },
+  rest: { fontFamily: FontFamily.medium, fontSize: 16, lineHeight: 24 },
+  older: { fontFamily: FontFamily.medium, fontSize: 14, lineHeight: 21 },
+});

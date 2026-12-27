@@ -1,7 +1,14 @@
 // @vitest-environment jsdom
 import type { ComponentProps } from "react";
-import { act, fireEvent, screen, waitFor } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import * as Clipboard from "expo-clipboard";
+import { AccessibilityInfo } from "react-native";
 import { renderComponent } from "../../../../test/utils/render-component";
 import { reactProps } from "../../../../test/utils/react-props";
 import { CoachHomeReply } from "../CoachHomeReply";
@@ -62,6 +69,7 @@ const draw = (more: Partial<ComponentProps<typeof CoachHomeReply>> = {}) =>
       text={message.content}
       blocks={[]}
       live
+      newest
       recipeKept={false}
       onSpeak={onSpeak}
       isSpeaking={false}
@@ -73,6 +81,11 @@ const draw = (more: Partial<ComponentProps<typeof CoachHomeReply>> = {}) =>
   );
 const row = () => screen.queryByTestId("reply-actions-4");
 const button = (name: string) => screen.queryByRole("button", { name });
+const more = () => fireEvent.click(button("More")!);
+const items = () =>
+  within(screen.getByTestId("reply-menu-4"))
+    .getAllByRole("button")
+    .map((b) => b.getAttribute("aria-label"));
 const hold = () =>
   act(() =>
     (
@@ -81,6 +94,11 @@ const hold = () =>
       }
     ).onLongPress?.(),
   );
+/** Opens the menu if it is shut, and looks. */
+const canRetry = () => {
+  if (!screen.queryByTestId("reply-menu-4")) more();
+  return button("Try again") !== null;
+};
 const card = (status: WriteCardBlock["status"]): CoachBlock => ({
   type: "write_card",
   kind: "allergy",
@@ -101,38 +119,119 @@ beforeEach(() => {
 });
 
 describe("CoachHomeReply", () => {
-  it("has its buttons under the newest reply, in the drawn order", () => {
+  it("has read aloud and three dots under the newest reply", () => {
     draw();
-    const labels = [...row()!.querySelectorAll("[aria-label]")].map((b) =>
+    const labels = [...row()!.querySelectorAll("button[aria-label]")].map((b) =>
       b.getAttribute("aria-label"),
     );
-    expect(labels).toEqual([
+    expect(labels).toEqual(["Read aloud", "More"]);
+  });
+
+  it("the dots hold the rest", () => {
+    draw();
+    expect(button("Try again")).toBeNull();
+    more();
+    expect(items()).toEqual([
       "Helpful",
       "Not helpful",
-      "Read aloud",
       "Try again",
-      "Report this reply",
+      "Copy",
+      "Report",
     ]);
     fireEvent.click(button("Try again")!);
-    expect(onRetry).toHaveBeenCalled();
+    expect(onRetry).toHaveBeenCalledTimes(1);
+    expect(screen.queryByTestId("reply-menu-4")).toBeNull();
   });
 
   it("keeps older replies clean until one is held", () => {
-    draw({ live: false, onRetry: undefined });
+    draw({ live: false, newest: false, onRetry });
     expect(row()).toBeNull();
     hold();
-    for (const name of [
-      "Helpful",
-      "Not helpful",
-      "Read aloud",
-      "Copy",
-      "Report",
-    ]) {
-      expect(button(name)).toBeTruthy();
-    }
-    expect(button("Try again")).toBeNull();
+    expect(items()).toEqual(["Helpful", "Not helpful", "Copy", "Report"]);
+    expect(screen.getByLabelText("Read aloud")).toBeTruthy();
     hold();
+    expect(row()).toBeNull();
     expect(button("Copy")).toBeNull();
+  });
+
+  it("keeps the row while a held reply is read, for its Stop", () => {
+    draw({ live: false });
+    hold();
+    fireEvent.click(screen.getByLabelText("Read aloud"));
+    expect(onSpeak).toHaveBeenCalledWith(4, message.content);
+    expect(row()).toBeTruthy();
+    expect(button("Copy")).toBeNull();
+  });
+
+  it("is small once it is no longer the newest", () => {
+    const { unmount } = draw({ text: "Good choice. Add rice." });
+    expect(screen.getByText("Good choice.")).toBeTruthy();
+    unmount();
+    draw({ text: "Good choice. Add rice.", newest: false });
+    expect(screen.getByText("Good choice. Add rice.")).toBeTruthy();
+  });
+
+  it("ticks the chosen thumb where it was tapped, and takes it back", async () => {
+    draw();
+    more();
+    expect(screen.queryByTestId("chosen-tick")).toBeNull();
+    await act(async () => fireEvent.click(button("Helpful")!));
+    expect(button("Helpful")!.getAttribute("aria-selected")).toBe("true");
+    expect(button("Not helpful")!.getAttribute("aria-selected")).toBe("false");
+    expect(screen.getAllByTestId("chosen-tick")).toHaveLength(1);
+    await act(async () => fireEvent.click(button("Helpful")!));
+    expect(apiRequest).toHaveBeenLastCalledWith(
+      "DELETE",
+      expect.stringContaining("/4/feedback"),
+    );
+    expect(screen.queryByTestId("chosen-tick")).toBeNull();
+  });
+
+  it("gives a screen reader's focus back to the dots when the menu goes", async () => {
+    a11y.screenReaderEnabled = true;
+    const focus = vi.fn();
+    Object.assign(AccessibilityInfo, { sendAccessibilityEvent: focus });
+    draw({ live: false });
+    more();
+    expect(focus).not.toHaveBeenCalled();
+    await act(async () => fireEvent.click(button("Copy")!));
+    expect(focus).toHaveBeenCalledTimes(1);
+    expect(focus).toHaveBeenCalledWith(button("More"), "focus");
+    Object.assign(AccessibilityInfo, { sendAccessibilityEvent: undefined });
+  });
+
+  it("takes the focus to the report's question, and back when it is cancelled", () => {
+    a11y.screenReaderEnabled = true;
+    const focus = vi.fn();
+    Object.assign(AccessibilityInfo, { sendAccessibilityEvent: focus });
+    draw();
+    more();
+    fireEvent.click(button("Report")!);
+    expect(focus.mock.calls).toEqual([
+      [screen.getByLabelText("What is wrong with this reply?"), "focus"],
+    ]);
+    fireEvent.click(button("Cancel")!);
+    expect(focus).toHaveBeenCalledTimes(2);
+    expect(focus).toHaveBeenLastCalledWith(button("More"), "focus");
+    Object.assign(AccessibilityInfo, { sendAccessibilityEvent: undefined });
+  });
+
+  it("keeps a report being filled in when a newer reply comes", () => {
+    const { rerender } = draw();
+    more();
+    fireEvent.click(button("Report")!);
+    rerender(
+      <CoachHomeReply
+        message={message}
+        text={message.content}
+        blocks={[]}
+        live={false}
+        newest={false}
+        recipeKept={false}
+        isSpeaking={false}
+      />,
+    );
+    expect(button(CHAT_MESSAGE_REPORT_REASONS[0].label)).toBeTruthy();
   });
 
   it("copies through the reply's own action with a screen reader", async () => {
@@ -201,49 +300,51 @@ describe("CoachHomeReply", () => {
     expect(row()).toBeTruthy();
     hold();
     expect(button("Copy")).toBeNull();
+    more();
+    fireEvent.click(button("Report")!);
+    expect(button(CHAT_MESSAGE_REPORT_REASONS[0].label)).toBeTruthy();
   });
 
   it("a card on its own can be reported, not read or copied", () => {
     draw({ text: "", live: false });
     hold();
-    expect(button("Report")).toBeTruthy();
-    expect(button("Read aloud")).toBeNull();
+    expect(items()).toEqual(["Helpful", "Not helpful", "Report"]);
+    expect(screen.queryByLabelText("Read aloud")).toBeNull();
     expect(button("Copy")).toBeNull();
   });
 
-  it("offers only reading and reporting on a fixed safety reply", () => {
+  it("offers no thumbs on a fixed safety reply, but its report", () => {
     draw({
       message: { ...message, content: STANDARD_SAFETY_MESSAGE },
       text: STANDARD_SAFETY_MESSAGE,
       onRetry: undefined,
     });
-    expect(button("Helpful")).toBeNull();
-    expect(button("Try again")).toBeNull();
-    expect(button("Report this reply")).toBeTruthy();
+    more();
+    expect(items()).toEqual(["Copy", "Report"]);
   });
 
   it("keeps Try again while nothing of the reply was kept", () => {
     draw({ blocks: [card("live")] });
-    expect(button("Try again")).toBeTruthy();
+    expect(canRetry()).toBe(true);
   });
 
   it("takes Try again away once a card was saved, here or before", () => {
     const { unmount } = draw({ blocks: [card("saved")] });
-    expect(button("Try again")).toBeNull();
+    expect(canRetry()).toBe(false);
     unmount();
     draw({ blocks: [card("live")] });
     act(() =>
       updateWriteCardSession("c1", { status: "saved", actedOn: "live" }),
     );
-    expect(button("Try again")).toBeNull();
+    expect(canRetry()).toBe(false);
   });
 
   it("takes it away while a save runs or its end isn't known", () => {
     draw({ blocks: [card("live")] });
     act(() => updateWriteCardSession("c1", { busy: true }));
-    expect(button("Try again")).toBeNull();
+    expect(canRetry()).toBe(false);
     act(() => updateWriteCardSession("c1", { busy: false, unsure: "x" }));
-    expect(button("Try again")).toBeNull();
+    expect(canRetry()).toBe(false);
   });
 
   it("takes it away once its commitment was accepted", async () => {
@@ -260,11 +361,11 @@ describe("CoachHomeReply", () => {
       });
     notes(null);
     const { unmount } = draw({ blocks: [commitment] });
-    await waitFor(() => expect(button("Try again")).toBeTruthy());
+    await waitFor(() => expect(canRetry()).toBe(true));
     unmount();
     notes("2026-12-26T12:00:00Z");
     draw({ blocks: [commitment] });
-    await waitFor(() => expect(button("Try again")).toBeNull());
+    await waitFor(() => expect(canRetry()).toBe(false));
   });
 
   const commitment: CoachBlock = {
@@ -283,24 +384,24 @@ describe("CoachHomeReply", () => {
       blocks: [commitment],
       children: <CommitmentCard block={commitment} />,
     });
-    await waitFor(() => expect(button("Try again")).toBeTruthy());
+    await waitFor(() => expect(canRetry()).toBe(true));
     fireEvent.click(button("Accept commitment")!);
-    await waitFor(() => expect(button("Try again")).toBeNull());
+    await waitFor(() => expect(canRetry()).toBe(false));
   });
 
   it("waits with it until the notes are known", async () => {
     apiRequest.mockRejectedValue(new Error("offline"));
     draw({ blocks: [commitment] });
     await act(async () => {});
-    expect(button("Try again")).toBeNull();
+    expect(canRetry()).toBe(false);
   });
 
   it("takes it away once a meal was logged from its day log", () => {
     draw();
     act(() => keepReply(99));
-    expect(button("Try again")).toBeTruthy();
+    expect(canRetry()).toBe(true);
     act(() => keepReply(4));
-    expect(button("Try again")).toBeNull();
+    expect(canRetry()).toBe(false);
   });
 
   it("keeps it away after a composed card saved, whatever was sent since", () => {
@@ -310,10 +411,10 @@ describe("CoachHomeReply", () => {
       tapped(key, { used: { cardId: "u1" } as ComposedUsed });
       messageSent();
     });
-    expect(button("Try again")).toBeNull();
+    expect(canRetry()).toBe(false);
     // Undone: nothing of it is left.
     act(() => updateUse(key, { used: null }));
-    expect(button("Try again")).toBeTruthy();
+    expect(canRetry()).toBe(true);
   });
 
   it("asks for no notes where there is no commitment", () => {
@@ -345,6 +446,7 @@ describe("CoachHomeReply", () => {
             text={message.content}
             blocks={blocks}
             live
+            newest
             recipeKept={false}
             isSpeaking={false}
             onRetry={onRetry}
@@ -358,25 +460,25 @@ describe("CoachHomeReply", () => {
       ["being undone", { list, undoing: true }],
     ])("takes Try again away while it is %s", (_when, shopping) => {
       drawWeek(shopping);
-      expect(button("Try again")).toBeNull();
+      expect(canRetry()).toBe(false);
     });
 
     it("leaves it before one is made, and once it is undone", () => {
       const { unmount } = drawWeek({});
-      expect(button("Try again")).toBeTruthy();
+      expect(canRetry()).toBe(true);
       unmount();
       drawWeek({ list: { ...list, undone: true } });
-      expect(button("Try again")).toBeTruthy();
+      expect(canRetry()).toBe(true);
     });
 
     it("leaves a reply without a week alone", () => {
       drawWeek({ list }, []);
-      expect(button("Try again")).toBeTruthy();
+      expect(canRetry()).toBe(true);
     });
   });
 
   it("takes it away once the recipe it made was saved", () => {
     draw({ recipeKept: true });
-    expect(button("Try again")).toBeNull();
+    expect(canRetry()).toBe(false);
   });
 });

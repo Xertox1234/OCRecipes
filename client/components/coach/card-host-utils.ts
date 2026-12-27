@@ -248,6 +248,16 @@ export function latestAssistantId(rows: readonly TimelineRow[]): number | null {
   return null;
 }
 
+/** The reply the chat ends on: null once anything was said after it. */
+export function closingReplyId(rows: readonly TimelineRow[]): number | null {
+  for (let i = rows.length - 1; i >= 0; i--) {
+    const row = rows[i];
+    if (row.kind !== "message") continue;
+    return row.message.role === "assistant" ? row.message.id : null;
+  }
+  return null;
+}
+
 export function hasFinderCard(blocks: readonly CoachBlock[]): boolean {
   return blocks.some((b) => isFinderBlockType(b.type));
 }

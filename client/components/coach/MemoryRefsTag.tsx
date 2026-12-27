@@ -48,7 +48,13 @@ export default function MemoryRefsTag({ ids }: { ids: readonly number[] }) {
           accessibilityLabel={shortName(e)}
           style={styles.link}
         >
-          <ThemedText type="caption" style={{ color: theme.link }}>
+          <ThemedText
+            type="caption"
+            style={[
+              { color: theme.link },
+              theme.linkLooksLikeText && styles.underlined,
+            ]}
+          >
             {shortName(e)}
             {i < used.length - 1 ? " ·" : ""}
           </ThemedText>
@@ -64,9 +70,8 @@ const styles = StyleSheet.create({
     flexWrap: "wrap",
     alignItems: "center",
     columnGap: Spacing.xs,
-    paddingLeft: Spacing.lg + 31,
-    paddingRight: Spacing.lg,
     marginTop: -Spacing.xs,
   },
+  underlined: { textDecorationLine: "underline" },
   link: { minHeight: 44, justifyContent: "center" },
 });

@@ -1,5 +1,11 @@
-import React, { useRef, useState } from "react";
-import { AccessibilityInfo, Pressable, StyleSheet, View } from "react-native";
+import React, { useEffect, useRef, useState } from "react";
+import {
+  AccessibilityInfo,
+  Pressable,
+  StyleSheet,
+  View,
+  type ViewInstance,
+} from "react-native";
 import { Feather } from "@expo/vector-icons";
 import { NotificationFeedbackType } from "expo-haptics";
 import Animated, { FadeIn } from "react-native-reanimated";
@@ -10,6 +16,7 @@ import { PressableScale } from "@/components/PressableScale";
 import { useTheme } from "@/hooks/useTheme";
 import { useHaptics } from "@/hooks/useHaptics";
 import { useAccessibility } from "@/hooks/useAccessibility";
+import { focusForScreenReader } from "@/lib/a11y-focus";
 import { useReportChatMessage } from "@/hooks/useReportChatMessage";
 import { chatReplyTextFadeMs } from "@/constants/animations";
 import {
@@ -40,6 +47,7 @@ export default function ReportReplyButton({
   messageId,
   inline = false,
   startOpen = false,
+  onCancel,
 }: {
   messageId: number;
   /** Sits in a reply's action row (ReplyActions): no own indent, and an
@@ -47,6 +55,8 @@ export default function ReportReplyButton({
   inline?: boolean;
   /** Opened from a menu that already said "Report". */
   startOpen?: boolean;
+  /** Cancel, where a menu opened this and takes it away again. */
+  onCancel?: () => void;
 }) {
   const { theme } = useTheme();
   const haptics = useHaptics();
@@ -58,6 +68,12 @@ export default function ReportReplyButton({
   const [error, setError] = useState<string | null>(null);
   // Read synchronously: two fast taps land before `sending` re-renders.
   const isSending = useRef(false);
+
+  // The menu that opened it is gone: a screen reader goes on at the question.
+  const questionRef = useRef<ViewInstance>(null);
+  useEffect(() => {
+    if (startOpen) focusForScreenReader(questionRef);
+  }, [startOpen]);
 
   const wrap = inline ? styles.inlineWrap : styles.wrap;
   const entering = reducedMotion
@@ -132,9 +148,15 @@ export default function ReportReplyButton({
       entering={entering}
       style={[wrap, styles.menu, inline && styles.inlineMenu]}
     >
-      <ThemedText type="small" style={{ color: theme.text }}>
-        What is wrong with this reply?
-      </ThemedText>
+      <View
+        ref={questionRef}
+        accessible
+        accessibilityLabel="What is wrong with this reply?"
+      >
+        <ThemedText type="small" style={{ color: theme.text }}>
+          What is wrong with this reply?
+        </ThemedText>
+      </View>
       <View style={styles.reasons}>
         {CHAT_MESSAGE_REPORT_REASONS.map((r) => (
           <PressableScale
@@ -163,9 +185,10 @@ export default function ReportReplyButton({
         ))}
         <Pressable
           onPress={() => {
+            AccessibilityInfo.announceForAccessibility("Report cancelled.");
+            if (onCancel) return onCancel();
             setOpen(false);
             setError(null);
-            AccessibilityInfo.announceForAccessibility("Report cancelled.");
           }}
           disabled={sending}
           style={({ pressed }) => [styles.cancel, pressed && styles.pressed]}

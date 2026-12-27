@@ -80,6 +80,7 @@ const {
     number,
     {
       live: boolean;
+      newest: boolean;
       recipeKept: boolean;
       isSpeaking: boolean;
       onSpeak?: (id: number, words: string) => void;
@@ -381,8 +382,8 @@ vi.mock("@/components/UpgradeModal", () => ({
   UpgradeModal: (p: { visible: boolean }) =>
     p.visible ? <p>upgrade</p> : null,
 }));
-vi.mock("@/components/ChatBubble", () => ({
-  ChatBubble: (p: { content: string }) => <p>{p.content}</p>,
+vi.mock("@/components/coach/Messages", () => ({
+  YourWords: (p: { text: string }) => <p>{p.text}</p>,
 }));
 vi.mock("@/hooks/useCoachHomeRecipes", () => ({
   useCoachHomeRecipes: (options: object) => {
@@ -401,6 +402,7 @@ vi.mock("@/components/coach/CoachHomeReply", () => ({
     message: { id: number };
     text: string;
     live: boolean;
+    newest: boolean;
     recipeKept: boolean;
     isSpeaking: boolean;
     children: React.ReactNode;
@@ -825,6 +827,33 @@ describe("CoachHomeScreen: under a reply", () => {
     turn.sentText = null;
     rerender(<CoachHomeScreen />);
     expect(keys()).toContain("msg-6");
+  });
+
+  it("draws the newest reply big until something is asked, and redraws the rows", () => {
+    const { drawRows, rerender } = draw();
+    expect(drawRows().newest).toBe(true);
+    expect(list.props.extraData).toMatchObject({ newestReplyId: 6 });
+    turn.sentText = "and now?";
+    rerender(<CoachHomeScreen />);
+    expect(drawRows()).toMatchObject({ newest: false, live: true });
+    expect(list.props.extraData).toMatchObject({ newestReplyId: null });
+    // The question was saved and no answer came: it stays small above it.
+    turn.sentText = null;
+    timeline.value = {
+      ...loaded,
+      data: {
+        pages: [{ messages: [{ ...asked, id: 7 }, answer, asked, reply] }],
+      },
+    };
+    rerender(<CoachHomeScreen />);
+    expect(drawRows()).toMatchObject({ newest: false, live: true });
+    // Nothing was saved: the newest again.
+    timeline.value = {
+      ...loaded,
+      data: { pages: [{ messages: [answer, asked, reply] }] },
+    };
+    rerender(<CoachHomeScreen />);
+    expect(drawRows().newest).toBe(true);
   });
 
   it("offers Try again on the newest question only, and not while busy or in the past", () => {

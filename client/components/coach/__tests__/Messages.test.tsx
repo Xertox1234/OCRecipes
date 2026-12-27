@@ -1,0 +1,174 @@
+// @vitest-environment jsdom
+import React from "react";
+import { act, screen } from "@testing-library/react";
+import { FadeIn, FadeInUp } from "react-native-reanimated";
+import { renderComponent } from "../../../../test/utils/render-component";
+import { reactProps } from "../../../../test/utils/react-props";
+import { CoachWords, YourWords } from "../Messages";
+import { Colors, FontFamily } from "@/constants/theme";
+
+const { a11y } = vi.hoisted(() => ({ a11y: { reducedMotion: false } }));
+vi.mock("@/hooks/useAccessibility", () => ({ useAccessibility: () => a11y }));
+
+const rgb = (hex: string) => {
+  const n = parseInt(hex.slice(1), 16);
+  return `rgb(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255})`;
+};
+/** The closest styled text around these words. */
+const looks = (words: string) => {
+  let el: HTMLElement | null = screen.getByText(words);
+  while (el && !el.style.fontSize) el = el.parentElement;
+  return { size: el?.style.fontSize, color: el?.style.color, el };
+};
+
+beforeEach(() => {
+  a11y.reducedMotion = false;
+});
+afterEach(() => vi.restoreAllMocks());
+
+describe("YourWords", () => {
+  it("sits on the right in your colour, with no bubble", () => {
+    renderComponent(<YourWords text="What can I cook?" />);
+    const row = screen.getByLabelText("You: What can I cook?");
+    expect(row.style.alignItems).toBe("flex-end");
+    const { el, size, color } = looks("What can I cook?");
+    expect(size).toBe("16px");
+    expect(color).toBe(rgb(Colors.light.link));
+    expect(el!.style.fontFamily).toBe(FontFamily.medium);
+    expect(el!.style.maxWidth).toBe("80%");
+    for (let n: HTMLElement | null = el; n; n = n.parentElement)
+      expect(n.style.backgroundColor).toBe("");
+  });
+
+  it("keeps clear of a card above it, which brings no space of its own", () => {
+    renderComponent(<YourWords text="Scanned a barcode" />);
+    const row = screen.getByLabelText("You: Scanned a barcode");
+    expect(parseInt(row.style.marginTop, 10)).toBeGreaterThanOrEqual(12);
+  });
+
+  it("comes in only when it was just sent, and not with Reduce Motion", () => {
+    const enter = vi.spyOn(
+      FadeInUp as unknown as { duration: () => unknown },
+      "duration",
+    );
+    const { unmount } = renderComponent(<YourWords text="Hi" />);
+    expect(enter).not.toHaveBeenCalled();
+    unmount();
+    const again = renderComponent(<YourWords text="Hi" animateEntry />);
+    expect(enter).toHaveBeenCalledTimes(1);
+    again.unmount();
+    a11y.reducedMotion = true;
+    renderComponent(<YourWords text="Hi" animateEntry />);
+    expect(enter).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("CoachWords", () => {
+  it("draws the newest reply's first sentence bigger than the rest", () => {
+    renderComponent(
+      <CoachWords size="newest" text="Good choice. Add rice to it." />,
+    );
+    expect(looks("Good choice.")).toMatchObject({
+      size: "18px",
+      color: rgb(Colors.light.text),
+    });
+    expect(looks("Add rice to it.")).toMatchObject({
+      size: "16px",
+      color: rgb(Colors.light.text),
+    });
+    expect(looks("Good choice.").el!.style.fontFamily).toBe(FontFamily.medium);
+  });
+
+  it("draws an older reply small and quiet, all of it alike", () => {
+    renderComponent(
+      <CoachWords size="older" text="Good choice. Add rice to it." />,
+    );
+    expect(looks("Good choice. Add rice to it.")).toMatchObject({
+      size: "14px",
+      color: rgb(Colors.light.textSecondary),
+    });
+  });
+
+  it("draws a reply that opens with a list at one size", () => {
+    renderComponent(<CoachWords size="newest" text={"- Eggs\n- Rice"} />);
+    expect(looks("Eggs").size).toBe("16px");
+    expect(looks("Rice").size).toBe("16px");
+  });
+
+  it.each(["newest", "older"] as const)(
+    "has no Coach mark, and is read as one piece (%s)",
+    (size) => {
+      renderComponent(
+        <CoachWords
+          size={size}
+          text={"**Good** choice. See [this](https://x.test/a)."}
+        />,
+      );
+      expect(screen.queryByTestId("coach-mark")).toBeNull();
+      expect(
+        screen.getByLabelText("NutriCoach: Good choice. See this."),
+      ).toBeTruthy();
+    },
+  );
+
+  it("draws nothing for a reply without words", () => {
+    const { container } = renderComponent(<CoachWords size="newest" text="" />);
+    expect(container.innerHTML).toBe("");
+  });
+
+  it("carries read aloud, the thumbs and copy as actions", () => {
+    const onSpeak = vi.fn();
+    const onRate = vi.fn();
+    const onCopy = vi.fn();
+    renderComponent(
+      <CoachWords
+        size="newest"
+        text="Sure."
+        onSpeak={onSpeak}
+        isSpeaking={false}
+        rating="up"
+        onRate={onRate}
+        onCopy={onCopy}
+      />,
+    );
+    const props = reactProps(screen.getByLabelText("NutriCoach: Sure.")) as {
+      accessibilityActions: { name: string; label: string }[];
+      onAccessibilityAction: (e: object) => void;
+    };
+    expect(props.accessibilityActions.map((a) => a.label)).toEqual([
+      "Read aloud",
+      "Remove helpful rating",
+      "Rate not helpful",
+      "Copy",
+    ]);
+    act(() => {
+      for (const { name } of props.accessibilityActions)
+        props.onAccessibilityAction({ nativeEvent: { actionName: name } });
+    });
+    expect(onSpeak).toHaveBeenCalledTimes(1);
+    expect(onRate.mock.calls).toEqual([["up"], ["down"]]);
+    expect(onCopy).toHaveBeenCalledTimes(1);
+  });
+
+  it("offers no thumbs where the reply can't be rated", () => {
+    renderComponent(<CoachWords size="newest" text="Sure." />);
+    expect(
+      reactProps(screen.getByLabelText("NutriCoach: Sure."))
+        .accessibilityActions,
+    ).toBeUndefined();
+  });
+
+  it("fades in only while it arrives", () => {
+    const enter = vi.spyOn(
+      FadeIn as unknown as { duration: () => unknown },
+      "duration",
+    );
+    const { unmount } = renderComponent(
+      <CoachWords size="newest" text="Sure." />,
+    );
+    expect(enter).not.toHaveBeenCalled();
+    unmount();
+    renderComponent(<CoachWords size="newest" text="Sure." animateEntry />);
+    expect(enter).toHaveBeenCalledTimes(1);
+  });
+});

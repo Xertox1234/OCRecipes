@@ -52,23 +52,23 @@ nothing they do.
 
 ## Files
 
-| File in `client/components/coach/`                                              | Job                                             |
-| ------------------------------------------------------------------------------- | ----------------------------------------------- |
-| Create `Messages.tsx`, `message-text-utils.ts`                                  | Your words, the Coach's words, words not sent   |
-| Modify `CoachHomeReply.tsx`, `ReplyActions.tsx`                                 | Read aloud and three dots                       |
-| Modify `blocks/QuickReplies.tsx`                                                | Suggestions as plain lines                      |
-| Modify `CoachLiveExchange.tsx`, `coach-thinking-utils.ts`                       | The waiting line in place of the grey card      |
-| Create `waiting-shape-utils.ts`                                                 | Which drawing goes with which job               |
-| Modify `../../hooks/useCoachHomeTurn.ts`, `useCoachStream.ts`                   | Words not sent; the job behind a step           |
-| Modify `server/services/coach-pro-chat/{types,stream-reply}.ts`, the chat route | The step event also names its tool              |
-| Create `MessageLine.tsx`, `message-line-utils.ts`                               | Words, scan, and the one round button           |
-| Create `SendLift.tsx`, `send-lift-utils.ts`                                     | The words travelling into the chat              |
-| Modify `CoachChatBase.tsx`                                                      | One new prop, `inputBar`, that replaces its bar |
-| Create `TalkBloom.tsx`, `talk-bloom-utils.ts`; modify `HoldToTalk.tsx`          | The mic that swells                             |
-| Create `CaloriesLeft.tsx`, `CoachDaySheet.tsx`, `calories-left-utils.ts`        | The top right, and the day log it opens         |
-| Modify `CoachCalendar.tsx`, `calendar-utils.ts`                                 | Bigger dot, bigger day                          |
-| Modify `CoachDrawer.tsx`, `coach-drawer-utils.ts`                               | The menu behind the page                        |
-| Modify `client/screens/CoachHomeScreen.tsx`                                     | Uses each of them                               |
+| File in `client/components/coach/`                                                              | Job                                             |
+| ----------------------------------------------------------------------------------------------- | ----------------------------------------------- |
+| Create `Messages.tsx`, `message-text-utils.ts`                                                  | Your words, the Coach's words, words not sent   |
+| Modify `CoachHomeReply.tsx`, `ReplyActions.tsx`                                                 | Read aloud and three dots                       |
+| Modify `blocks/QuickReplies.tsx`                                                                | Suggestions as plain lines                      |
+| Modify `CoachLiveExchange.tsx`, `coach-thinking-utils.ts`                                       | The waiting line in place of the grey card      |
+| Create `waiting-shape-utils.ts`                                                                 | Which drawing goes with which job               |
+| Modify `../../hooks/useCoachHomeTurn.ts`, `useCoachStream.ts`                                   | Words not sent; the job behind a step           |
+| Modify `server/services/coach-pro-chat/{types,stream-reply}.ts`, `server/services/chat-turn.ts` | The step event also names its tool              |
+| Create `MessageLine.tsx`, `message-line-utils.ts`                                               | Words, scan, and the one round button           |
+| Create `SendLift.tsx`, `send-lift-utils.ts`                                                     | The words travelling into the chat              |
+| Modify `CoachChatBase.tsx`                                                                      | One new prop, `inputBar`, that replaces its bar |
+| Create `TalkBloom.tsx`, `talk-bloom-utils.ts`; modify `HoldToTalk.tsx`                          | The mic that swells                             |
+| Create `CaloriesLeft.tsx`, `CoachDaySheet.tsx`, `calories-left-utils.ts`                        | The top right, and the day log it opens         |
+| Modify `CoachCalendar.tsx`, `calendar-utils.ts`                                                 | Bigger dot, bigger day                          |
+| Modify `CoachDrawer.tsx`, `coach-drawer-utils.ts`                                               | The menu behind the page                        |
+| Modify `client/screens/CoachHomeScreen.tsx`                                                     | Uses each of them                               |
 
 **Replaced by this design:** `CoachTodayLine`, `today-line-utils`, `PhotoThinking`, `CoachPlusButton` and `VoicePanel`. Nothing else uses them.
 Approving this plan approves deleting them, with their tests, in the PR that replaces each. Nothing else is deleted.
@@ -114,7 +114,9 @@ And the one that matters while a reply arrives: for every shorter piece of each 
 
 - [ ] **Step 2: Watch it fail.** `npx vitest run client/components/coach/__tests__/message-text-utils.test.ts`
 - [ ] **Step 3: Implement.** The lead ends at the first `.`, `!` or `?` followed by a space and another character, or at a
-      line break. Not after `e.g.`, `i.e.`, `vs.`, `approx.`, `tbsp.`, `tsp.`, `oz.`, `lb.`; not inside open `**`. Text that
+      line break. Closing `**`, quotes and brackets between the mark and the space belong to it. A small letter next means
+      the sentence goes on ("7 p.m. today"). Not after `e.g.`, `i.e.`, `vs.`, `approx.`, `tbsp.`, `tsp.`, `oz.`, `lb.`;
+      not inside open `**`, `*` or a link's words. Text that
       starts with a list or a heading has no lead.
 - [ ] **Step 4: Watch it pass. Commit** `feat(coach): find a reply's first sentence`.
 
@@ -145,12 +147,13 @@ export function CoachWords(props: {
   - Yours: on the right, at most 80% wide, `link`, 16/500, no background, read as "You: …".
   - Newest: lead 18/500 and rest 16/500, both `text`. Older: all of it 14/500 in `textSecondary`.
   - No Coach mark in either. Read as "NutriCoach: …", as one element, with today's speak, rate and copy actions (reuse `getReplyAccessibilityActions` and its two handlers; don't write new ones).
-  - Lemon and all black: a link inside a reply is underlined.
+  - Links inside a reply are plain words today (`parseInline`), so there is none to underline. In lemon and all black the
+    notebook names under a reply (`MemoryRefsTag`) are.
 
 - [ ] **Step 2: Watch it fail. Step 3: Implement** with two `MarkdownText` blocks, 6 apart. Both sides at the page's edge
       padding, `Spacing.lg`: the 31 points the mark took are gone, so `ReplyActions` and the reply menu lose them too.
 - [ ] **Step 4: Failing test, then wire in** `CoachHomeReply`, `CoachLiveExchange` and `CoachHomeScreen`'s `drawMessage`. A
-      reply is `newest` when it is the newest saved reply and no turn is in flight, so it shrinks at the moment you
+      reply is `newest` when the chat ends on it and no turn is in flight, so it shrinks at the moment you
       send, while the chat is moving anyway. Pass that through `rowContext`, or drawn rows keep the old size.
 - [ ] **Step 5: Check the jump** on the simulator and the emulator: scroll up in a long chat, let a reply finish, and
       confirm the message being read stays where it was. If it moves, fix it in `TimelineList`, not by keeping the
@@ -161,14 +164,15 @@ export function CoachWords(props: {
 
 - [ ] **Step 1: Failing test** in `ReplyActions` and `CoachHomeReply` tests:
   - The row is Read aloud and three dots ("More"), 44 by 44 each, nothing else.
-  - The dots open the menu that a long press opens on older replies: Helpful, Not helpful, Try again, Copy, Report.
+  - The dots open one menu: Helpful, Not helpful, Try again, Copy, Report. A long press on an older reply shows its row
+    with that menu open, so Read aloud is there too, in the row.
   - Try again is there only where it is today (the newest reply, nothing saved from it).
   - The chosen thumb shows a tick, and is read as selected. "Not helpful" still asks why.
   - A fixed safety reply still has Report, and no thumbs.
   - With a screen reader on, every saved reply has the row, and Report opens its reasons.
 
 - [ ] **Step 2: Watch it fail. Step 3: Implement.** One menu for both ways in. The dots say expanded or collapsed, and get
-      the focus back when the menu closes.
+      the focus back when the menu closes. Report takes the focus to its question instead, and Cancel brings it back.
 - [ ] **Step 4: Watch it pass. Commit** `feat(coach): read aloud and three dots under a reply`.
 
 ### Task 4: Suggestions as lines
@@ -335,7 +339,9 @@ export function bloomScale(level: number): { inner: number; outer: number }; // 
       listens for "next" and "repeat".
 - [ ] **Step 3: Implement.** Two circles behind the 60 mic in `control` at 28% (inner) and 16% (outer), following
       `volumeLevel` on the UI thread. The words you say appear above the line at 16/500 in `link`, where the message will
-      be. The circles never take a touch and are never cut off by the bar. Reduce Motion: one still ring.
+      be. `VoicePanel`'s Cancel is the only way to throw words away without a drag, so while talking was started or locked by a
+      tap a "Cancel" stays beside the words, 44 by 44; its tests in `HoldToTalk.test` move to it. The circles
+      never take a touch and are never cut off by the bar. Reduce Motion: one still ring.
 - [ ] **Step 4: Look** on the simulator and the emulator, with a pretend loudness that rises and falls. Real voices wait for Task 13.
 - [ ] **Step 5: Commit** `feat(coach): the mic swells with your voice`, review, open PR 4.
 
