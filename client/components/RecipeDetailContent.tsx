@@ -45,7 +45,6 @@ import { useIsRecipeFavourited } from "@/hooks/useFavouriteRecipes";
 import { useServingAdjuster } from "@/hooks/useServingAdjuster";
 import { RecipeActionBar } from "@/components/RecipeActionBar";
 import { useAuthContext } from "@/context/AuthContext";
-import { useCoachV2 } from "@/hooks/useCoachV2";
 import { openCookingInChat } from "@/navigation/openCooking";
 import { usePremiumContext } from "@/context/PremiumContext";
 import { useToast } from "@/context/ToastContext";
@@ -204,10 +203,9 @@ export function RecipeDetailContent(props: RecipeDetailContentProps) {
   const canCook =
     props.recipeId > 0 &&
     (props.instructions ?? []).some((step) => step.trim().length > 0);
-  // The new Coach cooks in the chat (Coach v2 Phase 4), from any recipe page.
-  const { enabled: coachV2 } = useCoachV2();
+  // Cooking happens in the Coach's chat, from any recipe page.
   const userId = useAuthContext().user?.id;
-  const cooksInChat = coachV2 && userId != null;
+  const cooksInChat = userId != null;
   const handleCookPress = () => {
     const { recipeId, recipeType, title } = props;
     if (!cooksInChat)

@@ -107,7 +107,7 @@ export async function refreshAfterSave(
     void queryClient.invalidateQueries({ queryKey });
   }
   void queryClient.invalidateQueries({ queryKey: COACH_DAYS_KEY });
-  // The new Coach home (coachV2) reads cards from the timeline.
+  // The Coach home reads cards from the timeline.
   const timeline = refreshCardTimeline(queryClient, holds);
   // The chat's messages query is keyed `/api/chat/conversations/<id>/messages`
   // (one string), so a prefix key would miss it.

@@ -30,9 +30,8 @@ export function openCoachConversation(conversationId: number): void {
 }
 
 /**
- * Open the new Coach's chat at one of its messages. Same route as
- * openCoachConversation. The new Coach reads the one-shot `messageId`; today's
- * CoachPro doesn't know it, so offer this only with `coachV2` on.
+ * Open the Coach's chat at one of its messages. Same route as
+ * openCoachConversation, with the one-shot `messageId`.
  */
 export function openCoachAtMessage(messageId: number): void {
   if (!navigationRef.isReady()) return;

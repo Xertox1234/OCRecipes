@@ -1,8 +1,5 @@
 /**
- * Coach v2 home (Phase 2, PR 1): the chat as the app. Shown in place of
- * CoachPro when the `coachV2` switch is on. This first slice is the shell:
- * the header (menu, day pill, search), the stage with the latest exchange,
- * and today's composer. The side menu, timeline and cards follow.
+ * The Coach home (Coach v2): the chat as the app, on the CoachPro route.
  * Spec: docs/superpowers/specs/2026-12-16-coach-v2-phase2-home-design.md
  */
 import React, {
@@ -932,7 +929,7 @@ export default function CoachHomeScreen() {
         navigation.navigate("RecipeBrowser", {});
       else navigation.navigate(t.screen);
     } else if (t.kind === "root") {
-      navigation.navigate(t.screen, { sideChats: true });
+      navigation.navigate(t.screen);
     } else if (t.tab === "HomeTab") {
       navigation.navigate("HomeTab");
     } else {

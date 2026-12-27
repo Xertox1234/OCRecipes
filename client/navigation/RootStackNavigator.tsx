@@ -250,10 +250,8 @@ export type RootStackParamList = {
     remixSourceRecipeId?: number;
     remixSourceRecipeTitle?: string;
   };
-  /** focusSearch: the Coach menu's "Search chats" opens with the search
-   * field focused. sideChats: the new Coach's menu lists the recipe
-   * and remix chats, as its own are all in its one chat. */
-  AllConversations: { focusSearch?: boolean; sideChats?: boolean } | undefined;
+  /** The Side chats: recipe and remix chats. The Coach's own are in its chat. */
+  AllConversations: undefined;
   NotebookScreen: undefined;
   NotebookEntry: { entryId?: number };
 };

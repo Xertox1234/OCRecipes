@@ -202,8 +202,7 @@ export function useChatConversations(
   const queryClient = useQueryClient();
   // pollPendingRecipeTurns configures polling BEHAVIOR only — excluded from
   // the query key so opting a caller into it doesn't fragment a cache entry
-  // another caller already shares (e.g. CoachProScreen's identical "coach"
-  // fetch) into a second, separately-fetched entry.
+  // another caller already shares into a second, separately-fetched entry.
   const { pollPendingRecipeTurns, ...keyOpts } = opts ?? {};
   const queryKey = type
     ? ["/api/chat/conversations", { type, ...keyOpts }]
@@ -272,8 +271,7 @@ export function useChatMessages(
  * `meta` is threaded (not hardcoded) because this hook is shared by
  * screens with different error-handling conventions: pass
  * `{ silentError: true }` from a caller that already shows its own visible
- * error on a conversation-create failure (CoachProScreen via CoachChat's own
- * catch, CoachOverlayContent). Leave it
+ * error on a conversation-create failure (CoachOverlayContent). Leave it
  * unset for a caller with no local handling — the global net now covers it.
  */
 export function useCreateConversation(meta?: MutationErrorMeta) {

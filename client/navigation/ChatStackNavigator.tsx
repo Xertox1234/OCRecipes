@@ -10,8 +10,6 @@ import {
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import CoachHomeScreen from "@/screens/CoachHomeScreen";
-import { useCoachV2 } from "@/hooks/useCoachV2";
-import CoachProScreen from "@/screens/CoachProScreen";
 import FavouriteRecipesScreen from "@/screens/FavouriteRecipesScreen";
 import GroceryListsScreen from "@/screens/meal-plan/GroceryListsScreen";
 import GroceryListScreen from "@/screens/meal-plan/GroceryListScreen";
@@ -33,7 +31,7 @@ import { useTheme } from "@/hooks/useTheme";
 import type { MealPlanStackParamList } from "./MealPlanStackNavigator";
 import { FontFamily } from "@/constants/theme";
 
-// The Coach's links (CoachChat, hosted by CoachPro) open these Plan-stack
+// The Coach's links (CoachPro) open these Plan-stack
 // screens INSIDE the Coach stack, the same way the Profile library tiles do
 // (see ProfileStackNavigator): a root-modal copy can't reach their
 // Plan-stack-only detail routes, so tapping a list or cookbook was silently
@@ -57,7 +55,7 @@ export type ChatStackParamList = LibraryRoutes & {
     | {
         selectedConversationId?: number;
         initialMessage?: string;
-        /** New Coach only: opens the chat at this message, once. */
+        /** Opens the chat at this message, once. */
         messageId?: number;
       }
     | undefined;
@@ -74,7 +72,6 @@ export default function ChatStackNavigator() {
     usePremiumContext();
   const { theme } = useTheme();
   const insets = useSafeAreaInsets();
-  const { enabled: coachV2 } = useCoachV2();
 
   // The error replaces the whole screen with no live region, so say it
   // (both platforms), once each time the error state is entered.
@@ -147,9 +144,7 @@ export default function ChatStackNavigator() {
     >
       <Stack.Screen
         name="CoachPro"
-        // Coach v2 (Phase 2): the new home takes the same route and params,
-        // so every link that opens the Coach still lands here.
-        component={coachV2 ? CoachHomeScreen : CoachProScreen}
+        component={CoachHomeScreen}
         options={{ headerShown: false }}
       />
       <Stack.Screen

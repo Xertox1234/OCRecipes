@@ -59,10 +59,9 @@ import { ThemedText } from "@/components/ThemedText";
 import { useTheme } from "@/hooks/useTheme";
 import { useAccessibility } from "@/hooks/useAccessibility";
 import { CoachSheetFrame, SHEET_OPEN_MS } from "@/navigation/CoachSheetFrame";
-import { useCoachV2 } from "@/hooks/useCoachV2";
 import { isSheetTakingBack } from "@/hooks/useSheetBackHandler";
 import { isCookStepOpen } from "@/lib/chat-cook-session";
-import { mainTabsLayout } from "@/lib/coach-v2-storage";
+import { MAIN_TABS_LAYOUT } from "@/navigation/main-tabs-layout";
 import {
   SHEET_ROUTE,
   type SceneRole,
@@ -109,7 +108,7 @@ function SheetTabNavigator({
   const { height } = useWindowDimensions();
   const { reducedMotion } = useAccessibility();
   // Coach v2 (Phase 2): the Coach is the home; no tab bar, no closing it.
-  const v2 = mainTabsLayout(useCoachV2().enabled);
+  const v2 = MAIN_TABS_LAYOUT;
 
   const focusedRoute = state.routes[state.index];
   const focusedName = focusedRoute.name;
@@ -224,8 +223,7 @@ function SheetTabNavigator({
     });
   }, [navigation]);
 
-  // Coach v2 opens on the Coach. The switch is read after mount, so jump
-  // once when it turns out to be on rather than delay today's first frame.
+  // Coach v2 opens on the Coach: jump there once.
   const startedOnCoachRef = useRef(false);
   useEffect(() => {
     if (!v2.startOnCoach || startedOnCoachRef.current) return;
