@@ -73,6 +73,27 @@ beforeEach(() => {
   seen.length = 0;
 });
 
+it("reports its Cook button, so the Coach knows", () => {
+  const onTap = vi.fn();
+  renderComponent(
+    <RecipeHero block={block} onAction={vi.fn()} onTap={onTap} />,
+  );
+  fireEvent.click(screen.getByLabelText("Show recipe, Berry smoothie"));
+  fireEvent.click(screen.getByRole("button", { name: /cook/i }));
+  expect(onTap).toHaveBeenCalledExactlyOnceWith("cook");
+});
+
+it("reports the way to the recipe page", () => {
+  query.current = { data: undefined, isError: true, isLoading: false };
+  const onTap = vi.fn();
+  renderComponent(
+    <RecipeHero block={block} onAction={vi.fn()} onTap={onTap} />,
+  );
+  fireEvent.click(screen.getByLabelText("Show recipe, Berry smoothie"));
+  fireEvent.click(screen.getByLabelText("Open the recipe page"));
+  expect(onTap).toHaveBeenCalledExactlyOnceWith("view");
+});
+
 // The user's own recipes are another table, with ids of their own.
 describe("the user's own recipe", () => {
   const own: MyRecipeBlock = {

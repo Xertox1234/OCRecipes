@@ -51,6 +51,7 @@ import type {
   RootStackParamList,
 } from "@/types/navigation";
 import { safeGoBack } from "@/navigation/safeGoBack";
+import { remixConversationMetadataSchema } from "@shared/schemas/recipe-chat";
 
 const MAX_PINNED = 3;
 
@@ -68,6 +69,17 @@ function formatRelativeDate(dateStr: string): string {
   if (days === 1) return "Yesterday";
   if (days < 30) return `${days}d ago`;
   return `${Math.floor(days / 30)}mo ago`;
+}
+
+/** What makes RecipeChat open a remix chat as one again. */
+function remixParams(conv: ChatConversation) {
+  if (conv.type !== "remix") return {};
+  const source = remixConversationMetadataSchema.safeParse(conv.metadata);
+  if (!source.success) return {};
+  return {
+    remixSourceRecipeId: source.data.sourceRecipeId,
+    remixSourceRecipeTitle: source.data.sourceRecipeTitle,
+  };
 }
 
 export default function AllConversationsScreen() {
@@ -96,7 +108,7 @@ export default function AllConversationsScreen() {
     isError,
     fetchStatus,
     refetch,
-  } = useChatConversations(activeSegment, {
+  } = useChatConversations(sideChats ? "side" : activeSegment, {
     search: debouncedSearch || undefined,
     // While a recipe/remix turn is pending a post-abort save (marked by
     // RecipeChatScreen's unmount cleanup), keep polling until it resolves or
@@ -201,7 +213,10 @@ export default function AllConversationsScreen() {
             style={styles.rowContent}
             onPress={() => {
               if (activeSegment === "recipe") {
-                navigation.navigate("RecipeChat", { conversationId: conv.id });
+                navigation.navigate("RecipeChat", {
+                  conversationId: conv.id,
+                  ...remixParams(conv),
+                });
               } else {
                 // A root-stack screen: name the path into the Coach tab, the
                 // same route as openCoachConversation (coachConversationRoute.ts):

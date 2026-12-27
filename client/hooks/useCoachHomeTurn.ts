@@ -32,6 +32,8 @@ import {
 } from "@/components/coach/timeline-utils";
 import { useCoachPhotoSend } from "@/hooks/useCoachPhotoSend";
 import { useCoachStream } from "@/hooks/useCoachStream";
+import { viewCoachConversation } from "@/hooks/useCoachUnreadReplies";
+import { takeCardTaps } from "@/lib/coach-card-tap-store";
 import {
   COACH_TIMELINE_KEY,
   MAIN_COACH_KEY,
@@ -46,6 +48,7 @@ import {
 } from "@/screens/coach-home-utils";
 import {
   arrivedSavedRefreshKeys,
+  loggedAtOnceReceipt,
   refetchedSavedRefreshKeys,
 } from "@/lib/write-card-refresh";
 import type { CoachBlock } from "@shared/schemas/coach-blocks";
@@ -74,6 +77,7 @@ function timelineHasQuestion(client: QueryClient, messageId: number): boolean {
 }
 
 export function useCoachHomeTurn({
+  focused,
   pages,
   openCard,
   scrollToEnd,
@@ -82,6 +86,8 @@ export function useCoachHomeTurn({
   onHandoffResend,
   screenContext,
 }: {
+  /** The chat is the page in front: a reply that ends there needs no notice. */
+  focused: boolean;
   /** The loaded timeline, newest page and newest message first. */
   pages: readonly (readonly TimelineMessage[])[];
   /** The live write card, sent along so the Coach knows how it stands. */
@@ -100,6 +106,11 @@ export function useCoachHomeTurn({
   const queryClient = useQueryClient();
   const { data: main, refetch: refetchMain } = useMainCoachConversation();
   const conversationId = main?.id ?? null;
+  useEffect(
+    () =>
+      focused ? viewCoachConversation(queryClient, conversationId) : undefined,
+    [focused, queryClient, conversationId],
+  );
   const [inputText, setInputText] = useState("");
   const [sentText, setSentText] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -218,9 +229,11 @@ export function useCoachHomeTurn({
     });
     // One announcement for the finished reply instead of a live region
     // that would re-read the text as it streams.
-    if (!wordless) {
-      AccessibilityInfo.announceForAccessibility(fullText);
-    }
+    // A food logged at once has no Save tap to say so, and its card here is
+    // not a live region.
+    const logged = blocks ? loggedAtOnceReceipt(blocks) : null;
+    const said = [wordless ? null : fullText, logged].filter(Boolean).join(" ");
+    if (said) AccessibilityInfo.announceForAccessibility(said);
   };
 
   // A question asked again is still in the chat, the old one or the new,
@@ -269,6 +282,8 @@ export function useCoachHomeTurn({
     // The footer subscribes to the text itself, so a token redraws only
     // the bubble, not the screen and its list (audit M10).
     trackText: false,
+    // "Coach replied, tap to open", for someone who went to another page.
+    notifyWhenAway: true,
     onDone: finishReply,
     onError: (_message, code) => {
       const plan = handoffErrorPlan(handoffRef.current, code);
@@ -498,6 +513,9 @@ export function useCoachHomeTurn({
         cardId: openCard.cardId,
         edits: openCard.edits,
       };
+    // Taps on cards since the last message, told to the Coach once. The server
+    // leaves out any on a message that is not in this chat.
+    const cardTaps = takeCardTaps(() => true);
     startStream(id, text, {
       writeCards: true,
       homeCards: true,
@@ -505,6 +523,7 @@ export function useCoachHomeTurn({
       // A recipe search card's button is about its card.
       ...(screenContext && !finderAction && { screenContext }),
       ...(liveCardEdits && { liveCard: liveCardEdits }),
+      ...(cardTaps.length > 0 && { cardTaps }),
       ...(handoff?.regenerateOf !== undefined && {
         regenerateOf: handoff.regenerateOf,
       }),

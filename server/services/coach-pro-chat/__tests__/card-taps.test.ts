@@ -55,6 +55,26 @@ describe("describeCardTap", () => {
     );
   });
 
+  it("names one of the user's own recipes the same way", () => {
+    const own: CoachBlock = {
+      type: "my_recipe",
+      recipe: {
+        recipeId: 9,
+        title: "Gran's stew",
+        calories: null,
+        protein: null,
+        minutes: null,
+        imageUrl: null,
+      },
+    };
+    expect(describeCardTap(tap("view"), [own])).toBe(
+      `opened the recipe "Gran's stew"`,
+    );
+    expect(describeCardTap(tap("cook"), [own])).toBe(
+      `opened Cook mode for the recipe "Gran's stew"`,
+    );
+  });
+
   it("numbers a suggestion as its card line does", () => {
     expect(describeCardTap(tap("item", { itemIndex: 0 }), [suggestions])).toBe(
       'opened suggestion 1, "Grilled salmon"',

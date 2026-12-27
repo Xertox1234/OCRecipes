@@ -67,15 +67,38 @@ describe("useCoachHomeSaves", () => {
   it("keeps nothing the person could not see, until they could", () => {
     const { rerender } = setup({ covered: true });
     rerender({ ...chat, covered: true, sending: true });
-    // The step docks as the message goes.
+    expect(book.confirm).not.toHaveBeenCalled();
+    // The step docks for the message: now it is there to see.
     rerender({ ...chat, sending: true });
-    rerender(chat);
-    rerender({ ...chat, covered: true });
-    rerender({ ...chat, covered: true, focused: false });
     expect(book.confirm).not.toHaveBeenCalled();
     rerender(chat);
     rerender({ ...chat, sending: true });
     expect(book.confirm).toHaveBeenCalledTimes(1);
+  });
+
+  // Leaving closes the calendar in the same render.
+  it("keeps nothing that was under the calendar when the chat is left", () => {
+    const { rerender } = setup({ covered: true });
+    rerender({ ...chat, focused: false });
+    expect(book.confirm).not.toHaveBeenCalled();
+  });
+
+  it("keeps what was seen before something covered it", () => {
+    const { rerender } = setup();
+    rerender({ ...chat, covered: true });
+    rerender({ ...chat, covered: true, sending: true });
+    expect(book.confirm).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not count a save that came in under a step as seen", () => {
+    const { rerender } = setup();
+    rerender({ ...chat, covered: true });
+    const before = book.saves;
+    book.saves = [...before, { id: 5, type: "goal", content: "120 g" }];
+    rerender({ ...chat, covered: true });
+    rerender({ ...chat, covered: true, sending: true });
+    book.saves = before;
+    expect(book.confirm).not.toHaveBeenCalled();
   });
 
   // The notebook is Coach Pro's.

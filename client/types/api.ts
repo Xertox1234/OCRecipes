@@ -74,7 +74,9 @@ export type ChatConversation = {
   id: number;
   userId: string;
   title: string;
-  type: string; // 'coach' | 'recipe'
+  type: string; // 'coach' | 'recipe' | 'remix'
+  /** A remix chat's source recipe (remixConversationMetadataSchema). */
+  metadata?: unknown;
   isPinned: boolean;
   pinnedAt: string | null; // ISO string
   createdAt: string; // ISO string

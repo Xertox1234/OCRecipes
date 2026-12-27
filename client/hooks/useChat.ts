@@ -191,7 +191,7 @@ function pollRecipeTurn<TData>(
 }
 
 export function useChatConversations(
-  type?: "coach" | "recipe",
+  type?: "coach" | "recipe" | "side",
   opts?: {
     search?: string;
     page?: number;

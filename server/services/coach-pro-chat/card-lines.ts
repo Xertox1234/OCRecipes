@@ -648,7 +648,8 @@ export function describeCardTap(
   const block = parsed.data;
   if (!controlFitsBlock(block.type, tap.control)) return null;
   switch (block.type) {
-    case "recipe_card": {
+    case "recipe_card":
+    case "my_recipe": {
       const title = tapText(block.recipe.title);
       return tap.control === "cook"
         ? `opened Cook mode for the recipe "${title}"`
