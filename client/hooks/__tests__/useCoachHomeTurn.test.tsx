@@ -6,12 +6,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 import { useCoachHomeTurn } from "../useCoachHomeTurn";
+import { createStreamTextStore, type StreamTextStore } from "../useCoachStream";
 import { refreshCoachTimeline } from "@/hooks/useCoachTimeline";
 import { getViewedCoachConversation } from "@/hooks/useCoachUnreadReplies";
 import { clearCardTaps, recordCardTap } from "@/lib/coach-card-tap-store";
 import { QUERY_KEYS } from "@/lib/query-keys";
 
-const { stream, main, photo } = vi.hoisted(() => ({
+const { stream, main, photo, buzz } = vi.hoisted(() => ({
+  buzz: vi.fn(),
   photo: {
     options: null as null | {
       onStart: (kind: "photo") => void;
@@ -24,6 +26,7 @@ const { stream, main, photo } = vi.hoisted(() => ({
     },
   },
   stream: {
+    textStore: null as unknown as StreamTextStore,
     isStreaming: false,
     startStream: vi.fn(),
     options: null as null | {
@@ -39,15 +42,19 @@ const { stream, main, photo } = vi.hoisted(() => ({
   },
 }));
 
-vi.mock("@/hooks/useCoachStream", () => ({
+vi.mock("@/hooks/useCoachStream", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/hooks/useCoachStream")>()),
   useCoachStream: (options: NonNullable<typeof stream.options>) => {
     stream.options = options;
     return {
       startStream: stream.startStream,
       isStreaming: stream.isStreaming,
-      textStore: {},
+      textStore: stream.textStore,
     };
   },
+}));
+vi.mock("@/hooks/useHaptics", () => ({
+  useHaptics: () => ({ impact: buzz }),
 }));
 vi.mock("@/hooks/useCoachPhotoSend", () => ({
   useCoachPhotoSend: (options: NonNullable<typeof photo.options>) => {
@@ -65,6 +72,8 @@ vi.mock("@/hooks/useCoachTimeline", () => ({
   refreshCoachTimeline: vi.fn(async () => true),
   useMainCoachConversation: () => main,
 }));
+
+stream.textStore = createStreamTextStore();
 
 type OpenCard = Parameters<typeof useCoachHomeTurn>[0]["openCard"];
 
@@ -134,6 +143,36 @@ describe("useCoachHomeTurn", () => {
       homeCards: true,
       screenContext: "On step 2 of 5",
     });
+  });
+
+  it("says that a typed question is being thought about, not a second try", async () => {
+    const say = vi
+      .spyOn(AccessibilityInfo, "announceForAccessibilityWithOptions")
+      .mockImplementation(() => {});
+    say.mockClear();
+    const { result } = setup();
+    await act(async () => void (await result.current.send("lunch?")));
+    expect(say).toHaveBeenCalledWith("Your Coach is thinking", { queue: true });
+    act(() => stream.options?.onError("boom", "INTERNAL_ERROR"));
+    say.mockClear();
+    await act(
+      async () =>
+        void (await result.current.sendAgain({ messageId: 3, content: "x" })),
+    );
+    // The screen says "Asking again" there.
+    expect(say).not.toHaveBeenCalled();
+  });
+
+  it("buzzes for words sent from the box, not for a chip or an empty box", async () => {
+    const { result } = setup();
+    buzz.mockClear();
+    await act(async () => void (await result.current.send()));
+    await act(async () => void (await result.current.send("lunch?")));
+    expect(buzz).not.toHaveBeenCalled();
+    act(() => stream.options?.onError("boom", "INTERNAL_ERROR"));
+    act(() => result.current.setInputText("lunch?"));
+    await act(async () => void (await result.current.send()));
+    expect(buzz).toHaveBeenCalledTimes(1);
   });
 
   it("does not track the reply's text on the screen", () => {
@@ -255,7 +294,15 @@ describe("useCoachHomeTurn", () => {
       async (os) => {
         const before = Platform.OS;
         Platform.OS = os;
-        const say = vi.spyOn(AccessibilityInfo, "announceForAccessibility");
+        const say = vi.fn();
+        vi.spyOn(
+          AccessibilityInfo,
+          "announceForAccessibility",
+        ).mockImplementation(say);
+        vi.spyOn(
+          AccessibilityInfo,
+          "announceForAccessibilityWithOptions",
+        ).mockImplementation((words) => say(words));
         const { result } = setup();
         await act(async () => void (await result.current.send("an apple")));
         const saved = { ...card("saved"), receipt: "✓ Logged 1 apple" };
@@ -913,6 +960,46 @@ describe("useCoachHomeTurn: the question saved before the answer", () => {
     expect(result.current.sentText).not.toBeNull();
     rerender({ messages: answered });
     expect(result.current.sentText).toBeNull();
+  });
+
+  it("looks again when the question is there and its answer isn't", async () => {
+    vi.useFakeTimers();
+    const { read } = await finishWithReadOut();
+    await act(async () => read(true));
+    const before = vi.mocked(refreshCoachTimeline).mock.calls.length;
+    await act(async () => vi.advanceTimersByTime(3000));
+    expect(refreshCoachTimeline).toHaveBeenCalledTimes(before + 1);
+  });
+
+  // Sent again, it would spend another message on an answer already there.
+  it.each([
+    ["takes a failed question back out once its answer is there", answered, ""],
+    ["leaves a failed question that may yet be dropped", asked, "a soup"],
+  ])("%s", async (_name, rows, box) => {
+    const { result, store } = open();
+    await act(async () => void (await result.current.send("a soup")));
+    vi.mocked(refreshCoachTimeline).mockImplementation(async () => {
+      store(rows);
+      return true;
+    });
+    await act(async () => stream.options?.onError("boom", "INTERNAL_ERROR"));
+    expect(result.current.inputText).toBe(box);
+  });
+
+  it("looks for a late photo answer for a minute", async () => {
+    vi.useFakeTimers();
+    vi.mocked(refreshCoachTimeline).mockReset().mockResolvedValue(true);
+    open();
+    act(() => photo.options?.onStart("photo"));
+    await act(async () => void (await photo.options?.onSettled(7, null, null)));
+    const before = vi.mocked(refreshCoachTimeline).mock.calls.length;
+    await act(async () => vi.advanceTimersByTime(15000));
+    const early = vi.mocked(refreshCoachTimeline).mock.calls.length;
+    expect(early).toBeGreaterThan(before);
+    await act(async () => vi.advanceTimersByTime(45000));
+    expect(vi.mocked(refreshCoachTimeline).mock.calls.length).toBeGreaterThan(
+      early,
+    );
   });
 
   it("lets go when the last look finds the question alone", async () => {

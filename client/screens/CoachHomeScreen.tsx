@@ -72,6 +72,7 @@ import {
 import {
   runCoachBlockAction,
   SCAN_BUSY_MESSAGE,
+  SCAN_MIC_MESSAGE,
 } from "@/components/coach/coach-block-actions";
 import type { DrawerArea } from "@/components/coach/coach-drawer-utils";
 import { ThemedText } from "@/components/ThemedText";
@@ -569,16 +570,40 @@ export default function CoachHomeScreen() {
     () => plusMenuItems({ canScan: true, showVoiceCall: voice.canCall }),
     [voice.canCall],
   );
-  const plusMenu = usePlusMenu(
-    composerBusy || menuOpen || sheets.anyOpen || !isFocused,
-  );
+  const micDisabled = composerBusy || menuOpen || !isFocused;
+  // While a step is open, "next", "back" and "repeat" are for it (step 11).
+  const [cookHeard, setCookHeard] = useState<{
+    word: CookWord;
+    n: number;
+  } | null>(null);
+  const obeyCookWord = (word: CookWord) =>
+    setCookHeard((prev) => ({ word, n: (prev?.n ?? 0) + 1 }));
+  const talk = useHoldToTalk({
+    onSend: (text) => {
+      const word = atStep ? cookWord(text) : null;
+      if (word) {
+        obeyCookWord(word);
+        return false;
+      }
+      void send(text).then((sent) => {
+        // Refused (no chat to send to, another send under way): the mic has
+        // already let go of the words, so put them in the message box.
+        if (!sent) setInputText((prev) => keepUnsent(prev, text));
+      });
+    },
+    onError: (message) => toast.error(message),
+    disabled: micDisabled,
+  });
+  // The camera or a call would end the mic, and the words with it.
+  const plusOff = micDisabled || talk.mode !== "off";
+  const plusMenu = usePlusMenu(plusOff || sheets.anyOpen);
   const plusButton = isCoachPro ? (
     <CoachPlusButton
       items={plusItems}
       open={plusMenu.open}
       onToggle={plusMenu.toggle}
       buttonRef={plusMenu.buttonRef}
-      disabled={composerBusy || menuOpen || !isFocused}
+      disabled={plusOff}
     />
   ) : null;
 
@@ -736,30 +761,6 @@ export default function CoachHomeScreen() {
   }, []);
 
   // Hold the mic to talk (Phase 3): the words show live, letting go sends.
-  const micDisabled = composerBusy || menuOpen || !isFocused;
-  // While a step is open, "next", "back" and "repeat" are for it (step 11).
-  const [cookHeard, setCookHeard] = useState<{
-    word: CookWord;
-    n: number;
-  } | null>(null);
-  const obeyCookWord = (word: CookWord) =>
-    setCookHeard((prev) => ({ word, n: (prev?.n ?? 0) + 1 }));
-  const talk = useHoldToTalk({
-    onSend: (text) => {
-      const word = atStep ? cookWord(text) : null;
-      if (word) {
-        obeyCookWord(word);
-        return false;
-      }
-      void send(text).then((sent) => {
-        // Refused (no chat to send to, another send under way): the mic has
-        // already let go of the words, so put them in the message box.
-        if (!sent) setInputText((prev) => keepUnsent(prev, text));
-      });
-    },
-    onError: (message) => toast.error(message),
-    disabled: micDisabled,
-  });
   // Nothing is read aloud into it.
   const micOn = talk.mode !== "off" || voice.active;
 
@@ -949,6 +950,8 @@ export default function CoachHomeScreen() {
     // The call is the turn, as for the "+" menu.
     else if (voice.active) toast.info("End the voice call to scan");
     else if (turnBusy) toast.info(SCAN_BUSY_MESSAGE);
+    // The camera opening would end the mic, and the words with it.
+    else if (talk.mode !== "off") toast.info(SCAN_MIC_MESSAGE);
     else void sendFrom("scan");
   };
   const openScannerRef = useRef(openScanner);

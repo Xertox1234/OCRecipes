@@ -2333,6 +2333,22 @@ describe("CoachHomeScreen: a reply's Open scanner button", () => {
     );
   });
 
+  // The camera opening would end the mic, and the words with it.
+  it("keeps the words being spoken", () => {
+    mic.mode = "locked";
+    tap();
+    mic.mode = "off";
+    expect(sendFrom).not.toHaveBeenCalled();
+    expect(toastInfo).toHaveBeenCalledWith("Stop the mic first, then scan");
+  });
+
+  it("closes the + menu to the mic for the same reason", () => {
+    mic.mode = "locked";
+    render(<CoachHomeScreen />);
+    mic.mode = "off";
+    expect(plus.disabled).toBe(true);
+  });
+
   it("says why it cannot during a voice call", () => {
     voice.active = true;
     tap();

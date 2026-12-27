@@ -28,13 +28,20 @@ export function PhotoThinking({ kind }: { kind: CoachSendKind }) {
   const step = photoThinkingStep(kind, elapsed);
   return (
     <View style={styles.root}>
-      <View
-        accessibilityElementsHidden
-        importantForAccessibility="no-hide-descendants"
-      >
-        <KitText variant="secondary">{step}</KitText>
-      </View>
+      <StepLine step={step} />
       <SkeletonCard label={step} tiles={kind === "photo"} />
+    </View>
+  );
+}
+
+/** The step in words, for the eye: the card under it says the same. */
+export function StepLine({ step }: { step: string }) {
+  return (
+    <View
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+    >
+      <KitText variant="secondary">{step}</KitText>
     </View>
   );
 }
