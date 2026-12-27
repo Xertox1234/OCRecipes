@@ -65,11 +65,11 @@ job) so a red night is visible without anyone watching the tab.
 | -------------------- | ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Login                | `auth/login.yaml`                                    | Full: credentials → authenticated session, plus register-mode toggle                                                                                                                                                                                                                                                                                    |
 | Onboarding           | `onboarding/complete-onboarding.yaml`                | Full: register → all 6 onboarding screens → home                                                                                                                                                                                                                                                                                                        |
-| Tab navigation       | `home/navigate-tabs.yaml`                            | Full: Home / Plan / Coach / Profile round-trip; Scan FAB asserted present (Scan is a FAB, not a tab)                                                                                                                                                                                                                                                    |
+| Area navigation      | `home/navigate-tabs.yaml`                            | Full: Coach (where the app opens) → menu → Home, Plan and You, and back with the Coach button; Scan FAB asserted on Home                                                                                                                                                                                                                                |
 | Scan                 | `scan/scan-barcode.yaml`, `scan/photo-analysis.yaml` | **Partial (gap)**: simulators/emulators have no camera, so flows assert the scan screen loads and intent UI renders; the capture step itself is untestable in CI                                                                                                                                                                                        |
-| Log                  | `home/view-item-detail.yaml`                         | **Partial (gap)**: verifies the history surface (Profile → Scan History) where logged items appear; there is no camera-free "log a food item" flow (the primary log path goes through scan)                                                                                                                                                             |
-| Coach chat           | `home/chat.yaml`                                     | **Partial**: entry point + suggested prompts; AI responses are not asserted (CI stubs the OpenAI key)                                                                                                                                                                                                                                                   |
-| Meal plan            | `plan/meal-plan-home.yaml`                           | Full: Plan tab → recipes/pantry/grocery sections + meal slots                                                                                                                                                                                                                                                                                           |
+| Log                  | `home/view-item-detail.yaml`                         | **Partial (gap)**: verifies the history surface (You → Scan History) where logged items appear; there is no camera-free "log a food item" flow (the primary log path goes through scan)                                                                                                                                                                 |
+| Coach chat           | `home/chat.yaml`                                     | **Partial**: the chat is up, the message box takes words, search opens; nothing is sent, so AI responses are not asserted                                                                                                                                                                                                                               |
+| Meal plan            | `plan/meal-plan-home.yaml`                           | Full: Plan page → recipes/pantry/grocery sections + meal slots                                                                                                                                                                                                                                                                                          |
 | Grocery lists        | `plan/grocery-list.yaml`                             | **Partial**: Plan → Grocery Lists screen renders (FAB asserted) and the create-list picker opens and dismisses — all mandatory. Empty-vs-populated is seeded-data-dependent and stays optional, and generating a list is not exercised (it needs an existing meal plan)                                                                                 |
 | Receipt upload       | `plan/receipt-upload.yaml`                           | Full: Plan → Pantry → receipt scanner → gallery photo → upload → review shows the stand-in's item. The one flow that sends a real file (harness N6). Signs in as its own premium account `e2epremium` (seeded with `PREMIUM=1`; the shared account stays free) and signs out on finish; needs `scripts/ci/stub-openai.mjs` (both in e2e-regression.yml) |
 | Family planning      | `plan/family-profiles.yaml`                          | Full: Profile → "Plan for my family" on → add a person (name only) → Plan grid shows the person's chip → today's add menu asks "Who's it for?". Premium account (`e2epremium`); no allergy is saved, so the health-consent sheet is not covered                                                                                                         |
@@ -95,7 +95,7 @@ e2e/
                         # banner sits on top of. Every flow's first step is
                         # `runFlow` into this, never a bare `launchApp`
     ensure-logged-out.yaml  # Force a logged-out Sign In screen via the app's
-                        # real Sign Out control (Profile → Settings), with a
+                        # real Sign Out control (menu → Settings), with a
                         # wizard-escape for a stranded onboarding state.
                         # `launchApp: { clearState: true }` is BANNED in this
                         # suite: Android's pm clear wipes the dev client's own
@@ -103,10 +103,13 @@ e2e/
                         # the split per-platform app ids (iOS
                         # com.williamtower.ocrecipes vs Android
                         # com.ocrecipes.app) make appId-based commands a trap
+    open-area.yaml      # Open an area from the Coach's menu and confirm it
+                        # opened (env AREA + SHOWS). There is no tab bar
+    open-plan-page.yaml # The week grid page, through Home's "Meal Plan" row
     login.yaml          # State-aware login helper — logs in only when the
                         # Sign In screen is actually showing (an inherited
                         # session short-circuits), dismisses the iOS
-                        # Save-Password dialog, and exits on the Home screen.
+                        # Save-Password dialog, and exits on the Coach chat.
                         # Self-heals a wizard-stranded app (a prior flow died
                         # mid-registration) by front-running ensure-logged-out
                         # when a wizard marker is visible — so must stay the
@@ -117,7 +120,7 @@ e2e/
   flows/
     auth/               # Authentication flows
     onboarding/         # Registration + onboarding
-    home/               # Home tab, history, chat, exercise
+    home/               # Coach chat, areas, history
     scan/               # Camera, barcode, photo analysis
     plan/               # Recipes, grocery lists, meal planning
     profile/            # Profile settings, goals, weight

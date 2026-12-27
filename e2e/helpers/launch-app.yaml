@@ -14,7 +14,8 @@ appId: com.ocrecipes.app
 #    texts:
 #      Continue        — dev-client "This is the developer menu" welcome banner
 #      Sign In         — logged-out app
-#      Hello.*         — logged-in app (Home greeting is "Hello <name>")
+#      Search the chat — logged-in app: it opens on the Coach, whose header has
+#                        this button
 #      Not Now         — iOS "Save Password?" system dialog lingering from a
 #                        previous flow's login/registration submit; while it is
 #                        up the app hierarchy is entirely absent, so it MUST be
@@ -115,7 +116,7 @@ appId: com.ocrecipes.app
 #    sheet ("Runtime version: 5.0.0", Reload, Go home, TOOLS) still covering
 #    it. The gated `tapOn: Close` ran and reported COMPLETED in commands.json,
 #    yet the next screenshot (step-018) still showed the menu, so
-#    login.yaml's 60s wait for (Sign In|Hello.*|Not Now) saw only the menu's
+#    login.yaml's 60s wait for (Sign In|Search the chat|Not Now) saw only the menu's
 #    nodes and timed out. "Close" is present in the hierarchy as
 #    accessibilityText, so the tap most likely landed during the sheet's open
 #    animation or the menu reopened. The block at the end therefore loops
@@ -149,7 +150,7 @@ appId: com.ocrecipes.app
 # that, not a property to rely on (see
 # todos/archive/P3-2026-09-03-launch-app-comment-claims-auth-login-runs-first.md)).
 - extendedWaitUntil:
-    visible: "(Continue|Sign In|Hello.*|Not Now|Runtime version.*|Are you sure you want to sign out.*|Get Started|Go back|There was a problem loading the project.*)"
+    visible: "(Continue|Sign In|Search the chat|Not Now|Runtime version.*|Are you sure you want to sign out.*|Get Started|Go back|There was a problem loading the project.*)"
     timeout: 240000
 
 # Dev-client load-timeout recovery — see header (5).
@@ -165,10 +166,10 @@ appId: com.ocrecipes.app
             - stopApp: com.williamtower.ocrecipes
       - openLink: "exp+ocrecipes://expo-development-client/?url=http%3A%2F%2Flocalhost%3A8081"
       - extendedWaitUntil:
-          visible: "(Continue|Sign In|Hello.*|Not Now|Runtime version.*|Are you sure you want to sign out.*|Get Started|Go back|There was a problem loading the project.*)"
+          visible: "(Continue|Sign In|Search the chat|Not Now|Runtime version.*|Are you sure you want to sign out.*|Get Started|Go back|There was a problem loading the project.*)"
           timeout: 240000
 - extendedWaitUntil:
-    visible: "(Continue|Sign In|Hello.*|Not Now|Runtime version.*|Are you sure you want to sign out.*|Get Started|Go back)"
+    visible: "(Continue|Sign In|Search the chat|Not Now|Runtime version.*|Are you sure you want to sign out.*|Get Started|Go back)"
     timeout: 10000
 
 # Finish an interrupted logout: the in-app confirmation sheet (issue #908 —

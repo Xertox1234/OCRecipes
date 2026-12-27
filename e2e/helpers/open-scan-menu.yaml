@@ -9,7 +9,7 @@ appId: com.ocrecipes.app
 #         ACTION: "Photo Food Log"
 #
 # Why: on the iOS macos-26 runner a FAB tap is sometimes lost, the same way
-# tab taps were (see tap-tab.yaml). Run 40614765446 (Scan - Photo analysis,
+# tab taps were (see open-area.yaml). Run 40614765446 (Scan - Photo analysis,
 # attempt 1): `tapOn "Open scan menu"` COMPLETED in 2.6s, and 10.5s later the
 # step-027 hierarchy still shows Home with the FAB labelled "Open scan menu".
 # Maestro does not re-tap on its own.

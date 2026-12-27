@@ -161,7 +161,7 @@ export function announcedOffset(text: string, announced: string): number {
 /**
  * What to announce when a streamed coach reply finishes.
  *
- * On iOS, CoachChat speaks each sentence as soon as it is followed by
+ * On iOS, the chat speaks each sentence as soon as it is followed by
  * whitespace. The reply's last sentence never is, so without this it was
  * never spoken. VoiceOver doesn't queue announcements, so it gets the
  * remainder in place of "Coach responded" rather than both. Android never

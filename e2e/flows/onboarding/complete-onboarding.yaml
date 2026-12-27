@@ -188,9 +188,9 @@ tags:
     timeout: 15000
 - tapOn: "Skip for now"
 
-# Landed on Home as the new user (greeting renders "Hello <username>")
+# Landed in the app, on the Coach
 - extendedWaitUntil:
-    visible: "Hello.*"
+    visible: "Search the chat"
     timeout: 30000
 
 # Leave the suite logged out: without this, the fresh e2etest_* session leaks

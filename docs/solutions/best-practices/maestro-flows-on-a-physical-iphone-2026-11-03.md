@@ -42,10 +42,10 @@ Official Maestro refuses physical iPhones. `maestro-runner` (DeviceLab) runs the
 - `e2e/device/README.md` — the same rules, kept beside the flows
 - `e2e/device/run-ios.sh` — device lookup over usbmux, mount check, report path
 - `e2e/device/helpers/launch-installed.yaml` — the device launch helper
-- `e2e/helpers/tap-tab.yaml` — tab switch with re-tap, reused unchanged
+- `e2e/helpers/open-area.yaml` — opens an area from the menu with re-tap, reused unchanged (it replaced `tap-tab.yaml` when the tab bar went)
 
 ## See Also
 
 - [maestro-text-matching-is-full-string-regex](../logic-errors/maestro-text-matching-is-full-string-regex-2026-08-30.md) — still true on the device runner
-- [maestro-tap-reports-success-but-the-app-never-saw-it](../logic-errors/maestro-tap-reports-success-but-the-app-never-saw-it-2026-10-28.md) — why tab taps go through `tap-tab.yaml`
+- [maestro-tap-reports-success-but-the-app-never-saw-it](../logic-errors/maestro-tap-reports-success-but-the-app-never-saw-it-2026-10-28.md) — why area changes go through `open-area.yaml`
 - [optional-e2e-steps-cannot-fail-dead-selectors-stay-green](../logic-errors/optional-e2e-steps-cannot-fail-dead-selectors-stay-green-2026-08-30.md) — the same "a check that can't fail" trap as rule 3

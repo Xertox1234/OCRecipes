@@ -6,8 +6,8 @@ tags:
   - upload
 env:
   # Its own premium account, seeded by e2e-regression.yml (seed-e2e-user.sh with PREMIUM=1). The
-  # shared USERNAME account stays free: the Coach tab opens the same screen for every plan, but
-  # premium changes which tools it shows (the chat flow taps the free coach's starter prompts).
+  # shared USERNAME account stays free: the Coach is the same screen for every plan, but
+  # premium changes which tools it shows.
   PREMIUM_USERNAME: e2epremium
   PASSWORD: ${PASSWORD}
 # Sign the premium account out however the flow ended (pass or fail), so the flows after this one
@@ -56,9 +56,7 @@ onFlowComplete:
           - "../../assets/receipt.jpg"
 
 - runFlow:
-    file: ../../helpers/tap-tab.yaml
-    env:
-      TAB: "tab-plan"
+    file: ../../helpers/open-plan-page.yaml
 # The Pantry row's a11y label grows a suffix when items are near expiry (see meal-plan-home.yaml).
 - extendedWaitUntil:
     visible: 'Pantry(, \d+ expiring)?'

@@ -54,13 +54,13 @@ default, so `run-ios.sh` turns it off.
 
 What the first runs on the phone taught (2026-11-03):
 
-- **Back:** re-tap the current tab (`tapOn: {id: "tab-…"}`). React Navigation pops that
-  tab's stack to its root. Don't tap `id: BackButton` to go back: from Cookbooks it never
+- **Back:** go to the Coach and open the area again (`open-area.yaml` does both); it shows
+  the area's first page. Don't tap `id: BackButton` to go back: from Cookbooks it never
   left the screen.
 - **Did a tap open a screen?** Wait for `id: "BackButton"` to be visible. Tab roots have
   no back button, and the tree holds only the top screen. A pushed screen's title often
   repeats the row you tapped, so waiting for the title proves nothing.
 - **Digits in a regex:** write `[0-9]`, not `\d`. A pattern using `\d` failed to match
   here.
-- Tab switches reuse `e2e/helpers/tap-tab.yaml` (tap, confirm `selected: true`, re-tap if
-  lost).
+- Areas open with `e2e/helpers/open-area.yaml` (menu, row, confirm the page, re-tap if
+  lost), and the Plan page with `open-plan-page.yaml`.

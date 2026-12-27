@@ -2,58 +2,8 @@ import {
   SHEET_ROUTE,
   fadeOutFrom,
   nextUnderTab,
-  progressFromDrag,
   sceneRole,
-  shouldCloseSheet,
 } from "../coach-sheet-utils";
-
-describe("shouldCloseSheet", () => {
-  it("stays open after a short, slow drag", () => {
-    expect(shouldCloseSheet({ progress: 0.9, velocityY: 200 })).toBe(false);
-  });
-
-  it("closes once dragged past a quarter of the screen", () => {
-    expect(shouldCloseSheet({ progress: 0.74, velocityY: 0 })).toBe(true);
-  });
-
-  it("closes on a fast flick down, however short", () => {
-    expect(shouldCloseSheet({ progress: 0.97, velocityY: 1200 })).toBe(true);
-  });
-
-  it("stays open when flicked back up, however far it was dragged", () => {
-    expect(shouldCloseSheet({ progress: 0.4, velocityY: -600 })).toBe(false);
-  });
-});
-
-describe("progressFromDrag", () => {
-  it("follows the finger down from fully open", () => {
-    expect(
-      progressFromDrag({ startProgress: 1, translationY: 200, height: 800 }),
-    ).toBe(0.75);
-  });
-
-  it("takes over a sheet still sliding up, from where it was", () => {
-    // Grabbed at 60% open and dragged down a further 10% of the screen.
-    expect(
-      progressFromDrag({ startProgress: 0.6, translationY: 80, height: 800 }),
-    ).toBeCloseTo(0.5);
-  });
-
-  it("lets an upward drag finish the opening, but never past fully open", () => {
-    expect(
-      progressFromDrag({ startProgress: 0.6, translationY: -80, height: 800 }),
-    ).toBeCloseTo(0.7);
-    expect(
-      progressFromDrag({ startProgress: 1, translationY: -300, height: 800 }),
-    ).toBe(1);
-  });
-
-  it("never goes below closed", () => {
-    expect(
-      progressFromDrag({ startProgress: 1, translationY: 2000, height: 800 }),
-    ).toBe(0);
-  });
-});
 
 describe("nextUnderTab", () => {
   it("remembers the tab you were on when the Coach opens", () => {

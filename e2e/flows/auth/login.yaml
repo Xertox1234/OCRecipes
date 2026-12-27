@@ -50,8 +50,8 @@ env:
     timeout: 15000
 - assertVisible: "Sign In"
 
-# Real login as the seeded test user; the helper exits on the Home screen
-# (its own "Hello.*" contract), which is this flow's success condition
+# Real login as the seeded test user; the helper exits on the Coach chat
+# (its own "Search the chat" contract), which is this flow's success condition
 - runFlow:
     file: ../../helpers/login.yaml
     env:

@@ -8,9 +8,10 @@ tags:
 - runFlow: ../helpers/launch-installed.yaml
 
 - runFlow:
-    file: ../../helpers/tap-tab.yaml
+    file: ../../helpers/open-area.yaml
     env:
-      TAB: "tab-profile"
+      AREA: "You"
+      SHOWS: "Profile photo. Tap to change"
 # Library rows' labels carry a count ("Scan History: 8 items"), so the
 # selectors need the regex suffix (full-string match). Counts load async.
 - extendedWaitUntil:
@@ -25,12 +26,15 @@ tags:
       id: "BackButton"
     timeout: 10000
 - takeScreenshot: library-scan-history
-# Back = re-tap the focused tab: React Navigation pops that tab's stack to
-# its root. Used instead of `id: BackButton`, which a stacked screen can
-# leave in the tree more than once (on the iPhone a BackButton tap from
-# Cookbooks landed on a stale one and the screen never left).
-- tapOn:
-    id: "tab-profile"
+# Back = to the Coach and in again, which shows the area's first page. Used
+# instead of `id: BackButton`, which a stacked screen can leave in the tree
+# more than once (on the iPhone a BackButton tap from Cookbooks landed on a
+# stale one and the screen never left).
+- runFlow:
+    file: ../../helpers/open-area.yaml
+    env:
+      AREA: "You"
+      SHOWS: "Profile photo. Tap to change"
 
 - extendedWaitUntil:
     visible: "Cookbooks.*"
@@ -42,12 +46,15 @@ tags:
     visible: "Create new cookbook"
     timeout: 10000
 - takeScreenshot: library-cookbooks
-# Back = re-tap the focused tab: React Navigation pops that tab's stack to
-# its root. Used instead of `id: BackButton`, which a stacked screen can
-# leave in the tree more than once (on the iPhone a BackButton tap from
-# Cookbooks landed on a stale one and the screen never left).
-- tapOn:
-    id: "tab-profile"
+# Back = to the Coach and in again, which shows the area's first page. Used
+# instead of `id: BackButton`, which a stacked screen can leave in the tree
+# more than once (on the iPhone a BackButton tap from Cookbooks landed on a
+# stale one and the screen never left).
+- runFlow:
+    file: ../../helpers/open-area.yaml
+    env:
+      AREA: "You"
+      SHOWS: "Profile photo. Tap to change"
 - extendedWaitUntil:
     visible: "Profile photo. Tap to change"
     timeout: 10000

@@ -5,6 +5,11 @@ import { fireEvent, screen } from "@testing-library/react";
 import { renderComponent } from "../../../../test/utils/render-component";
 import { CoachDrawer } from "../CoachDrawer";
 
+const mockUnread = vi.hoisted(() => ({ recipe: false }));
+vi.mock("@/hooks/useGeneratedRecipeNotices", () => ({
+  useHasUnreadGeneratedRecipe: () => mockUnread.recipe,
+}));
+
 vi.mock("@/hooks/useHaptics", () => ({
   useHaptics: () => ({
     selection: vi.fn(),
@@ -31,7 +36,10 @@ vi.mock("@/components/kit/motion", async (orig) => ({
 }));
 
 describe("CoachDrawer", () => {
-  beforeEach(() => focus.mockClear());
+  beforeEach(() => {
+    focus.mockClear();
+    mockUnread.recipe = false;
+  });
 
   it("moves the screen reader into the menu on opening, and back on closing", () => {
     const back = { current: null };
@@ -114,5 +122,19 @@ describe("CoachDrawer", () => {
     renderComponent(<CoachDrawer open onClose={onClose} onSelect={vi.fn()} />);
     fireEvent.click(screen.getByLabelText("Close the menu"));
     expect(onClose).toHaveBeenCalled();
+  });
+
+  // Saved items, where a finished recipe lands, is under You.
+  it("marks You, and says so, while a generated recipe is unopened", () => {
+    const menu = <CoachDrawer open onClose={vi.fn()} onSelect={vi.fn()} />;
+    const { unmount } = renderComponent(menu);
+    expect(screen.queryByTestId("drawer-dot-you")).toBeNull();
+    unmount();
+
+    mockUnread.recipe = true;
+    renderComponent(menu);
+    expect(screen.getByTestId("drawer-dot-you")).toBeTruthy();
+    expect(screen.getByLabelText("You, new recipe")).toBeTruthy();
+    expect(screen.getByLabelText("Settings")).toBeTruthy();
   });
 });
