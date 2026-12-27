@@ -77,8 +77,8 @@ env:
 - extendedWaitUntil:
     visible: "Save .* recipe"
     timeout: 120000
-# Maestro counts a list row as visible while it sits behind the composer and
-# the tab bar, and tapping its centre then lands on the Plan tab. One scroll
+# Maestro counts a list row as visible while it sits behind the composer, and
+# tapping its centre then misses it. One scroll
 # pins the list's end (the new card) above them; at the end already, it's a
 # no-op. (scrollUntilVisible with centerElement can't centre the LAST row.)
 - waitForAnimationToEnd
@@ -90,15 +90,13 @@ env:
 - tapOn: "Close"
 
 # ── Coach Pro ──────────────────────────────────────────────────────────
-- tapOn:
-    id: "tab-coach"
+# One chat for good: there is no new conversation to start. The app opens on it.
 - extendedWaitUntil:
-    visible: "Start a new coach conversation"
+    visible: "Message your Coach.*"
     timeout: 20000
-- tapOn: "Start a new coach conversation"
 # iOS reads the input as its label plus placeholder; Maestro text is a
 # full-string regex.
-- tapOn: "Message your nutrition coach.*"
+- tapOn: "Message your Coach.*"
 - inputText: "Find me a chicken dinner recipe"
 - tapOn: "Send message"
 - extendedWaitUntil:
@@ -152,8 +150,8 @@ env:
 - extendedWaitUntil:
     visible: "Save .* recipe"
     timeout: 120000
-# Maestro counts a list row as visible while it sits behind the composer and
-# the tab bar, and tapping its centre then lands on the Plan tab. One scroll
+# Maestro counts a list row as visible while it sits behind the composer, and
+# tapping its centre then misses it. One scroll
 # pins the list's end (the new card) above them; at the end already, it's a
 # no-op. (scrollUntilVisible with centerElement can't centre the LAST row.)
 - waitForAnimationToEnd

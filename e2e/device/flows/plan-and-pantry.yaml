@@ -7,10 +7,7 @@ tags:
 # pantry's add field and list rows are never touched.
 - runFlow: ../helpers/launch-installed.yaml
 
-- runFlow:
-    file: ../../helpers/tap-tab.yaml
-    env:
-      TAB: "tab-plan"
+- runFlow: ../../helpers/open-plan-page.yaml
 - extendedWaitUntil:
     visible: "Browse Recipes"
     timeout: 15000
@@ -38,12 +35,11 @@ tags:
     visible: "(Your Pantry|Pantry Tracking|Couldn't check your plan)"
     timeout: 10000
 - takeScreenshot: plan-pantry
-# Back = re-tap the focused tab: React Navigation pops that tab's stack to
-# its root. Used instead of `id: BackButton`, which a stacked screen can
-# leave in the tree more than once (on the iPhone a BackButton tap from
-# Cookbooks landed on a stale one and the screen never left).
-- tapOn:
-    id: "tab-plan"
+# Back = to the Coach and in again, which shows the area's first page. Used
+# instead of `id: BackButton`, which a stacked screen can leave in the tree
+# more than once (on the iPhone a BackButton tap from Cookbooks landed on a
+# stale one and the screen never left).
+- runFlow: ../../helpers/open-plan-page.yaml
 
 - extendedWaitUntil:
     visible: "Grocery Lists"
@@ -57,12 +53,11 @@ tags:
       id: "BackButton"
     timeout: 10000
 - takeScreenshot: plan-grocery-lists
-# Back = re-tap the focused tab: React Navigation pops that tab's stack to
-# its root. Used instead of `id: BackButton`, which a stacked screen can
-# leave in the tree more than once (on the iPhone a BackButton tap from
-# Cookbooks landed on a stale one and the screen never left).
-- tapOn:
-    id: "tab-plan"
+# Back = to the Coach and in again, which shows the area's first page. Used
+# instead of `id: BackButton`, which a stacked screen can leave in the tree
+# more than once (on the iPhone a BackButton tap from Cookbooks landed on a
+# stale one and the screen never left).
+- runFlow: ../../helpers/open-plan-page.yaml
 - extendedWaitUntil:
     visible: "Browse Recipes"
     timeout: 10000

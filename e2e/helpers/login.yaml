@@ -10,9 +10,10 @@ appId: com.ocrecipes.app
 # - Flows don't clear app state between each other, so the app may already be
 #   authenticated from an earlier flow in the same job. The entry gate waits
 #   for EITHER known state (Maestro text matching is full-string regex; the
-#   Home greeting renders "Hello <name>", never bare "Hello"). The old shape —
+#   signed-in app opens on the Coach, whose header has a "Search the chat"
+#   button). The old shape —
 #   an optional 90s wait for "Sign In" alone — burned its entire timeout
-#   staring at the Home screen in every already-authenticated flow.
+#   staring at the signed-in app in every already-authenticated flow.
 #   e2e/helpers/launch-app.yaml's 240s readiness gate now owns the cold-start
 #   budget, so the entry wait here (60s — see the inline note at the wait)
 #   is margin, not the first line of defense.
@@ -24,17 +25,17 @@ appId: com.ocrecipes.app
 #
 # - After submit, iOS can raise the system "Save Password?" dialog. While a
 #   system alert is up the app hierarchy is entirely absent from Maestro's
-#   view, so the dialog must be dismissed ("Not Now") before asserting Home.
-#   The wait targets "(Hello.*|Not Now)" — whichever appears first — and the
+#   view, so the dialog must be dismissed ("Not Now") before asserting the
+#   chat. The wait targets "(Search the chat|Not Now)" — whichever appears first — and the
 #   gated tap only fires when the dialog is actually there.
 #
-# - The final wait is this helper's contract: it exits on the Home screen,
+# - The final wait is this helper's contract: it exits on the Coach chat,
 #   whichever path ran.
 #
 # - Wizard-strand recovery (added after main-dispatch 33341123446): if a
 #   PREVIOUS flow's registration died mid-onboarding (there: an XCUITest
 #   driver transport crash right after Create Account), the app relaunches
-#   into the wizard — a state with neither "Sign In" nor "Hello". Only
+#   into the wizard — a state with neither "Sign In" nor the chat. Only
 #   auth/login and complete-onboarding used to route through
 #   ensure-logged-out's escape, so the strand turned every OTHER flow in the
 #   attempt red until one of those two ran. The gated runFlow below makes
@@ -56,9 +57,9 @@ appId: com.ocrecipes.app
 # The PREVIOUS flow's login can leave iOS's "Save Password?" dialog up into
 # this launch (run 33397038006: navigate-tabs died here staring at exactly
 # that dialog — while it is up the app hierarchy is absent, so neither
-# "Sign In" nor "Hello" can match). Accept it as a known state and dismiss.
+# "Sign In" nor the chat can match). Accept it as a known state and dismiss.
 - extendedWaitUntil:
-    visible: "(Sign In|Hello.*|Not Now)"
+    visible: "(Sign In|Search the chat|Not Now)"
     # 60s, not 30s: launch-app's readiness gate can pass on a transient
     # overlay (dev-menu "Continue") while the app is still on its splash
     # screen — the splash stays up until the session check against the API
@@ -71,7 +72,7 @@ appId: com.ocrecipes.app
     commands:
       - tapOn: "Not Now"
 - extendedWaitUntil:
-    visible: "(Sign In|Hello.*)"
+    visible: "(Sign In|Search the chat)"
     timeout: 30000
 - runFlow:
     when:
@@ -163,7 +164,7 @@ appId: com.ocrecipes.app
             text: "Sign In"
           timeout: 30000
       - extendedWaitUntil:
-          visible: "(Hello.*|Not Now)"
+          visible: "(Search the chat|Not Now)"
           timeout: 30000
       - runFlow:
           when:
@@ -171,13 +172,13 @@ appId: com.ocrecipes.app
           commands:
             - tapOn: "Not Now"
 # The "Save Password?" dialog can also land AFTER the gate above has looked for
-# it (run 44487215493, view-item-detail: Home matched, the gate skipped, the
-# dialog arrived about 3s later and hid the app until the Home wait timed out).
-# So the first Home wait may fail quietly, a second gate dismisses a late
-# dialog, and the last wait is the contract. When Home is already showing, the
+# it (run 44487215493, view-item-detail: the app matched, the gate skipped, the
+# dialog arrived about 3s later and hid the app until the last wait timed out).
+# So the first wait may fail quietly, a second gate dismisses a late
+# dialog, and the last wait is the contract. When the chat is already showing, the
 # first wait returns at once and the gate costs its ~3s look.
 - extendedWaitUntil:
-    visible: "Hello.*"
+    visible: "Search the chat"
     timeout: 15000
     optional: true
 - runFlow:
@@ -186,5 +187,5 @@ appId: com.ocrecipes.app
     commands:
       - tapOn: "Not Now"
 - extendedWaitUntil:
-    visible: "Hello.*"
+    visible: "Search the chat"
     timeout: 15000

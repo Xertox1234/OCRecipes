@@ -1,0 +1,66 @@
+appId: com.ocrecipes.app
+
+# Open one of the app's areas from the Coach's side menu and confirm it opened.
+# The app has no tab bar: it starts on the Coach, and the menu is the way out.
+#
+#   - runFlow:
+#       file: ../../helpers/open-area.yaml
+#       env:
+#         AREA: "You"
+#         SHOWS: "YOUR LIBRARY"
+#
+# AREA is the menu row's label (client/components/coach/coach-drawer-utils.ts).
+# SHOWS is a text only that area shows: not one in the chat or the menu, or the
+# check below passes before anything opened. Both are full-string regexes.
+#
+# Works from the chat and from any other area: those carry a "Back to your
+# Coach" button, tapped first. An area opened again shows its first page.
+#
+# Why the loop: on the iOS macos-26 runner a tap is sometimes lost. Maestro
+# finds the button, taps it and reports success, but nothing happens, and it
+# does not re-tap on its own (seen on the old tab bar, runs 40583018319 and
+# 40548172630). So each round opens the menu only if it is shut and taps the
+# row only if it shows, and the last wait fails naming what never appeared.
+# Every tap inside is optional for that reason; the last wait is the contract.
+#
+# The menu button reads "Menu, new recipe" and the You row "You, new recipe"
+# while a generated recipe is unopened, and the Coach button "…, new reply".
+---
+- runFlow:
+    when:
+      visible: "Back to your Coach(, new reply)?"
+    commands:
+      - tapOn: "Back to your Coach(, new reply)?"
+- extendedWaitUntil:
+    visible: "Menu(, new recipe)?"
+    timeout: 15000
+- repeat:
+    times: 3
+    while:
+      notVisible: ${SHOWS}
+    commands:
+      - runFlow:
+          when:
+            notVisible: "${AREA}(, new recipe)?"
+          commands:
+            - tapOn:
+                text: "Menu(, new recipe)?"
+                optional: true
+            - extendedWaitUntil:
+                visible: "${AREA}(, new recipe)?"
+                timeout: 5000
+                optional: true
+      - runFlow:
+          when:
+            visible: "${AREA}(, new recipe)?"
+          commands:
+            - tapOn:
+                text: "${AREA}(, new recipe)?"
+                optional: true
+      - extendedWaitUntil:
+          visible: ${SHOWS}
+          timeout: 10000
+          optional: true
+- extendedWaitUntil:
+    visible: ${SHOWS}
+    timeout: 10000

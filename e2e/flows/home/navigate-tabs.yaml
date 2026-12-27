@@ -16,64 +16,37 @@ env:
       USERNAME: ${USERNAME}
       PASSWORD: ${PASSWORD}
 
-# Verify Home tab (default after login). The greeting renders
-# "Hello <name>" — Maestro text matching is full-string regex, so a bare
-# "Hello" can never match it.
-- extendedWaitUntil:
-    visible: "Hello.*"
-    timeout: 10000
+# The app has no tab bar. It opens on the Coach (login.yaml's last wait), the
+# side menu opens the other areas, and each has a button back to the Coach.
+- assertVisible: "Message your Coach.*"
 
-# Scan is a floating action button, not a tab — and it only renders on root
-# screens (it is absent on the Coach tab, where this check used to live).
-# Assert it here on Home, where it is deterministic.
+# Home, by its greeting ("Hello <name>"; text matching is a full-string
+# regex). The scan button is on Home only.
+- runFlow:
+    file: ../../helpers/open-area.yaml
+    env:
+      AREA: "Scan & log"
+      SHOWS: "Hello.*"
 - extendedWaitUntil:
     visible: "Open scan menu"
     timeout: 10000
 
-# Tab taps use the tabBarButtonTestID handles from MainTabNavigator.tsx —
-# text taps are unreliable here (Android's system nav bar exposes its own
-# "Home" a11y node, and the tab buttons' aggregated labels vary).
+# The Plan page, from Home's own row.
+- runFlow: ../../helpers/open-plan-page.yaml
 
-# Navigate to Plan tab. The action row's buttons expose a11y labels, not
-# their visible text ("Browse Recipes", not "Recipes"), and tab switches can
-# briefly re-flash the splash overlay — wait with margin.
-- runFlow:
-    file: ../../helpers/tap-tab.yaml
-    env:
-      TAB: "tab-plan"
+# Back to the chat with the button, then You.
+- tapOn: "Back to your Coach(, new reply)?"
 - extendedWaitUntil:
-    visible: "Browse Recipes"
-    timeout: 15000
-
-# Navigate to Coach tab. Every plan lands on the one Coach chat screen
-# (CoachPro, owner decision 2026-11-30); its new-chat button is always shown
-# (a text-free spinner shows until the premium status resolves, hence the
-# margin).
-# The Coach opens as a sheet and its tab bar leaves the accessibility tree,
-# so tap-tab.yaml's "selected" wait can't see it: tap, then wait on the chat.
-- tapOn:
-    id: "tab-coach"
-- extendedWaitUntil:
-    visible: "Start a new coach conversation"
-    timeout: 15000
-
-# The Coach opens as a sheet with no tab bar; its grab handle closes it.
-- tapOn: "Close Coach"
-
-# Navigate to Profile tab
-- runFlow:
-    file: ../../helpers/tap-tab.yaml
-    env:
-      TAB: "tab-profile"
-- extendedWaitUntil:
-    visible: "Profile photo. Tap to change"
+    visible: "Message your Coach.*"
     timeout: 10000
-
-# Navigate back to Home
 - runFlow:
-    file: ../../helpers/tap-tab.yaml
+    file: ../../helpers/open-area.yaml
     env:
-      TAB: "tab-home"
+      AREA: "You"
+      SHOWS: "Profile photo. Tap to change"
+
+# And back again: the chat is where the app rests.
+- tapOn: "Back to your Coach(, new reply)?"
 - extendedWaitUntil:
-    visible: "Hello.*"
-    timeout: 5000
+    visible: "Message your Coach.*"
+    timeout: 10000

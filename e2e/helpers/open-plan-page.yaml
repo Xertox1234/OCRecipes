@@ -1,0 +1,32 @@
+appId: com.ocrecipes.app
+
+# Open the Plan page (the week grid with Recipes, Pantry, Grocery Lists and
+# Cookbooks above it). The menu's "Plan" opens the week over the chat instead,
+# so this goes the way a person does: Scan & log (Home) → its "Meal Plan" row.
+---
+- runFlow:
+    file: open-area.yaml
+    env:
+      AREA: "Scan & log"
+      SHOWS: "Open scan menu"
+- scrollUntilVisible:
+    element: "Meal Plan"
+    direction: DOWN
+    timeout: 20000
+    # Clear of the Coach button, which floats over the list.
+    centerElement: true
+- repeat:
+    times: 3
+    while:
+      notVisible: "Browse Recipes"
+    commands:
+      - tapOn:
+          text: "Meal Plan"
+          optional: true
+      - extendedWaitUntil:
+          visible: "Browse Recipes"
+          timeout: 10000
+          optional: true
+- extendedWaitUntil:
+    visible: "Browse Recipes"
+    timeout: 5000

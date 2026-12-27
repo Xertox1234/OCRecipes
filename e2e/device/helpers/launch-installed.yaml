@@ -12,12 +12,12 @@ appId: com.williamtower.ocrecipes
 - launchApp:
     appId: com.williamtower.ocrecipes
     stopApp: true
-# Home's greeting is "Hello <name>" (full-string regex match). "Sign In"
+# The app opens on the Coach, whose header has this button. "Sign In"
 # is listed so a signed-out phone fails fast at the assert below instead of
 # waiting out the whole timeout.
 - extendedWaitUntil:
-    visible: "(Hello.*|Sign In)"
+    visible: "(Search the chat|Sign In)"
     timeout: 60000
 # Signed out? Sign in on the phone by hand, then re-run. Device flows never
 # type credentials.
-- assertVisible: "Hello.*"
+- assertVisible: "Search the chat"
