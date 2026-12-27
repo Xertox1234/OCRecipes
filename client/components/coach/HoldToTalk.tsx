@@ -198,7 +198,7 @@ export function useHoldToTalk({
 
 export type HoldToTalk = ReturnType<typeof useHoldToTalk>;
 
-/** The mic in the composer: hold to talk, or tap to listen hands-free. */
+/** The mic, filling the message line's round button: hold to talk, or tap to listen hands-free. */
 export function HoldToTalkMic({
   talk,
   disabled,
@@ -279,14 +279,14 @@ export function HoldToTalkMic({
               : listening
                 ? theme.successSolid
                 : "transparent",
+            opacity: disabled && !on ? 0.4 : 1,
           },
-          listening && [styles.ring, { outlineColor: theme.successSolid }],
         ]}
       >
         <Feather
           name={on ? "arrow-up" : "mic"}
-          size={20}
-          color={filled ? theme.buttonText : theme.textSecondary}
+          size={24}
+          color={filled ? theme.buttonText : theme.onAccent}
           accessible={false}
         />
       </Pressable>
@@ -348,13 +348,10 @@ export function VoicePanel({ talk }: { talk: HoldToTalk }) {
 
 const styles = StyleSheet.create({
   mic: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
+    flex: 1,
     alignItems: "center",
     justifyContent: "center",
   },
-  ring: { outlineWidth: 2, outlineOffset: 2 },
   panel: {
     position: "absolute",
     left: Spacing.lg,

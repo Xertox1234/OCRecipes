@@ -11,6 +11,7 @@ import { messageSent } from "@/lib/composed-uses";
 import { ComposedOpenContext } from "@/components/coach/composed-open-context";
 import { ShopWeekContext } from "@/components/coach/shop-week-context";
 import CoachHomeScreen from "../CoachHomeScreen";
+import type { MessageLine } from "@/components/coach/MessageLine";
 import { DRAWER_AREAS } from "@/components/coach/coach-drawer-utils";
 import { runCoachBlockAction } from "@/components/coach/coach-block-actions";
 import AsyncStorage from "@react-native-async-storage/async-storage";
@@ -187,7 +188,10 @@ const {
     asked: {} as { months: string[]; away: boolean; newest?: object },
     lines: {} as Record<string, string>,
   },
-  chat: { focusField: (_focused: boolean) => {} },
+  chat: {
+    focusField: (_focused: boolean) => {},
+    bar: null as React.ComponentProps<typeof MessageLine> | null,
+  },
   turn: {
     focused: false,
     sentText: null as string | null,
@@ -234,6 +238,7 @@ const {
   plus: {
     disabled: undefined as boolean | undefined,
     open: false,
+    toggle: vi.fn(),
     closed: vi.fn(),
   },
   week: {
@@ -275,17 +280,18 @@ vi.mock("@/components/coach/CoachChatBase", () => ({
     header?: React.ReactNode;
     children?: React.ReactNode;
     inlineBanner?: React.ReactNode;
-    placeholder?: string;
-    fieldAdornment?: React.ReactNode;
-    onFieldFocusChange?: (focused: boolean) => void;
+    inputBar: React.ReactElement<React.ComponentProps<typeof MessageLine>>;
   }) => {
-    chat.focusField = props.onFieldFocusChange ?? (() => {});
+    const bar = props.inputBar.props;
+    chat.focusField = bar.onFocusChange;
+    chat.bar = bar;
     return (
-      <div data-testid="chat" data-placeholder={props.placeholder}>
+      <div data-testid="chat" data-placeholder={bar.placeholder}>
         {props.header}
         {props.children}
         {props.inlineBanner}
-        {props.fieldAdornment}
+        {bar.scan}
+        {bar.mic}
       </div>
     );
   },
@@ -454,12 +460,24 @@ vi.mock("@/components/coach/CoachLiveExchange", () => ({
 }));
 vi.mock("@/components/coach/CoachPlusMenu", () => ({
   default: () => null,
-  CoachPlusButton: () => null,
+  CoachScanButton: (p: {
+    menu?: { open: boolean };
+    onPress: () => void;
+    disabled?: boolean;
+  }) => (
+    <button
+      onClick={p.onPress}
+      disabled={p.disabled}
+      data-menu={p.menu !== undefined}
+    >
+      scan icon
+    </button>
+  ),
   usePlusMenu: (disabled?: boolean) => {
     plus.disabled = disabled;
     return {
       open: plus.open,
-      toggle: vi.fn(),
+      toggle: plus.toggle,
       close: (how?: { picked?: boolean }) => {
         plus.open = false;
         plus.closed(how);
@@ -2159,6 +2177,52 @@ describe("CoachHomeScreen: the menu", () => {
   });
 });
 
+describe("CoachHomeScreen: the message line", () => {
+  const scan = () => screen.getByText("scan icon");
+  afterEach(() => {
+    pro.value = true;
+    mic.mode = "off";
+    turn.sentText = null;
+    plus.toggle.mockClear();
+    navigate.mockClear();
+  });
+
+  it("the scan icon opens Coach Pro's menu", () => {
+    pro.value = true;
+    render(<CoachHomeScreen />);
+    expect(scan().dataset.menu).toBe("true");
+    fireEvent.click(scan());
+    expect(plus.toggle).toHaveBeenCalledTimes(1);
+    expect(navigate).not.toHaveBeenCalled();
+  });
+
+  it("opens the ordinary scanner on the free plan, also during a reply", () => {
+    pro.value = false;
+    turn.sentText = "a soup";
+    render(<CoachHomeScreen />);
+    expect(scan().dataset.menu).toBe("false");
+    fireEvent.click(scan());
+    expect(navigate).toHaveBeenCalledExactlyOnceWith("Scan", {
+      returnAfterLog: true,
+    });
+    expect(plus.toggle).not.toHaveBeenCalled();
+  });
+
+  it("is the mic at rest, and stays it while talking", () => {
+    const { rerender } = render(<CoachHomeScreen />);
+    expect(chat.bar).toMatchObject({ button: "mic", busy: false });
+    mic.mode = "locked";
+    rerender(<CoachHomeScreen />);
+    expect(chat.bar?.button).toBe("stop");
+  });
+
+  it("sends nothing while a reply is on its way", () => {
+    turn.sentText = "a soup";
+    render(<CoachHomeScreen />);
+    expect(chat.bar?.busy).toBe(true);
+  });
+});
+
 describe("CoachHomeScreen: cooking", () => {
   const tapCard = (action: Record<string, unknown>) => {
     cards.action = action;
@@ -2240,7 +2304,7 @@ describe("CoachHomeScreen: cooking", () => {
     const view = tapCard(start);
     fireEvent.click(screen.getByText("step"));
     expect(chatHidden()).toBeNull();
-    expect(chat().dataset.placeholder).toBe("Ask your Coach");
+    expect(chat().dataset.placeholder).toBe("Say or type anything");
     expect(screen.getByText("docked").dataset.focus).toBe("true");
     fireEvent.click(screen.getByText("docked"));
     expect(screen.getByText("step")).toBeTruthy();
@@ -2321,7 +2385,7 @@ describe("CoachHomeScreen: cooking", () => {
       // As when a question is sent: it goes on once the step is back.
       expect(words.args).toMatchObject({ allowed: true, paused: true });
       expect(button()).toBeNull();
-      expect(chat().dataset.placeholder).toBe("Ask your Coach");
+      expect(chat().dataset.placeholder).toBe("Say or type anything");
       fireEvent.click(screen.getByText("docked"));
       expect(words.args).toMatchObject({ allowed: true, paused: false });
       expect(button()!.dataset.on).toBe("true");
@@ -2442,7 +2506,7 @@ describe("CoachHomeScreen: cooking", () => {
     expect(screen.queryByText("alarm")).toBeNull();
     expect(turn.screenContext).toBeUndefined();
     expect(chatHidden()).toBeNull();
-    expect(chat().dataset.placeholder).toBe("Ask your Coach");
+    expect(chat().dataset.placeholder).toBe("Say or type anything");
   });
 
   it("drops yesterday's recipe when the app comes back", async () => {

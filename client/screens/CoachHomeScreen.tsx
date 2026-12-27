@@ -142,10 +142,12 @@ import SavedToNotebookPopup from "@/components/coach/SavedToNotebookPopup";
 import { useLocalToday } from "@/hooks/useLocalToday";
 import { UnsentWords, YourWords } from "@/components/coach/Messages";
 import CoachPlusMenu, {
-  CoachPlusButton,
+  CoachScanButton,
   usePlusMenu,
 } from "@/components/coach/CoachPlusMenu";
 import { plusMenuItems } from "@/components/coach/coach-composer-utils";
+import { lineButton } from "@/components/coach/message-line-utils";
+import { MessageLine } from "@/components/coach/MessageLine";
 import {
   AiNotice,
   TimelineList,
@@ -566,7 +568,7 @@ export default function CoachHomeScreen() {
     covered: atStep || calendarOpen,
   });
 
-  // The realtime voice call (V3), as today's Coach has it: in the "+" menu,
+  // The realtime voice call (V3), as today's Coach has it: in the scan menu,
   // with the bar and Stop above the message box while it runs.
   const voice = useCoachHomeVoice({
     conversationId,
@@ -581,7 +583,7 @@ export default function CoachHomeScreen() {
   });
   const VoiceNoticeModal = voice.VoiceNoticeModal;
 
-  // The "+" in the message box: camera, photo library, barcode scanner, and
+  // The scan icon of the message line: camera, photo library, barcode scanner, and
   // the voice call. Coach Pro's, as in today's Coach: its reply is a write
   // card. One voice at a time: nothing else while a call runs.
   const composerBusy = turnBusy || voice.active;
@@ -616,15 +618,19 @@ export default function CoachHomeScreen() {
   // The camera or a call would end the mic, and the words with it.
   const plusOff = micDisabled || talk.mode !== "off";
   const plusMenu = usePlusMenu(plusOff || sheets.anyOpen);
-  const plusButton = isCoachPro ? (
-    <CoachPlusButton
-      items={plusItems}
-      open={plusMenu.open}
-      onToggle={plusMenu.toggle}
+  const scanButton = (
+    <CoachScanButton
+      menu={isCoachPro ? { items: plusItems, open: plusMenu.open } : undefined}
+      // The Coach's own scanner is Coach Pro's, and spends a daily message.
+      onPress={
+        isCoachPro
+          ? plusMenu.toggle
+          : () => navigation.navigate("Scan", { returnAfterLog: true })
+      }
       buttonRef={plusMenu.buttonRef}
-      disabled={plusOff}
+      disabled={isCoachPro ? plusOff : talk.mode !== "off"}
     />
-  ) : null;
+  );
 
   // Whatever comes over the chat closes the calendar.
   const calendarCovered =
@@ -916,18 +922,17 @@ export default function CoachHomeScreen() {
   });
   const listening = atStep && spoken.on;
   const canListen = atStep && spoken.available && !screenReaderEnabled;
-  const micButton =
-    inputText.trim() && talk.mode === "off" && !listening ? null : (
-      <HoldToTalkMic
-        talk={talk}
-        disabled={micDisabled}
-        listen={
-          canListen
-            ? { on: listening, toggle: listening ? spoken.stop : spoken.start }
-            : undefined
-        }
-      />
-    );
+  const micButton = (
+    <HoldToTalkMic
+      talk={talk}
+      disabled={micDisabled}
+      listen={
+        canListen
+          ? { on: listening, toggle: listening ? spoken.stop : spoken.start }
+          : undefined
+      }
+    />
+  );
 
   const newestList = useGroceryLists().data?.[0]?.id;
   const openView = useCallback(
@@ -989,9 +994,9 @@ export default function CoachHomeScreen() {
     [askedSince, rows],
   );
   const openScanner = () => {
-    // Coach Pro's, like the "+" menu: a card can outlive the plan.
+    // Coach Pro's, like the scan menu: a card can outlive the plan.
     if (!isCoachPro) setShowUpgrade(true);
-    // The call is the turn, as for the "+" menu.
+    // The call is the turn, as for the scan menu.
     else if (voice.active) toast.info("End the voice call to scan");
     else if (turnBusy) toast.info(SCAN_BUSY_MESSAGE);
     // The camera opening would end the mic, and the words with it.
@@ -1342,28 +1347,31 @@ export default function CoachHomeScreen() {
         <CoachChatBase
           containerStyle={{ backgroundColor: theme.backgroundRoot }}
           header={header}
-          inputText={inputText}
-          onChangeText={setInputText}
-          onSend={() => {
-            // The call is the turn while it runs: its answers come in
-            // through the same send.
-            if (!voice.active) void send();
-          }}
-          isStreaming={isStreaming || isSendingPhoto || checkingChat}
-          leadingAdornment={plusButton}
-          fieldAdornment={micButton}
-          placeholder={
-            listening
-              ? "Say “next” or “repeat”"
-              : atStep
-                ? "Ask about this step"
-                : "Ask your Coach"
+          inputBar={
+            <MessageLine
+              value={inputText}
+              onChangeText={setInputText}
+              onSend={() => void send()}
+              // The call is the turn while it runs: its answers come in
+              // through the same send.
+              busy={composerBusy}
+              button={lineButton({
+                text: inputText,
+                talking: talk.mode !== "off" || listening,
+                micAvailable: true,
+              })}
+              placeholder={
+                listening
+                  ? "Say “next” or “repeat”"
+                  : atStep
+                    ? "Ask about this step"
+                    : "Say or type anything"
+              }
+              onFocusChange={onFieldFocusChange}
+              scan={scanButton}
+              mic={micButton}
+            />
           }
-          inputAccessibilityLabel="Message your Coach"
-          multilineInput
-          submitOnReturn
-          inputBarAlign="flex-end"
-          onFieldFocusChange={onFieldFocusChange}
           streamingError={error}
           inlineBanner={
             <>

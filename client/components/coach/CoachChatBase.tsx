@@ -29,13 +29,14 @@ interface CoachChatBaseProps {
   header?: ReactNode;
   /** The message list (FlatList or ScrollView). Must fill available space. */
   children: ReactNode;
-  /** Current text-input value. */
-  inputText: string;
-  onChangeText: (text: string) => void;
+  /** Current text-input value. This and the props below that draw the field
+   *  are for a chat without its own `inputBar`. */
+  inputText?: string;
+  onChangeText?: (text: string) => void;
   /** Called when the user presses send or submits via keyboard. */
-  onSend: () => void;
+  onSend?: () => void;
   /** Whether a stream is active (disables the input). */
-  isStreaming: boolean;
+  isStreaming?: boolean;
   /** When false the send button is visually dimmed and disabled. Defaults to inputText.trim().length > 0. */
   canSend?: boolean;
   /** Placeholder text for the text input. */
@@ -80,12 +81,17 @@ interface CoachChatBaseProps {
   inlineBanner?: ReactNode;
   /** Additional style for the outer KAV container. */
   containerStyle?: StyleProp<ViewStyle>;
+  /** Drawn in place of the input bar, in its spot and with its
+   *  `inputBarStyle`; the props about the field are then not used. */
+  inputBar?: ReactNode;
   /** When false the entire input bar is hidden. Defaults to true. */
   showInputBar?: boolean;
   /** Pass true when this component is rendered inside a modal to enable
    *  proper focus trapping for screen readers. */
   accessibilityViewIsModal?: boolean;
 }
+
+const noop = () => {};
 
 /**
  * Shared structural shell used by both CoachHomeScreen (the full-screen
@@ -101,10 +107,10 @@ interface CoachChatBaseProps {
 export function CoachChatBase({
   header,
   children,
-  inputText,
+  inputText = "",
   onChangeText,
-  onSend,
-  isStreaming,
+  onSend = noop,
+  isStreaming = false,
   canSend: canSendProp,
   placeholder = "Ask your coach...",
   inputAccessibilityLabel = "Message your nutrition coach",
@@ -123,6 +129,7 @@ export function CoachChatBase({
   streamingError,
   inlineBanner,
   containerStyle,
+  inputBar,
   showInputBar = true,
   accessibilityViewIsModal,
 }: CoachChatBaseProps) {
@@ -200,7 +207,8 @@ export function CoachChatBase({
       {inlineBanner ?? null}
 
       {/* Input bar */}
-      {showInputBar && (
+      {inputBar ? <View style={inputBarStyle}>{inputBar}</View> : null}
+      {showInputBar && !inputBar && (
         <View
           style={[
             styles.inputBar,

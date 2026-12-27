@@ -3,7 +3,7 @@ import React from "react";
 import { act, fireEvent, screen } from "@testing-library/react";
 import { BackHandler, Platform } from "react-native";
 import { renderComponent } from "../../../../test/utils/render-component";
-import CoachPlusMenu, { CoachPlusButton, usePlusMenu } from "../CoachPlusMenu";
+import CoachPlusMenu, { CoachScanButton, usePlusMenu } from "../CoachPlusMenu";
 import type { PlusMenuItem } from "../coach-composer-utils";
 
 // The chat draws the button in the message box and the menu over the
@@ -20,10 +20,9 @@ function Harness({
   const menu = usePlusMenu(disabled);
   return (
     <>
-      <CoachPlusButton
-        items={items}
-        open={menu.open}
-        onToggle={menu.toggle}
+      <CoachScanButton
+        menu={{ items, open: menu.open }}
+        onPress={menu.toggle}
         buttonRef={menu.buttonRef}
         disabled={disabled}
       />
@@ -43,7 +42,7 @@ function setup(over: Partial<React.ComponentProps<typeof Harness>> = {}) {
   return { onSelect, ...utils };
 }
 
-const plus = () => screen.getByLabelText("Add a photo or scan");
+const plus = () => screen.getByLabelText("Scan or add a photo");
 
 describe("CoachPlusMenu", () => {
   const originalOS = Platform.OS;
@@ -51,18 +50,29 @@ describe("CoachPlusMenu", () => {
     Platform.OS = originalOS;
   });
 
-  it("starts closed: only the + button shows", () => {
+  it("is an ordinary scan button without the menu", () => {
+    const onPress = vi.fn();
+    renderComponent(
+      <CoachScanButton onPress={onPress} buttonRef={{ current: null }} />,
+    );
+    const scan = screen.getByLabelText("Scan a barcode");
+    expect(scan.hasAttribute("aria-expanded")).toBe(false);
+    fireEvent.click(scan);
+    expect(onPress).toHaveBeenCalledTimes(1);
+  });
+
+  it("starts closed: only the scan icon shows", () => {
     setup();
     expect(plus()).toBeTruthy();
     expect(screen.queryByRole("menu")).toBeNull();
   });
 
-  it("the + hint names the voice call only when the call is in the menu", () => {
+  it("the hint names the voice call only when the call is in the menu", () => {
     setup({ items: ["camera", "library", "scan", "voice-call"] });
     expect(plus().getAttribute("aria-hint")).toMatch(/voice call/);
   });
 
-  it("the + hint leaves the call out when it is not in the menu", () => {
+  it("the hint leaves the call out when it is not in the menu", () => {
     setup();
     expect(plus().getAttribute("aria-hint")).not.toMatch(/voice call/);
   });
@@ -111,8 +121,8 @@ describe("CoachPlusMenu", () => {
   });
 
   // The backdrop covers the messages, not the message box, so a second
-  // tap on the + is the way to close it from there.
-  it("a second tap on the + closes it", () => {
+  // tap on the icon is the way to close it from there.
+  it("a second tap on the icon closes it", () => {
     setup();
     fireEvent.click(plus());
     expect(screen.getByRole("menu")).toBeTruthy();
