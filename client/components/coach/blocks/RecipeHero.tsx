@@ -38,13 +38,18 @@ import {
   type ExpandCardPart,
 } from "@/components/kit";
 import { Spacing } from "@/constants/theme";
+import { useToast } from "@/context/ToastContext";
 import {
   useFavouriteRecipeIds,
   useToggleFavouriteRecipe,
 } from "@/hooks/useFavouriteRecipes";
 import { mealPlanRecipeDetailQueryOptions } from "@/hooks/useMealPlanRecipes";
 import { useTheme } from "@/hooks/useTheme";
-import { resolveImageUrl } from "@/lib/query-client";
+import { ApiError } from "@/lib/api-error";
+import {
+  resolveImageUrl,
+  shouldSurfaceMutationError,
+} from "@/lib/query-client";
 import type { MyRecipeBlock, RecipeCard } from "@shared/schemas/coach-blocks";
 import {
   askAddToGroceries,
@@ -396,6 +401,7 @@ function UnderCard({
   onMake?: () => void;
 }) {
   const retry = useContext(ReplyRetryContext);
+  const toast = useToast();
   const favourites = useFavouriteRecipeIds();
   const { mutate: toggle } = useToggleFavouriteRecipe();
   const known = favourites.data?.ids;
@@ -424,7 +430,22 @@ function UnderCard({
           onPress={() => {
             // At the tap: the answer may come once this row has left the list.
             if (!saved) onSave?.();
-            toggle({ recipeId: savedAs, recipeType: "community" });
+            toggle(
+              { recipeId: savedAs, recipeType: "community" },
+              {
+                // The app has its own message for the rest, and the limit its
+                // own alert. A refusal would only turn the button back.
+                onError: (error) => {
+                  if (shouldSurfaceMutationError(error, undefined)) return;
+                  if (
+                    error instanceof ApiError &&
+                    error.code === "LIMIT_REACHED"
+                  )
+                    return;
+                  toast.error("Couldn't save that. Please try again.");
+                },
+              },
+            );
           }}
           accessibilityLabel={
             saved ? `Saved, ${title}` : `Save ${title} to your favourites`

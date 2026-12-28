@@ -3,6 +3,7 @@ import React from "react";
 import { act, fireEvent, screen } from "@testing-library/react";
 import { AccessibilityInfo, type ViewInstance } from "react-native";
 import { renderComponent } from "../../../../../test/utils/render-component";
+import { ApiError } from "@/lib/api-error";
 import { clearCardMemory } from "@/components/kit/card-memory";
 import { ReplyRetryContext } from "@/components/coach/reply-retry-context";
 import RecipeHero from "../RecipeHero";
@@ -46,6 +47,10 @@ const { favourites, toggle } = vi.hoisted(() => ({
     isError: false,
   },
   toggle: vi.fn(),
+}));
+const { toastError } = vi.hoisted(() => ({ toastError: vi.fn() }));
+vi.mock("@/context/ToastContext", () => ({
+  useToast: () => ({ error: toastError }),
 }));
 vi.mock("@/hooks/useFavouriteRecipes", () => ({
   useFavouriteRecipeIds: () => ({
@@ -459,7 +464,7 @@ describe("under the card", () => {
   it("saves it to the favourites, and takes it back", () => {
     const { onSave, redraw } = setup();
     press(SAVE);
-    expect(toggle).toHaveBeenCalledExactlyOnceWith(dal);
+    expect(toggle).toHaveBeenCalledExactlyOnceWith(dal, expect.anything());
     expect(onSave).toHaveBeenCalledOnce();
     favourites.current = { ids: [dal] };
     redraw({});
@@ -467,6 +472,21 @@ describe("under the card", () => {
     press(SAVED);
     expect(toggle).toHaveBeenCalledTimes(2);
     expect(onSave).toHaveBeenCalledOnce();
+  });
+
+  it("says when the server refuses, and leaves the rest to the app", () => {
+    toastError.mockClear();
+    setup();
+    press(SAVE);
+    const { onError } = toggle.mock.lastCall![1];
+    onError(new ApiError("429: Too many requests", "RATE_LIMITED", 429));
+    expect(toastError).toHaveBeenCalledExactlyOnceWith(
+      "Couldn't save that. Please try again.",
+    );
+    // The limit has its own alert, and a server error the app's own message.
+    onError(new ApiError("403: Limit", "LIMIT_REACHED", 403));
+    onError(new ApiError("500: Oops", undefined, 500));
+    expect(toastError).toHaveBeenCalledOnce();
   });
 
   it("waits until it knows what is saved: a tap would take a saved one away", () => {
