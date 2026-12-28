@@ -87,6 +87,16 @@ describe("openJob", () => {
     );
   });
 
+  it("opens the receipt's page", () => {
+    const photoUris = ["file:///1.jpg", "file:///2.jpg"];
+    openJob(client, { kind: "receipt", photoUris });
+    expect(nav.navigate).toHaveBeenCalledExactlyOnceWith(
+      "ReceiptReview",
+      { photoUris },
+      { pop: true },
+    );
+  });
+
   it("does nothing, and says so, before the pages are there", () => {
     nav.isReady.mockReturnValue(false);
     setHeldRecipeDraft(client, draft);
@@ -96,6 +106,7 @@ describe("openJob", () => {
       { kind: "draft" },
       { kind: "saved" },
       { kind: "photo", imageUri: "file:///meal.jpg", intent: "log" },
+      { kind: "receipt", photoUris: ["file:///1.jpg"] },
     ] as const)
       expect(openJob(client, target)).toBe(false);
     expect(nav.navigate).not.toHaveBeenCalled();

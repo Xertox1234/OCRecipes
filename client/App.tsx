@@ -54,8 +54,8 @@ import {
 } from "@/lib/notifications";
 import { startCookTimerRings } from "@/lib/cook-timer-rings";
 import { initReporter, reportError } from "@/lib/reporter";
+import { deleteLeftPictures } from "@/lib/left-pictures";
 import { logger } from "@/lib/logger";
-import { deleteLeftPictures } from "@/lib/photo-job";
 import { removeRetiredKeys } from "@/lib/retired-storage";
 
 // The still picture stays until the moving opening is on screen in its place.

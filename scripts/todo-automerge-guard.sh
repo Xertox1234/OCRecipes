@@ -164,7 +164,8 @@ SAFE_ALLOWLIST='^client/|^server/storage/|^server/services/|^shared/types/|^shar
 # "drift detection" block below for the mechanism that now re-runs this hunt as a test,
 # so the ELEVENTH such file fails loudly instead of silently auto-merging. (It did:
 # client/hooks/nutrition-lookup-outcome.ts, where useNutritionLookup's Bearer-header
-# construction moved in the P1-2026-09-23 atomic-lookup-state refactor.)
+# construction moved in the P1-2026-09-23 atomic-lookup-state refactor; and again
+# client/lib/receipt-scan.ts, where useReceiptScan's moved.)
 #
 # client/context/OnboardingContext.tsx, client/hooks/useDietaryProfileForm.ts, and
 # client/hooks/useAllergenCheck.ts hold real health-PII (allergies, healthConditions)
@@ -183,7 +184,7 @@ SAFE_ALLOWLIST='^client/|^server/storage/|^server/services/|^shared/types/|^shar
 #
 # usePurchase: the purchase and restore hook moved from client/lib/iap/ to client/hooks/
 # (2026-11-19), out of reach of the (^|/)iap[./-] token, so it is named here.
-SENSITIVE_OVERRIDE='receipt-validation|store-notification|store-webhook|(^|/)subscription|(^|/)iap[./-]|apple-?iap|google-?(iap|play)|app-store-server|in-app-purchase|entitlement|(^|/)[Hh]ealth|(^|/)server/middleware/|(^|/)server/routes/|(^|/)\.github/|(^|/)scripts/|(^|/)migrations/|(^|/)docs/rules/|(^|/)docs/legacy-patterns/|(^|/)\.claude/(agents|skills)/|(^|/)docs/AI_WORKFLOW(\.md$|/)|(^|/)docs/PATTERNS(\.md$|/)|token-storage|AuthContext|useAuth|auth-session|useAccountSecurityActions|verification-token|VerifyEmailScreen|(^|/)server/storage/users\.ts$|(^|/)sessions\.ts$|(^|/)session-store\.ts$|(^|/)user-sessions?\.ts$|SessionExpiryBridge|[Aa]dmin|[Pp]remium|[Ll]ogin|api-key|secret|credential|(^|/)query-client\.ts$|(^|/)reporter\.ts$|(^|/)offline-queue-drain\.ts$|(^|/)photo-upload\.ts$|(^|/)cookbook-cover-upload\.ts$|OnboardingContext|useDietaryProfileForm|useAllergenCheck|dietary-context|(^|/)export\.ts$|(^|/)server/services/email\.ts$|durable-owner|useAvatarUpload|useCarouselRecipes|useChat|useCookSession|useHistoryData|useMenuScan|useNutritionLookup|nutrition-lookup-outcome|useReceiptScan|useSavedItems|useCoachStream|usePurchase'
+SENSITIVE_OVERRIDE='receipt-validation|store-notification|store-webhook|(^|/)subscription|(^|/)iap[./-]|apple-?iap|google-?(iap|play)|app-store-server|in-app-purchase|entitlement|(^|/)[Hh]ealth|(^|/)server/middleware/|(^|/)server/routes/|(^|/)\.github/|(^|/)scripts/|(^|/)migrations/|(^|/)docs/rules/|(^|/)docs/legacy-patterns/|(^|/)\.claude/(agents|skills)/|(^|/)docs/AI_WORKFLOW(\.md$|/)|(^|/)docs/PATTERNS(\.md$|/)|token-storage|AuthContext|useAuth|auth-session|useAccountSecurityActions|verification-token|VerifyEmailScreen|(^|/)server/storage/users\.ts$|(^|/)sessions\.ts$|(^|/)session-store\.ts$|(^|/)user-sessions?\.ts$|SessionExpiryBridge|[Aa]dmin|[Pp]remium|[Ll]ogin|api-key|secret|credential|(^|/)query-client\.ts$|(^|/)reporter\.ts$|(^|/)offline-queue-drain\.ts$|(^|/)photo-upload\.ts$|(^|/)receipt-scan\.ts$|(^|/)cookbook-cover-upload\.ts$|OnboardingContext|useDietaryProfileForm|useAllergenCheck|dietary-context|(^|/)export\.ts$|(^|/)server/services/email\.ts$|durable-owner|useAvatarUpload|useCarouselRecipes|useChat|useCookSession|useHistoryData|useMenuScan|useNutritionLookup|nutrition-lookup-outcome|useReceiptScan|useSavedItems|useCoachStream|usePurchase'
 
 # Structural subset of the above: whole-directory and exact-path entries ONLY, no
 # free-text keywords. Read by the PATH GATE's structural-sensitivity check (below)

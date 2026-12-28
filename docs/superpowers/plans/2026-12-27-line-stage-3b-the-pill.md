@@ -174,12 +174,15 @@ job. Today the clean-up runs whenever another page covers this one, not only on 
 
 **Files:** modify `client/hooks/useReceiptScan.ts`, `client/screens/ReceiptReviewScreen.tsx`.
 
-- [ ] Same tests as PR 2 for its request and its one to three pictures. A receipt's result doesn't expire on the server, so it stays until it
+- [x] Same tests as PR 2 for its request and its one to three pictures. A receipt's result doesn't expire on the server, so it stays until it
       is opened, put away, or the app closes.
-- [ ] If the quick list read on the phone was already showing and edited, leaving keeps today's behaviour: your edits are not saved. The
+- [x] If the quick list read on the phone was already showing and edited, leaving keeps today's behaviour: your edits are not saved. The
       pill then opens the AI's list.
-- [ ] A second receipt while one is being read: the page says "Your last receipt is still being read" and sends nothing.
-- [ ] The E2E flow `e2e/flows/plan/receipt-upload.yaml` still passes.
+- [x] A second receipt while one is being read: the page says "Your last receipt is still being read" and sends nothing. Built
+      so that it is read by itself as soon as the first has ended.
+- [x] Adding the quick list stops the reading, or its pill would offer the same food again.
+- [x] Try again reads the same pictures. The page used to go back, and never deleted a receipt's pictures.
+- [x] The E2E flow `e2e/flows/plan/receipt-upload.yaml` still passes.
 
 ## Not in this plan
 

@@ -27,7 +27,6 @@
   "client/hooks/useNutritionLookup.ts",
   "client/hooks/usePhotoAnalysis.ts",
   "client/hooks/useQuickLogSession.ts",
-  "client/hooks/useReceiptScan.ts",
   "client/hooks/useRecipeExtractionFlow.ts",
   "client/hooks/useRecipeForm.ts",
   "client/hooks/useSafeTabBarHeight.ts",

@@ -16,12 +16,17 @@ export type JobTarget =
   | { kind: "recipe"; recipeId: number }
   | { kind: "draft" }
   | { kind: "saved" }
-  | { kind: "photo"; imageUri: string; intent: PhotoIntent };
+  | { kind: "photo"; imageUri: string; intent: PhotoIntent }
+  | { kind: "receipt"; photoUris: string[] };
 
 /** What the job of answering in one conversation is about. */
 export const replyTopic = (conversationId: number) => `reply:${conversationId}`;
 
-export type JobKind = "reply" | "recipe" | "draft" | "photo";
+/** Which receipt it is: the same pictures are the same receipt. */
+export const receiptTopic = (photoUris: readonly string[]) =>
+  `receipt:${photoUris.join("\n")}`;
+
+export type JobKind = "reply" | "recipe" | "draft" | "photo" | "receipt";
 
 export interface Job {
   id: string;

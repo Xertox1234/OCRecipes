@@ -10,19 +10,22 @@ import { AccessibilityInfo } from "react-native";
 export const LOADING_ANNOUNCEMENT_DELAY_MS = 500;
 
 /**
- * Announces "Loading" once a loading skeleton has been showing for
+ * Announces "Loading", or `words`, once a loading skeleton has been showing for
  * LOADING_ANNOUNCEMENT_DELAY_MS. The skeleton itself is hidden from screen
  * readers (SkeletonLoadingRegion), so this is the screen's only loading
  * signal. Going inactive before the delay (content arrived, or an error did)
  * or unmounting cancels it, so no stale "Loading" is spoken; becoming active
  * again announces again.
  */
-export function useDelayedLoadingAnnouncement(active: boolean): void {
+export function useDelayedLoadingAnnouncement(
+  active: boolean,
+  words = "Loading",
+): void {
   useEffect(() => {
     if (!active) return;
     const timer = setTimeout(() => {
-      AccessibilityInfo.announceForAccessibility("Loading");
+      AccessibilityInfo.announceForAccessibility(words);
     }, LOADING_ANNOUNCEMENT_DELAY_MS);
     return () => clearTimeout(timer);
-  }, [active]);
+  }, [active, words]);
 }

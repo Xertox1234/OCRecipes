@@ -171,4 +171,13 @@ describe("RootStackNavigator — a page per photo", () => {
     expect(id("file:///a.jpg")).toBe(id("file:///a.jpg"));
     expect(id("file:///a.jpg")).not.toBe(id("file:///b.jpg"));
   });
+
+  it("nor one receipt's list on the page of another", () => {
+    signIn();
+    renderComponent(<RootStackNavigator />);
+    const getId = getIds.get("ReceiptReview") as GetId;
+    const id = (...photoUris: string[]) => getId({ params: { photoUris } });
+    expect(id("a.jpg", "b.jpg")).toBe(id("a.jpg", "b.jpg"));
+    expect(id("a.jpg", "b.jpg")).not.toBe(id("a.jpg"));
+  });
 });

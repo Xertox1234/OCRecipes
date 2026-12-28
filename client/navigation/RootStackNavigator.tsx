@@ -29,6 +29,7 @@ import DailyNutritionDetailScreen from "@/screens/DailyNutritionDetailScreen";
 import MenuScanResultScreen from "@/screens/MenuScanResultScreen";
 import LabelAnalysisScreen from "@/screens/LabelAnalysisScreen";
 import ReceiptCaptureScreen from "@/screens/ReceiptCaptureScreen";
+import { receiptTopic } from "@/lib/jobs";
 import ReceiptReviewScreen from "@/screens/ReceiptReviewScreen";
 import CookSessionCaptureScreen from "@/screens/CookSessionCaptureScreen";
 import CookSessionReviewScreen from "@/screens/CookSessionReviewScreen";
@@ -528,6 +529,8 @@ export default function RootStackNavigator() {
           <Stack.Screen
             name="ReceiptReview"
             component={ReceiptReviewScreen}
+            // One page per receipt, as for a photo.
+            getId={({ params }) => receiptTopic(params.photoUris)}
             options={{
               headerTitle: "Review Items",
               presentation: "modal",

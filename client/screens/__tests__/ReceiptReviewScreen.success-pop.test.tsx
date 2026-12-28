@@ -14,12 +14,36 @@ const { mockTriggerPop, mockNotification, mockToastInfo, confirmOutcome } =
     confirmOutcome: { value: "ok" as "ok" | "fail", skipped: 0 },
   }));
 
+// The same object every time: the page takes each result over once.
+const mockScan = vi.hoisted(() => ({
+  state: "ready",
+  result: {
+    items: [
+      {
+        name: "Milk",
+        quantity: 1,
+        unit: "each",
+        category: "dairy",
+        isFood: true,
+        estimatedShelfLifeDays: 7,
+        confidence: 0.9,
+      },
+    ],
+    isPartialExtraction: false,
+    overallConfidence: 0.9,
+  },
+  busy: false,
+  retry: vi.fn(),
+  stop: vi.fn(),
+}));
+
 vi.mock("@react-navigation/native", () => ({
   useNavigation: () => ({
     navigate: vi.fn(),
     replace: vi.fn(),
     popToTop: vi.fn(),
     goBack: vi.fn(),
+    isFocused: () => true,
   }),
   useRoute: () => ({ params: { photoUris: ["file://r.jpg"] } }),
 }));
@@ -52,26 +76,7 @@ vi.mock("@/components/SwipeableRow", () => ({
 }));
 
 vi.mock("@/hooks/useReceiptScan", () => ({
-  useReceiptScan: () => ({
-    mutate: (_uris: string[], opts: { onSuccess: (r: unknown) => void }) =>
-      opts.onSuccess({
-        items: [
-          {
-            name: "Milk",
-            quantity: 1,
-            unit: "each",
-            category: "dairy",
-            isFood: true,
-            estimatedShelfLifeDays: 7,
-            confidence: 0.9,
-          },
-        ],
-        isPartialExtraction: false,
-      }),
-    isPending: false,
-    isError: false,
-    isSuccess: true,
-  }),
+  useReceiptScan: () => mockScan,
   useReceiptConfirm: () => ({
     mutate: (
       _items: unknown,
