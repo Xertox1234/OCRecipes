@@ -41,6 +41,7 @@ import {
 import { coachRevealPacing, coachStepPacing } from "@/constants/animations";
 import type { CoachBlock } from "@shared/schemas/coach-blocks";
 import { SSE_TIMEOUT_MS } from "@shared/constants/sse";
+import { dropJob, replyTopic, settleJob, startJob } from "@/lib/jobs";
 import { noteCoachReplyFinished } from "@/hooks/useCoachUnreadReplies";
 
 // Exported so tests can import and verify against them. How much text each
@@ -159,8 +160,8 @@ interface UseCoachStreamOptions {
    */
   trackText?: boolean;
   /**
-   * Mark a reply that finished while the user was elsewhere (the Coach tab's
-   * unread dot and the "Coach replied" toast) — the Coach chat screen. Off
+   * Follow the reply for someone who is elsewhere (the pill, and the unread
+   * dot when it finished) — the Coach chat screen. Off
    * by default: the Ask Coach overlay's reply is watched where it is asked.
    * Only a real finish marks; a dead-socket partial, an abort, an error, or
    * a reply that outlived its session (a different token) never does.
@@ -226,6 +227,18 @@ export function useCoachStream({
     conversationId: number;
     token: string | null;
   } | null>(null);
+
+  // The reply on the pill. Whatever ends the stream ends this too: one that
+  // is forgotten says "Coach is answering" for ever.
+  const jobRef = useRef<string | null>(null);
+  const endJob = useCallback((failed: boolean) => {
+    const id = jobRef.current;
+    jobRef.current = null;
+    if (id === null) return;
+    if (failed)
+      settleJob(id, { state: "failed", words: "Your Coach couldn't answer" });
+    else dropJob(id);
+  }, []);
 
   // Mutable refs — no re-renders needed for these internal values
   const bufferRef = useRef(""); // chars waiting to be drained to screen
@@ -340,16 +353,25 @@ export function useCoachStream({
           // quiet (useSendMessage's rule, useChat.ts).
           const target = replyTargetRef.current;
           replyTargetRef.current = null;
-          if (target && notifyWhenAwayRef.current) {
+          const job = jobRef.current;
+          jobRef.current = null;
+          if (target && job !== null) {
             void tokenStorage.get().then(
               (current) => {
-                if (current === target.token) {
-                  noteCoachReplyFinished(queryClient, target.conversationId);
+                if (current !== target.token) {
+                  dropJob(job);
+                  return;
                 }
+                noteCoachReplyFinished(queryClient, target.conversationId);
+                settleJob(job, {
+                  state: "ready",
+                  words: "Your Coach answered",
+                });
               },
               () => {
                 // Unreadable token: the session can't be told apart, so
                 // stay quiet rather than risk a mark for someone else.
+                dropJob(job);
               },
             );
           }
@@ -370,6 +392,7 @@ export function useCoachStream({
   const abortStream = useCallback(() => {
     streamEpochRef.current += 1;
     replyTargetRef.current = null;
+    endJob(false);
     disposeHealth();
     abortRef.current?.abort();
     abortRef.current = null;
@@ -391,6 +414,7 @@ export function useCoachStream({
   }, [
     stopDrain,
     disposeHealth,
+    endJob,
     setStatusText,
     setStreamingContent,
     setPendingSlots,
@@ -400,12 +424,13 @@ export function useCoachStream({
   useEffect(() => {
     return () => {
       streamEpochRef.current += 1;
+      endJob(false);
       disposeHealth();
       cancelPollRef.current?.();
       abortRef.current?.abort();
       stopDrain();
     };
-  }, [stopDrain, disposeHealth]);
+  }, [stopDrain, disposeHealth, endJob]);
 
   const startStream = useCallback(
     (
@@ -443,6 +468,14 @@ export function useCoachStream({
       setPendingSlots(NO_PENDING_SLOTS);
       setStatusText(THINKING_STATUS);
       setIsStreaming(true);
+      if (notifyWhenAwayRef.current) {
+        jobRef.current = startJob({
+          kind: "reply",
+          words: "Coach is answering",
+          topic: replyTopic(conversationId),
+          target: { kind: "reply", conversationId },
+        });
+      }
 
       tokenStorage
         .get()
@@ -458,6 +491,7 @@ export function useCoachStream({
           const fail = (msg: string, code?: string) => {
             if (epoch !== streamEpochRef.current) return;
             replyTargetRef.current = null;
+            endJob(true);
             disposeHealth();
             stopDrain();
             isStreamingRef.current = false;
@@ -494,6 +528,7 @@ export function useCoachStream({
                 return;
               }
               const partial = stripCoachBlocksFence(accumulatedRef.current);
+              endJob(true);
               abortStream();
               onDoneRef.current?.(partial);
               cancelPollRef.current?.();
@@ -604,6 +639,7 @@ export function useCoachStream({
         .catch((err: unknown) => {
           // A stale stream's failure must not tear down the current one.
           if (epoch !== streamEpochRef.current) return;
+          endJob(true);
           stopDrain();
           isStreamingRef.current = false;
           setIsStreaming(false);
@@ -618,6 +654,7 @@ export function useCoachStream({
       startDrain,
       stopDrain,
       disposeHealth,
+      endJob,
       abortStream,
       setStatusText,
       setStreamingContent,

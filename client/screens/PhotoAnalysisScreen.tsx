@@ -24,6 +24,7 @@ import {
   SkeletonProvider,
 } from "@/components/SkeletonLoader";
 import { useTheme } from "@/hooks/useTheme";
+import { useKeyboardPush } from "@/lib/page-place";
 import { useAccessibility } from "@/hooks/useAccessibility";
 import { getConfidenceTier } from "@/lib/confidence";
 import { Spacing, BorderRadius, withOpacity } from "@/constants/theme";
@@ -48,6 +49,7 @@ type PhotoAnalysisRouteProp = RouteProp<RootStackParamList, "PhotoAnalysis">;
 export default function PhotoAnalysisScreen() {
   const insets = useSafeAreaInsets();
   const headerHeight = useHeaderHeight();
+  const keyboardPush = useKeyboardPush();
   const { theme } = useTheme();
   const { reducedMotion } = useAccessibility();
   const navigation = useNavigation<PhotoAnalysisScreenNavigationProp>();
@@ -161,7 +163,7 @@ export default function PhotoAnalysisScreen() {
       <KeyboardAvoidingView
         style={styles.flex}
         behavior={Platform.OS === "ios" ? "padding" : "height"}
-        keyboardVerticalOffset={headerHeight}
+        keyboardVerticalOffset={headerHeight + keyboardPush}
       >
         <ScrollView
           testID="photo-analysis-scroll"

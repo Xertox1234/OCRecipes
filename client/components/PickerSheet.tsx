@@ -16,6 +16,7 @@ import { pageSheetHeaderPaddingTop } from "./page-sheet-utils";
 import { ThemedText } from "@/components/ThemedText";
 import { ModalToastHost } from "@/context/ToastContext";
 import { useTheme } from "@/hooks/useTheme";
+import { useWindowTopInset } from "@/lib/page-place";
 import {
   Spacing,
   BorderRadius,
@@ -58,6 +59,7 @@ export function PickerSheet({
 }: PickerSheetProps) {
   const { theme } = useTheme();
   const insets = useSafeAreaInsets();
+  const windowTop = useWindowTopInset();
 
   const titleText = <ThemedText style={styles.headerTitle}>{title}</ThemedText>;
 
@@ -85,7 +87,7 @@ export function PickerSheet({
             styles.header,
             {
               borderBottomColor: theme.border,
-              paddingTop: pageSheetHeaderPaddingTop(insets.top),
+              paddingTop: pageSheetHeaderPaddingTop(windowTop),
             },
           ]}
         >

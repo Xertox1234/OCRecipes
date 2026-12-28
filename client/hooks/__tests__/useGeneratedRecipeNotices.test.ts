@@ -11,17 +11,14 @@ import {
   getUnreadGeneratedRecipeIds,
   isPendingGeneration,
   markGeneratedRecipeUnread,
-  noteGeneratedRecipeReady,
-  noteRecipeDraftReady,
   setHeldRecipeDraft,
   setPendingGeneration,
-  subscribeToGeneratedRecipeReady,
-  subscribeToRecipeDraftReady,
   useHasUnreadGeneratedRecipe,
   useHeldRecipeDraft,
   usePendingGeneration,
   type HeldRecipeDraft,
 } from "../useGeneratedRecipeNotices";
+import { clearJobs, getJobs, settleJob, startJob } from "@/lib/jobs";
 import type { ImportedRecipeData } from "@shared/types/recipe-import";
 import { createQueryWrapper } from "../../../test/utils/query-wrapper";
 
@@ -163,33 +160,44 @@ describe("pending generation", () => {
   });
 });
 
-describe("ready emitter", () => {
-  it("noteGeneratedRecipeReady marks unread and calls every subscriber with the id", () => {
+describe("what is seen leaves the pill", () => {
+  const words = () => getJobs().map((job) => job.words);
+  const recipe = (recipeId: number) =>
+    settleJob(startJob({ kind: "recipe", words: "Making" }), {
+      state: "ready",
+      words: `recipe ${recipeId}`,
+      target: { kind: "recipe", recipeId },
+    });
+  beforeEach(() => clearJobs());
+
+  it("a recipe that was opened, and no other", () => {
     const { queryClient } = createQueryWrapper();
-    const first = vi.fn();
-    const second = vi.fn();
-    const unsubscribeFirst = subscribeToGeneratedRecipeReady(first);
-    const unsubscribeSecond = subscribeToGeneratedRecipeReady(second);
-
-    noteGeneratedRecipeReady(queryClient, 42);
-
-    expect(getUnreadGeneratedRecipeIds(queryClient)).toEqual([42]);
-    expect(first).toHaveBeenCalledWith(42);
-    expect(second).toHaveBeenCalledWith(42);
-    unsubscribeFirst();
-    unsubscribeSecond();
+    recipe(7);
+    recipe(8);
+    // Also when its dot is gone already.
+    clearGeneratedRecipeUnread(queryClient, 7);
+    expect(words()).toEqual(["recipe 8"]);
   });
 
-  it("an unsubscribed listener is not called", () => {
+  it("every recipe once Saved items was opened, but not one being made", () => {
     const { queryClient } = createQueryWrapper();
-    const listener = vi.fn();
-    subscribeToGeneratedRecipeReady(listener)();
+    recipe(7);
+    startJob({ kind: "recipe", words: "Making" });
+    clearAllGeneratedRecipesUnread(queryClient);
+    expect(words()).toEqual(["Making"]);
+  });
 
-    noteGeneratedRecipeReady(queryClient, 42);
-
-    expect(listener).not.toHaveBeenCalled();
-    // The mark is recorded whether or not anyone is listening for the toast.
-    expect(getUnreadGeneratedRecipeIds(queryClient)).toEqual([42]);
+  it("the draft once it was opened from anywhere, but not the next one being made", () => {
+    const { queryClient } = createQueryWrapper();
+    setHeldRecipeDraft(queryClient, draftOf("Soup"));
+    settleJob(startJob({ kind: "draft", words: "Making" }), {
+      state: "ready",
+      words: "ready",
+      target: { kind: "draft" },
+    });
+    startJob({ kind: "draft", words: "Making" });
+    setHeldRecipeDraft(queryClient, null);
+    expect(words()).toEqual(["Making"]);
   });
 });
 
@@ -252,20 +260,6 @@ describe("held recipe draft", () => {
     setHeldRecipeDraft(queryClient, draftOf("Salad"));
 
     expect(getHeldRecipeDraft(queryClient)).toEqual(draftOf("Salad"));
-  });
-
-  it("noteRecipeDraftReady holds the draft and notifies subscribers", () => {
-    const { queryClient } = createQueryWrapper();
-    const listener = vi.fn();
-    const unsubscribe = subscribeToRecipeDraftReady(listener);
-
-    noteRecipeDraftReady(queryClient, draftOf("Soup"));
-
-    expect(getHeldRecipeDraft(queryClient)).toEqual(draftOf("Soup"));
-    expect(listener).toHaveBeenCalledExactlyOnceWith(draftOf("Soup"));
-    unsubscribe();
-    noteRecipeDraftReady(queryClient, draftOf("Salad"));
-    expect(listener).toHaveBeenCalledOnce();
   });
 
   it("useHeldRecipeDraft returns null after setHeldRecipeDraft(null)", async () => {

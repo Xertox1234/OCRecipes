@@ -31,6 +31,7 @@ import { VoiceLogButton } from "@/components/VoiceLogButton";
 import { ParsedFoodPreview } from "@/components/ParsedFoodPreview";
 import { AnimatedCheckmark } from "@/components/AnimatedCheckmark";
 import { useTheme } from "@/hooks/useTheme";
+import { useKeyboardPush } from "@/lib/page-place";
 import { useHaptics } from "@/hooks/useHaptics";
 import { useToast } from "@/context/ToastContext";
 import {
@@ -80,6 +81,7 @@ const EXAMPLE_ITEMS = [
 export default function QuickLogScreen() {
   const insets = useSafeAreaInsets();
   const { theme } = useTheme();
+  const keyboardPush = useKeyboardPush();
   const haptics = useHaptics();
   const toast = useToast();
   const navigation =
@@ -186,6 +188,7 @@ export default function QuickLogScreen() {
     <KeyboardAvoidingView
       style={{ flex: 1 }}
       behavior={Platform.OS === "ios" ? "padding" : "height"}
+      keyboardVerticalOffset={keyboardPush}
       accessibilityViewIsModal
     >
       <ScrollView

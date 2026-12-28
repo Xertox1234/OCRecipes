@@ -20,6 +20,7 @@ import { useVoiceField } from "@/hooks/useVoiceField";
 
 import { ThemedText } from "@/components/ThemedText";
 import { useTheme } from "@/hooks/useTheme";
+import { useKeyboardPush } from "@/lib/page-place";
 import { useBottomBudget } from "@/hooks/useBottomBudget";
 import { useHaptics } from "@/hooks/useHaptics";
 import { useFieldValidation } from "@/hooks/useFieldValidation";
@@ -67,6 +68,7 @@ export default function RecipeAIGenerateScreen() {
   const navigation = useNavigation<AIGenerateNavProp>();
   const route = useRoute<AIGenerateRouteProp>();
   const headerHeight = useHeaderHeight();
+  const keyboardPush = useKeyboardPush();
   const bottomBudget = useBottomBudget();
   const { theme } = useTheme();
   const haptics = useHaptics();
@@ -74,7 +76,7 @@ export default function RecipeAIGenerateScreen() {
   const returnToMealPlan = route.params?.returnToMealPlan;
   const queryClient = useQueryClient();
   // Generation runs in the background: `start` returns at once and the draft
-  // arrives as a toast (or, if missed, the banner below).
+  // arrives as the pill (or, if that is put away, the banner below).
   const { start } = useRecipeGenerate();
   const isPending = usePendingGeneration("mealPlan");
   const heldDraft = useHeldRecipeDraft();
@@ -145,7 +147,7 @@ export default function RecipeAIGenerateScreen() {
     <KeyboardAvoidingView
       style={[styles.container, { backgroundColor: theme.backgroundRoot }]}
       behavior={Platform.OS === "ios" ? "padding" : "height"}
-      keyboardVerticalOffset={headerHeight}
+      keyboardVerticalOffset={headerHeight + keyboardPush}
     >
       <ScrollView
         contentContainerStyle={[
@@ -172,7 +174,7 @@ export default function RecipeAIGenerateScreen() {
           </View>
         </View>
 
-        {/* A draft that landed while the toast was missed (spec §5b). */}
+        {/* A draft that landed and was not opened from the pill (spec §5b). */}
         {heldDraft && (
           <Card
             title="Your draft is ready"

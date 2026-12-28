@@ -19,9 +19,9 @@ import { useCreateNotebookEntry, useUpdateNotebookEntry } from "../useNotebook";
 import {
   getUnreadCoachReplyIds,
   markCoachReplyUnread,
-  subscribeToCoachReplyReady,
   viewCoachConversation,
 } from "../useCoachUnreadReplies";
+import { clearJobs, getJobs } from "@/lib/jobs";
 import { createQueryWrapper } from "../../../test/utils/query-wrapper";
 import { ApiError } from "@/lib/api-error";
 import { SSE_TIMEOUT_MS } from "@shared/constants/sse";
@@ -1288,7 +1288,7 @@ describe("useSendMessage", () => {
   });
 });
 
-// The "Coach replied" mark (unread dot + toast) belongs to the Coach chat's
+// The "Coach answered" mark (unread dot + pill) belongs to the Coach chat's
 // own stream (useCoachStream's notifyWhenAway). useSendMessage's only user is
 // RecipeChat, which never registers a viewed conversation, so a mark here
 // would flag every recipe reply unread while the user is looking at it.
@@ -1296,8 +1296,7 @@ describe("useSendMessage — never records a Coach reply mark", () => {
   it("leaves no unread mark and announces nothing when a reply finishes away from the chat", async () => {
     mockTokenStorage.get.mockResolvedValue("token");
     const { wrapper, queryClient } = createQueryWrapper();
-    const listener = vi.fn();
-    const unsubscribe = subscribeToCoachReplyReady(listener);
+    clearJobs();
     viewCoachConversation(queryClient, 8);
     const { result } = renderHook(() => useSendMessage(5), { wrapper });
 
@@ -1321,8 +1320,7 @@ describe("useSendMessage — never records a Coach reply mark", () => {
     });
 
     expect(getUnreadCoachReplyIds(queryClient)).toEqual([]);
-    expect(listener).not.toHaveBeenCalled();
-    unsubscribe();
+    expect(getJobs()).toEqual([]);
   });
 });
 

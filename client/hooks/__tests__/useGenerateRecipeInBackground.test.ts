@@ -1,17 +1,16 @@
 // @vitest-environment jsdom
 import { renderHook, act, waitFor } from "@testing-library/react";
 import { QueryClient } from "@tanstack/react-query";
-import * as Haptics from "expo-haptics";
 
 import { apiRequest } from "@/lib/query-client";
 import { ApiError } from "@/lib/api-error";
+import { clearJobs, getJobs } from "@/lib/jobs";
 import { tokenStorage } from "@/lib/token-storage";
 import { ErrorCode } from "@shared/constants/error-codes";
 import {
   getUnreadGeneratedRecipeIds,
   isPendingGeneration,
   setPendingGeneration,
-  subscribeToGeneratedRecipeReady,
 } from "../useGeneratedRecipeNotices";
 import {
   RECIPE_GENERATION_DEADLINE_MS,
@@ -24,12 +23,6 @@ import { createQueryWrapper } from "../../../test/utils/query-wrapper";
 vi.mock("@/lib/query-client", () => ({ apiRequest: vi.fn() }));
 vi.mock("@/lib/token-storage", () => ({
   tokenStorage: { get: vi.fn() },
-}));
-const mockToast = { success: vi.fn(), error: vi.fn(), info: vi.fn() };
-vi.mock("@/context/ToastContext", () => ({ useToast: () => mockToast }));
-const mockNotification = vi.fn();
-vi.mock("@/hooks/useHaptics", () => ({
-  useHaptics: () => ({ notification: mockNotification }),
 }));
 
 const input: GenerateRecipeInput = {
@@ -53,8 +46,11 @@ function renderStart() {
   return { queryClient, start: result.current.start };
 }
 
+const pills = () => getJobs().map((job) => `${job.state}: ${job.words}`);
+
 beforeEach(() => {
   vi.clearAllMocks();
+  clearJobs();
   vi.mocked(tokenStorage.get).mockResolvedValue("tok-A");
 });
 
@@ -68,6 +64,7 @@ describe("useGenerateRecipeInBackground", () => {
     });
 
     expect(isPendingGeneration(queryClient, "photo")).toBe(true);
+    expect(pills()).toEqual(["running: Making your recipe"]);
     await waitFor(() =>
       expect(isPendingGeneration(queryClient, "photo")).toBe(false),
     );
@@ -91,28 +88,25 @@ describe("useGenerateRecipeInBackground", () => {
     );
   });
 
-  it("on success invalidates /api/saved-items and /api/saved-items/count, marks the recipe unread and notifies subscribers", async () => {
+  it("on success invalidates /api/saved-items and /api/saved-items/count, marks the recipe unread and says it is ready", async () => {
     vi.mocked(apiRequest).mockResolvedValue(okResponse({ id: 42 }));
     const invalidate = vi.spyOn(QueryClient.prototype, "invalidateQueries");
-    const listener = vi.fn();
-    const unsubscribe = subscribeToGeneratedRecipeReady(listener);
     const { queryClient, start } = renderStart();
 
     act(() => {
       start(input);
     });
 
-    await waitFor(() => expect(listener).toHaveBeenCalledWith(42));
+    await waitFor(() =>
+      expect(pills()).toEqual(["ready: Your recipe is ready"]),
+    );
+    expect(getJobs()[0].target).toEqual({ kind: "recipe", recipeId: 42 });
     expect(getUnreadGeneratedRecipeIds(queryClient)).toEqual([42]);
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ["/api/saved-items"] });
     expect(invalidate).toHaveBeenCalledWith({
       queryKey: ["/api/saved-items/count"],
     });
-    expect(mockNotification).toHaveBeenCalledWith(
-      Haptics.NotificationFeedbackType.Success,
-    );
-    expect(mockToast.error).not.toHaveBeenCalled();
-    unsubscribe();
+    expect(pills()).toEqual(["ready: Your recipe is ready"]);
     invalidate.mockRestore();
   });
 
@@ -121,8 +115,6 @@ describe("useGenerateRecipeInBackground", () => {
       .mockResolvedValueOnce("tok-A")
       .mockResolvedValueOnce("tok-B");
     vi.mocked(apiRequest).mockResolvedValue(okResponse({ id: 42 }));
-    const listener = vi.fn();
-    const unsubscribe = subscribeToGeneratedRecipeReady(listener);
     const { queryClient, start } = renderStart();
 
     act(() => {
@@ -135,13 +127,10 @@ describe("useGenerateRecipeInBackground", () => {
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
     expect(getUnreadGeneratedRecipeIds(queryClient)).toEqual([]);
-    expect(listener).not.toHaveBeenCalled();
-    expect(mockNotification).not.toHaveBeenCalled();
-    expect(mockToast.error).not.toHaveBeenCalled();
+    expect(pills()).toEqual([]);
     // The flag is left to the session that owns it now (teardown's
     // queryClient.clear() already dropped the old one).
     expect(isPendingGeneration(queryClient, "photo")).toBe(true);
-    unsubscribe();
   });
 
   it("stays silent on a failure too when the auth token changed since submit", async () => {
@@ -162,13 +151,13 @@ describe("useGenerateRecipeInBackground", () => {
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
-    expect(mockToast.error).not.toHaveBeenCalled();
+    expect(pills()).toEqual([]);
     expect(invalidate).not.toHaveBeenCalled();
     expect(isPendingGeneration(queryClient, "photo")).toBe(true);
     invalidate.mockRestore();
   });
 
-  it("on a 4xx shows the server message and clears pending without touching saved items", async () => {
+  it("on a 4xx says why and clears pending without touching saved items", async () => {
     vi.mocked(apiRequest).mockRejectedValue(
       new ApiError(
         '429: {"error":"Daily recipe generation limit reached","code":"DAILY_LIMIT_REACHED"}',
@@ -177,8 +166,6 @@ describe("useGenerateRecipeInBackground", () => {
       ),
     );
     const invalidate = vi.spyOn(QueryClient.prototype, "invalidateQueries");
-    const listener = vi.fn();
-    const unsubscribe = subscribeToGeneratedRecipeReady(listener);
     const { queryClient, start } = renderStart();
 
     act(() => {
@@ -186,25 +173,21 @@ describe("useGenerateRecipeInBackground", () => {
     });
 
     await waitFor(() =>
-      expect(mockToast.error).toHaveBeenCalledWith(
-        "Daily recipe generation limit reached",
-      ),
+      expect(pills()).toEqual([
+        "failed: Daily recipe generation limit reached",
+      ]),
     );
     expect(isPendingGeneration(queryClient, "photo")).toBe(false);
     expect(invalidate).not.toHaveBeenCalled();
-    expect(listener).not.toHaveBeenCalled();
     expect(getUnreadGeneratedRecipeIds(queryClient)).toEqual([]);
-    unsubscribe();
     invalidate.mockRestore();
   });
 
-  it("on a non-4xx failure still invalidates saved items and shows the soft toast", async () => {
+  it("on a non-4xx failure still invalidates saved items and sends you to look there", async () => {
     vi.mocked(apiRequest).mockRejectedValue(
       new ApiError("502: Bad Gateway", undefined, 502),
     );
     const invalidate = vi.spyOn(QueryClient.prototype, "invalidateQueries");
-    const listener = vi.fn();
-    const unsubscribe = subscribeToGeneratedRecipeReady(listener);
     const { queryClient, start } = renderStart();
 
     act(() => {
@@ -212,17 +195,15 @@ describe("useGenerateRecipeInBackground", () => {
     });
 
     await waitFor(() =>
-      expect(mockToast.error).toHaveBeenCalledWith(
-        "Couldn't confirm the recipe — check Saved items",
-      ),
+      expect(pills()).toEqual([
+        "failed: Couldn't confirm the recipe — check Saved items",
+      ]),
     );
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ["/api/saved-items"] });
     expect(invalidate).toHaveBeenCalledWith({
       queryKey: ["/api/saved-items/count"],
     });
     expect(isPendingGeneration(queryClient, "photo")).toBe(false);
-    expect(listener).not.toHaveBeenCalled();
-    unsubscribe();
     invalidate.mockRestore();
   });
 
@@ -253,9 +234,9 @@ describe("useGenerateRecipeInBackground", () => {
       });
 
       expect(seenSignal?.aborted).toBe(true);
-      expect(mockToast.error).toHaveBeenCalledWith(
-        "Couldn't confirm the recipe — check Saved items",
-      );
+      expect(pills()).toEqual([
+        "failed: Couldn't confirm the recipe — check Saved items",
+      ]);
       expect(invalidate).toHaveBeenCalledWith({
         queryKey: ["/api/saved-items"],
       });
@@ -280,8 +261,6 @@ describe("useGenerateRecipeInBackground", () => {
             setTimeout(() => resolve(okResponse({ id: 42 })), 65_000);
           }),
       );
-      const listener = vi.fn();
-      const unsubscribe = subscribeToGeneratedRecipeReady(listener);
       const { queryClient, start } = renderStart();
 
       await act(async () => {
@@ -289,10 +268,9 @@ describe("useGenerateRecipeInBackground", () => {
         await vi.advanceTimersByTimeAsync(65_000);
       });
 
-      expect(listener).toHaveBeenCalledWith(42);
-      expect(mockToast.error).not.toHaveBeenCalled();
+      expect(pills()).toEqual(["ready: Your recipe is ready"]);
+      expect(pills()).toEqual(["ready: Your recipe is ready"]);
       expect(isPendingGeneration(queryClient, "photo")).toBe(false);
-      unsubscribe();
     } finally {
       vi.useRealTimers();
     }
@@ -379,8 +357,6 @@ describe("useGenerateRecipeInBackground — stale request and the pending flag",
       .mockResolvedValueOnce("tok-A")
       .mockRejectedValue(new Error("secure store unavailable"));
     vi.mocked(apiRequest).mockResolvedValue(okResponse({ id: 42 }));
-    const listener = vi.fn();
-    const unsubscribe = subscribeToGeneratedRecipeReady(listener);
     const { queryClient, start } = renderStart();
 
     act(() => {
@@ -390,8 +366,6 @@ describe("useGenerateRecipeInBackground — stale request and the pending flag",
     await waitFor(() =>
       expect(isPendingGeneration(queryClient, "photo")).toBe(false),
     );
-    expect(listener).not.toHaveBeenCalled();
-    expect(mockToast.error).not.toHaveBeenCalled();
-    unsubscribe();
+    expect(pills()).toEqual([]);
   });
 });

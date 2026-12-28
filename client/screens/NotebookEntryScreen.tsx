@@ -31,6 +31,7 @@ import { useConfirmationModal } from "@/components/ConfirmationModal";
 import type { RouteProp } from "@react-navigation/native";
 import { SelectableTile } from "@/components/SelectableTile";
 import { useTheme } from "@/hooks/useTheme";
+import { useKeyboardPush } from "@/lib/page-place";
 import { useToast } from "@/context/ToastContext";
 import {
   useNotebookEntries,
@@ -89,6 +90,7 @@ const REMINDER_NOT_UPDATED =
 
 export default function NotebookEntryScreen() {
   const { theme } = useTheme();
+  const keyboardPush = useKeyboardPush();
   const toast = useToast();
   const insets = useSafeAreaInsets();
   const navigation = useNavigation<NotebookEntryNavigationProp>();
@@ -450,6 +452,7 @@ export default function NotebookEntryScreen() {
       accessibilityViewIsModal
       style={{ flex: 1 }}
       behavior={Platform.OS === "ios" ? "padding" : "height"}
+      keyboardVerticalOffset={keyboardPush}
     >
       <ScrollView
         {...behindContentA11yProps}

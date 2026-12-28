@@ -19,6 +19,8 @@ import { SheetHeader } from "@/components/sheet/SheetChrome";
 import { useSheetBackHandler } from "@/hooks/useSheetBackHandler";
 import { useSheetHostProps } from "@/hooks/useSheetHostProps";
 import { useTheme } from "@/hooks/useTheme";
+import { useWindowTopInset } from "@/lib/page-place";
+import { SheetPill } from "@/navigation/PagePill";
 import { Spacing } from "@/constants/theme";
 import { useCoverableSheet } from "./useCoverableSheet";
 import type { WeekScrollRef } from "./useMealDrag";
@@ -61,6 +63,7 @@ export function CoachHomeSheet({
   const { theme } = useTheme();
   const { reducedMotion } = useKitMotion();
   const insets = useSafeAreaInsets();
+  const windowTop = useWindowTopInset();
   const sheetRef = useRef<BottomSheetModal>(null);
   const container = useCoverableSheet(covered);
   const hostProps = useSheetHostProps({
@@ -106,7 +109,7 @@ export function CoachHomeSheet({
       snapPoints={over ? undefined : SNAP_POINTS}
       enableDynamicSizing={over}
       // As tall as its content, but never under the clock.
-      topInset={over ? insets.top : undefined}
+      topInset={over ? windowTop : undefined}
       onChange={onChange}
       onAnimate={onSheetAnimate}
       animatedIndex={position}
@@ -122,6 +125,7 @@ export function CoachHomeSheet({
         accessibilityViewIsModal={!covered}
       >
         {over ? null : header}
+        {over ? null : <SheetPill onLeave={close} />}
         <BottomSheetScrollView
           ref={scrollRef as React.Ref<BottomSheetScrollViewMethods>}
           contentContainerStyle={{

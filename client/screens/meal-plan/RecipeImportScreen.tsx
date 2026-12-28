@@ -18,6 +18,7 @@ import { Feather } from "@expo/vector-icons";
 import { ThemedText } from "@/components/ThemedText";
 import { NotificationFeedbackType } from "expo-haptics";
 import { useTheme } from "@/hooks/useTheme";
+import { useKeyboardPush } from "@/lib/page-place";
 import { useBottomBudget } from "@/hooks/useBottomBudget";
 import { useHaptics } from "@/hooks/useHaptics";
 import { useFieldValidation } from "@/hooks/useFieldValidation";
@@ -57,6 +58,7 @@ export default function RecipeImportScreen() {
   const navigation = useNavigation<RecipeImportScreenNavigationProp>();
   const route = useRoute<RecipeImportRouteProp>();
   const headerHeight = useHeaderHeight();
+  const keyboardPush = useKeyboardPush();
   const bottomBudget = useBottomBudget();
   const { theme } = useTheme();
   const haptics = useHaptics();
@@ -246,7 +248,7 @@ export default function RecipeImportScreen() {
     <KeyboardAvoidingView
       style={[styles.container, { backgroundColor: theme.backgroundRoot }]}
       behavior={Platform.OS === "ios" ? "padding" : "height"}
-      keyboardVerticalOffset={headerHeight}
+      keyboardVerticalOffset={headerHeight + keyboardPush}
     >
       <View
         style={{

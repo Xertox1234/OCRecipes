@@ -38,6 +38,7 @@ import { clearImportBrowserData } from "../../modules/webview-site-data";
 import { clearDeviceImageLeftovers } from "@/lib/device-leftovers";
 import { clearPendingAudience } from "@/lib/plan-audience";
 import { clearCardTaps } from "@/lib/coach-card-tap-store";
+import { clearJobs } from "@/lib/jobs";
 
 export interface AuthState {
   user: User | null;
@@ -191,6 +192,9 @@ export async function clearDurableLocalState(): Promise<boolean> {
   // Card taps waiting for the next Coach message: a module list of pointers
   // to this account's messages. Synchronous and cannot throw.
   clearCardTaps();
+  // What the app is still working on for this account, and what is ready: a
+  // module list the pill shows. Synchronous and cannot throw.
+  clearJobs();
   try {
     if (!(await clearOfflineQueue())) ok = false;
     // Clear this device's per-user home-action history (recent-actions list +

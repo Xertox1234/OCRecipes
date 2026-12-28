@@ -74,6 +74,7 @@ import { usePremiumContext } from "@/context/PremiumContext";
 import { usePremiumFeature } from "@/hooks/usePremiumFeatures";
 import { useDailyBudget } from "@/hooks/useDailyBudget";
 import { useTheme } from "@/hooks/useTheme";
+import { useKeyboardPush } from "@/lib/page-place";
 import { useScrollLinkedHeader } from "@/hooks/useScrollLinkedHeader";
 import { useSheetBackHandler } from "@/hooks/useSheetBackHandler";
 import {
@@ -123,6 +124,8 @@ export default function HomeScreen() {
   const { reducedMotion } = useAccessibility();
   const { user } = useAuthContext();
   const { theme, isDark } = useTheme();
+  // `measure` gives a place in the window; the bar is measured in the page.
+  const pagePush = useKeyboardPush();
   const progressTrackColor = withOpacity(
     theme.text,
     progressTrackOpacity(isDark),
@@ -423,13 +426,18 @@ export default function HomeScreen() {
         scrollTo(
           scrollRef,
           0,
-          glideToTopOffset(currentY, m.pageY, collapsedBarHeight, headerShrink),
+          glideToTopOffset(
+            currentY,
+            m.pageY - pagePush,
+            collapsedBarHeight,
+            headerShrink,
+          ),
           animated,
         );
       });
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps -- animated refs + shared value are stable
-    [collapsedBarHeight, reducedMotion, headerExpandedHeight],
+    [collapsedBarHeight, reducedMotion, headerExpandedHeight, pagePush],
   );
 
   // Mirror of openDrawerId for the keyboard effect below. Declared first: effects
