@@ -1,5 +1,5 @@
 ---
-title: "Setting state while rendering must compare by value: an object made anew each render loops, and a memo does not save it"
+title: "Setting state while rendering must compare by value: an object made anew each render loops"
 track: bug
 category: logic-errors
 module: client
@@ -10,7 +10,7 @@ severity: high
 created: 2026-12-28
 ---
 
-# Setting state while rendering must compare by value: an object made anew each render loops, and a memo does not save it
+# Setting state while rendering must compare by value: an object made anew each render loops
 ## Problem
 
 `usePill` followed a derived object with state: `if (live !== now) setNow(live)`. A page opened while a job was running crashed with "Too many re-renders". Pages already open when the job started were fine.
@@ -21,7 +21,7 @@ created: 2026-12-28
 
 ## Root Cause
 
-`pillFor(jobs)` returns a new object each time, so the comparison is never equal. It looked safe because the React Compiler keeps the object while its inputs are the same. But when the **first** render sets state, React starts that render over and the compiler's cache is lost, so each try makes a new object. Vitest doesn't run the compiler, so the app and the tests don't fail alike: the first test written for this passed without the fix.
+`pillFor(jobs)` returns a new object each time, and nothing kept it between renders, so the comparison was never equal. The React Compiler does not help here: it gave `live` no place in its cache. A `useMemo` on the jobs would have stopped the loop too, but only for as long as its inputs hold still. Vitest doesn't run the compiler, so the app and the tests don't fail alike: the first test written for this passed without the fix.
 
 ## Solution
 
