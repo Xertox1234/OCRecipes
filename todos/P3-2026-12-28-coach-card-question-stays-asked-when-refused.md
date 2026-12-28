@@ -29,4 +29,4 @@ Seen on the Android emulator on 2026-12-28 while looking at the new recipe card.
 
 - `client/screens/CoachHomeScreen.tsx` (`usedKeys`, `onQuickReply`)
 - `client/hooks/useCoachHomeTurn.ts`: `startTurn` resolves true when the turn starts; `onError` is where a refusal is known
-- `client/components/coach/blocks/RecipeHero.tsx` keeps its own `tapped` set and gives back only when the promise resolves false
+- `client/components/coach/blocks/RecipeHero.tsx` keeps its own `tapped` set and gives back when the promise resolves false or rejects

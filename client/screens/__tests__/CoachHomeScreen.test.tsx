@@ -1323,6 +1323,15 @@ describe("CoachHomeScreen: in the past", () => {
     expect(recipes.options).toMatchObject({ newestReplyId: 4 });
   });
 
+  it("lets go of a card that was open there, so today follows its end", () => {
+    const view = render(<CoachHomeScreen />);
+    fireEvent.click(screen.getByText("press a card"));
+    expect(list.props.stay).toBe(true);
+    past.value = null;
+    view.rerender(<CoachHomeScreen />);
+    expect(list.props.stay).toBe(false);
+  });
+
   it("names the day on screen", () => {
     render(<CoachHomeScreen />);
     act(() => list.props.onTopDayChange("2026-11-20"));

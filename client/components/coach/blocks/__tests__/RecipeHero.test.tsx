@@ -5,6 +5,7 @@ import { AccessibilityInfo, type ViewInstance } from "react-native";
 import { renderComponent } from "../../../../../test/utils/render-component";
 import { ApiError } from "@/lib/api-error";
 import { clearCardMemory } from "@/components/kit/card-memory";
+import { CardPressContext } from "@/components/coach/card-press-context";
 import { ReplyRetryContext } from "@/components/coach/reply-retry-context";
 import RecipeHero from "../RecipeHero";
 import type { MyRecipeBlock, RecipeCard } from "@shared/schemas/coach-blocks";
@@ -57,7 +58,7 @@ vi.mock("@/hooks/useFavouriteRecipes", () => ({
     data: favourites.current,
     isError: favourites.isError,
   }),
-  useToggleFavouriteRecipe: () => ({ mutate: toggle }),
+  useToggleFavouriteRecipe: () => ({ mutateAsync: toggle }),
 }));
 // Animations that finish, so what closed is taken away.
 vi.mock("@/components/kit/motion", async (importOriginal) => ({
@@ -155,6 +156,7 @@ beforeEach(() => {
   query.current = { data: full, ...ready };
   favourites.current = { ids: [] };
   favourites.isError = false;
+  toggle.mockResolvedValue(undefined);
   seen.length = 0;
 });
 
@@ -315,6 +317,22 @@ describe("the recipe's parts", () => {
   });
 });
 
+it("tells the chat what was pressed, and what opens with it", () => {
+  const onPress = vi.fn();
+  renderComponent(
+    <CardPressContext.Provider value={onPress}>
+      <RecipeHero block={block} live />
+    </CardPressContext.Provider>,
+  );
+  openRow();
+  press("Steps, 2");
+  const [[pressedRow, card], [heading, part]] = onPress.mock.calls;
+  expect(pressedRow).toBe(row());
+  expect(card.contains(pressedRow)).toBe(true);
+  expect(heading).toBe(button("Steps, 2"));
+  expect(part.contains(screen.getByText("Blend until smooth."))).toBe(true);
+});
+
 describe("reading the recipe", () => {
   it("starts when the card arrives, with the recipe page's own query", () => {
     setup();
@@ -464,7 +482,7 @@ describe("under the card", () => {
   it("saves it to the favourites, and takes it back", () => {
     const { onSave, redraw } = setup();
     press(SAVE);
-    expect(toggle).toHaveBeenCalledExactlyOnceWith(dal, expect.anything());
+    expect(toggle).toHaveBeenCalledExactlyOnceWith(dal);
     expect(onSave).toHaveBeenCalledOnce();
     favourites.current = { ids: [dal] };
     redraw({});
@@ -474,19 +492,64 @@ describe("under the card", () => {
     expect(onSave).toHaveBeenCalledOnce();
   });
 
-  it("says when the server refuses, and leaves the rest to the app", () => {
-    toastError.mockClear();
-    setup();
-    press(SAVE);
-    const { onError } = toggle.mock.lastCall![1];
-    onError(new ApiError("429: Too many requests", "RATE_LIMITED", 429));
-    expect(toastError).toHaveBeenCalledExactlyOnceWith(
-      "Couldn't save that. Please try again.",
-    );
-    // The limit has its own alert, and a server error the app's own message.
-    onError(new ApiError("403: Limit", "LIMIT_REACHED", 403));
-    onError(new ApiError("500: Oops", undefined, 500));
-    expect(toastError).toHaveBeenCalledOnce();
+  describe("a save that fails", () => {
+    const busy = new ApiError("429: Too many requests", "RATE_LIMITED", 429);
+    const full = new ApiError("403: Limit", "LIMIT_REACHED", 403);
+    const broken = new ApiError("500: Oops", undefined, 500);
+    /** Saves, and hands over what ends that save. */
+    const save = () => {
+      const release = vi.fn();
+      const view = setup({ onSave: () => release });
+      let fail: (error: Error) => Promise<void> = async () => {};
+      toggle.mockImplementationOnce(
+        () =>
+          new Promise((_, reject) => {
+            fail = (error) => act(async () => reject(error));
+          }),
+      );
+      press(SAVE);
+      return { ...view, release, fail: (error: Error) => fail(error) };
+    };
+
+    it("says so when the server refused, and gives Try again back", async () => {
+      const { fail, release } = save();
+      expect(release).not.toHaveBeenCalled();
+      await fail(busy);
+      expect(toastError).toHaveBeenCalledExactlyOnceWith(
+        "Couldn't save that. Please try again.",
+      );
+      expect(release).toHaveBeenCalledOnce();
+    });
+
+    it("says so once the row has left the list, too", async () => {
+      const { fail, unmount } = save();
+      unmount();
+      await fail(busy);
+      expect(toastError).toHaveBeenCalledOnce();
+    });
+
+    it("says so when it was tapped again before the answer", async () => {
+      const { fail, redraw } = save();
+      favourites.current = { ids: [dal] };
+      redraw({});
+      press(SAVED);
+      await fail(busy);
+      expect(toastError).toHaveBeenCalledOnce();
+    });
+
+    it("leaves the limit to its own alert, but nothing was saved", async () => {
+      const { fail, release } = save();
+      await fail(full);
+      expect(toastError).not.toHaveBeenCalled();
+      expect(release).toHaveBeenCalledOnce();
+    });
+
+    it("leaves a server error to the app: it may have been saved", async () => {
+      const { fail, release } = save();
+      await fail(broken);
+      expect(toastError).not.toHaveBeenCalled();
+      expect(release).not.toHaveBeenCalled();
+    });
   });
 
   it("waits until it knows what is saved: a tap would take a saved one away", () => {

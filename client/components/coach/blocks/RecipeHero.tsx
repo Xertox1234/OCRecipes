@@ -75,8 +75,9 @@ interface Props {
   onOpenPage?: OpenScreen;
   /** Reports what was tapped, for the Coach's next answer. */
   onTap?: (control: "view" | "cook") => void;
-  /** It was saved from here, so its reply must stay. */
-  onSave?: () => void;
+  /** Saved from here, so its reply must stay. Call what it hands back if the
+   *  save is refused. */
+  onSave?: () => () => void;
   /**
    * Sends the user's message to the Coach. A promise that resolves false
    * means it did not go, so the ask is offered again.
@@ -397,13 +398,13 @@ function UnderCard({
   title: string;
   /** The community recipe's id; null for one that is the user's already. */
   savedAs: number | null;
-  onSave?: () => void;
+  onSave?: () => () => void;
   onMake?: () => void;
 }) {
   const retry = useContext(ReplyRetryContext);
   const toast = useToast();
   const favourites = useFavouriteRecipeIds();
-  const { mutate: toggle } = useToggleFavouriteRecipe();
+  const { mutateAsync: toggle } = useToggleFavouriteRecipe();
   const known = favourites.data?.ids;
   const saved = !!known?.some(
     (f) => f.recipeId === savedAs && f.recipeType === "community",
@@ -429,21 +430,19 @@ function UnderCard({
           disabled={!known}
           onPress={() => {
             // At the tap: the answer may come once this row has left the list.
-            if (!saved) onSave?.();
-            toggle(
-              { recipeId: savedAs, recipeType: "community" },
-              {
-                // The app has its own message for the rest, and the limit its
-                // own alert. A refusal would only turn the button back.
-                onError: (error) => {
-                  if (shouldSurfaceMutationError(error, undefined)) return;
-                  if (
-                    error instanceof ApiError &&
-                    error.code === "LIMIT_REACHED"
-                  )
-                    return;
-                  toast.error("Couldn't save that. Please try again.");
-                },
+            const letGo = saved ? undefined : onSave?.();
+            // Its own promise: `mutate`'s callbacks are lost at a second tap,
+            // or once the row is gone.
+            toggle({ recipeId: savedAs, recipeType: "community" }).catch(
+              (error: unknown) => {
+                // The app has its own message for these, and it may have been
+                // saved. A refusal would only turn the button back.
+                if (shouldSurfaceMutationError(error, undefined)) return;
+                letGo?.();
+                // The limit has its own alert.
+                if (error instanceof ApiError && error.code === "LIMIT_REACHED")
+                  return;
+                toast.error("Couldn't save that. Please try again.");
               },
             );
           }}

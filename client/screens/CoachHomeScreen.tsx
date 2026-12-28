@@ -1039,22 +1039,27 @@ export default function CoachHomeScreen() {
   // card left open would hold the chat for good. Any new exchange lets go.
   const [held, setHeld] = useState<{
     reply: number | null;
+    list: string;
     inCall: boolean;
   } | null>(null);
   const inCall = voice.active;
   if (
     held &&
-    (replyInFlight || held.reply !== liveReplyId || (inCall && !held.inCall))
+    (replyInFlight ||
+      held.reply !== liveReplyId ||
+      // Another day, or back to today.
+      held.list !== listKey ||
+      (inCall && !held.inCall))
   )
     setHeld(null);
   const letGo = useCallback(() => setHeld(null), []);
   const onCardPress = useCallback(
     (heading: ViewInstance, part: ViewInstance) => {
       if (replyInFlight) return;
-      setHeld({ reply: liveReplyId, inCall });
+      setHeld({ reply: liveReplyId, list: listKey, inCall });
       listRef.current?.keepInView(heading, part);
     },
-    [inCall, liveReplyId, replyInFlight],
+    [inCall, listKey, liveReplyId, replyInFlight],
   );
   // Drawn big. It shrinks as a message is sent, while the chat moves anyway,
   // and stays small above a question that got no answer.

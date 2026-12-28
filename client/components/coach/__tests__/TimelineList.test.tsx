@@ -39,8 +39,10 @@ vi.mock("react-native-reanimated", async (importOriginal) => {
       const [callback] = useState(() => {
         let timer: number | null = null;
         const run = () => {
+          timer = -1;
           callback.look();
-          timer = requestAnimationFrame(run);
+          // It may have been switched off in there.
+          if (timer !== null) timer = requestAnimationFrame(run);
         };
         return {
           look,
@@ -521,6 +523,8 @@ describe("keeping an opened part in view", () => {
       );
     laid.part += 100;
     phone.scrollHeight += 100;
+    // Nothing is looked at any more, so the phone can rest.
+    expect(vi.getTimerCount()).toBe(0);
     grown();
     frames(2);
     expect(shownAt() + 60 + 180 + 60).toBe(500);
