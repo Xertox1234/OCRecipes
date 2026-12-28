@@ -90,6 +90,12 @@ describe("ExpandCard", () => {
     expect(screen.getByText("Boil")).toBeDefined();
   });
 
+  it("is a plain row when it has no parts", () => {
+    draw({ parts: [] });
+    expect(screen.queryByRole("button")).toBeNull();
+    expect(screen.getByLabelText(ROW)).toBeDefined();
+  });
+
   it("tells the chat each time it changes size", () => {
     const onOpenChange = vi.fn();
     draw({ onOpenChange });

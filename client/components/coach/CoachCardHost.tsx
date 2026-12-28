@@ -106,9 +106,12 @@ function CoachCardHostInner({
   const [opened, setOpened] = useState<ReadonlySet<number>>(new Set());
   // The receipt a screen reader was on is replaced by the card: follow it.
   const [justOpened, setJustOpened] = useState<number | null>(null);
+  // To its row, which TalkBack can land on; a card without one, as a whole.
   const openedRef = useRef<ViewInstance>(null);
+  const openedRowRef = useRef<ViewInstance>(null);
   useEffect(() => {
-    if (justOpened !== null) focusForScreenReader(openedRef);
+    if (justOpened === null) return;
+    focusForScreenReader(openedRowRef.current ? openedRowRef : openedRef);
   }, [justOpened]);
 
   // Tapped while the Coach answered: it stays open and acts until the next
@@ -151,6 +154,9 @@ function CoachCardHostInner({
         usedKeys={usedKeys}
         replyInFlight={replyInFlight}
         onAction={active ? onAction : undefined}
+        // Reading a recipe's page changes nothing: an older card does it too.
+        onOpenPage={onAction}
+        rowRef={index === justOpened ? openedRowRef : undefined}
         // Told to the Coach with the next message (roadmap C2).
         onCardTap={active ? noteCardTap : undefined}
         onQuickReply={

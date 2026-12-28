@@ -30,8 +30,18 @@ vi.mock("@/components/coach/blocks", () => ({
     askAgain?: { onPress: () => void; disabled: boolean };
     finder?: { onLockedButton: () => void };
     adjustChoices?: Map<string, unknown>;
+    rowRef?: React.Ref<HTMLButtonElement>;
+    onOpenPage?: (action: object) => void;
   }) => (
     <span data-place={p.blockIndex}>
+      {p.block.type === "recipe_card" ? (
+        <>
+          <button ref={p.rowRef}>{`row ${p.blockKey}`}</button>
+          <button onClick={() => p.onOpenPage?.({ type: "navigate" })}>
+            {`page ${p.blockKey}`}
+          </button>
+        </>
+      ) : null}
       {p.finder ? (
         <button onClick={p.finder.onLockedButton}>locked</button>
       ) : null}
@@ -509,11 +519,44 @@ describe("CoachCardHost", () => {
     });
   });
 
-  it("moves the screen reader to a card opened from its receipt", () => {
+  it("moves the screen reader to the row of a card opened from its receipt", () => {
     focus.mockClear();
     renderComponent(host(false));
     expect(focus).not.toHaveBeenCalled();
     fireEvent.click(screen.getAllByRole("button", { expanded: false })[0]);
     expect(focus).toHaveBeenCalledTimes(1);
+    // TalkBack can't land on a wrapper that is no control itself.
+    expect(focus.mock.calls[0][0].current).toBe(screen.getByText("row 5-0"));
+  });
+
+  it("moves it to the card itself when that has no row", () => {
+    focus.mockClear();
+    renderComponent(
+      <CoachCardHost
+        {...host(false).props}
+        blocks={[
+          {
+            type: "action_card",
+            title: "Scan it",
+            subtitle: "",
+            action: {},
+            actionLabel: "Scan",
+          },
+        ]}
+      />,
+    );
+    fireEvent.click(screen.getAllByRole("button", { expanded: false })[0]);
+    const landed = focus.mock.calls[0][0].current as HTMLElement;
+    expect(landed.textContent).toContain("card action_card read-only");
+  });
+
+  it("opens a recipe's page from an older reply too", () => {
+    const onAction = vi.fn();
+    renderComponent(
+      <CoachCardHost {...host(false).props} onAction={onAction} />,
+    );
+    fireEvent.click(screen.getAllByRole("button", { expanded: false })[0]);
+    fireEvent.click(screen.getByText("page 5-0"));
+    expect(onAction).toHaveBeenCalledOnce();
   });
 });

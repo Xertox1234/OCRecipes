@@ -38,6 +38,8 @@ export interface ExpandCardPart {
 interface ExpandCardProps {
   title: string;
   detail?: string;
+  /** Read aloud for the row instead of its title and detail. */
+  spoken?: string;
   /** 60 round. */
   picture?: React.ReactNode;
   parts: ExpandCardPart[];
@@ -63,6 +65,7 @@ const NONE: string[] = [];
 export function ExpandCard({
   title,
   detail,
+  spoken,
   picture,
   parts,
   actions,
@@ -91,45 +94,63 @@ export function ExpandCard({
     if (showing !== null) writeDown(showing);
   }, [showing]);
 
+  /** With no parts the row is all there is. */
+  const opens = parts.length > 0;
   const press = (action: OpenAction) => {
     haptic("tap");
     change(action);
     onOpenChange?.();
   };
 
+  const label = spoken ?? [title, detail].filter(Boolean).join(", ");
+  const lead = (
+    <View style={[styles.lead, stacked && styles.stacked]}>
+      {stacked ? null : picture}
+      <View style={!stacked && styles.share}>
+        <ThemedText
+          numberOfLines={stacked ? undefined : 2}
+          style={styles.title}
+        >
+          {title}
+        </ThemedText>
+        {detail ? (
+          <ThemedText type="small" style={{ color: theme.textSecondary }}>
+            {detail}
+          </ThemedText>
+        ) : null}
+      </View>
+      {stacked ? picture : null}
+    </View>
+  );
+
   return (
     <View>
       <View style={[styles.outline, { borderColor: theme.border }]}>
-        <Pressable
-          ref={rowRef}
-          onPress={() => press({ type: "row" })}
-          accessibilityRole="button"
-          accessibilityLabel={[title, detail].filter(Boolean).join(", ")}
-          accessibilityState={{ expanded: open.rowOpen }}
-          style={({ pressed }) => [
-            styles.row,
-            pressed && { backgroundColor: theme.backgroundSecondary },
-          ]}
-        >
-          <View style={[styles.lead, stacked && styles.stacked]}>
-            {stacked ? null : picture}
-            <View style={!stacked && styles.share}>
-              <ThemedText
-                numberOfLines={stacked ? undefined : 2}
-                style={styles.title}
-              >
-                {title}
-              </ThemedText>
-              {detail ? (
-                <ThemedText type="small" style={{ color: theme.textSecondary }}>
-                  {detail}
-                </ThemedText>
-              ) : null}
-            </View>
-            {stacked ? picture : null}
+        {opens ? (
+          <Pressable
+            ref={rowRef}
+            onPress={() => press({ type: "row" })}
+            accessibilityRole="button"
+            accessibilityLabel={label}
+            accessibilityState={{ expanded: open.rowOpen }}
+            style={({ pressed }) => [
+              styles.row,
+              pressed && { backgroundColor: theme.backgroundSecondary },
+            ]}
+          >
+            {lead}
+            <Arrow open={open.rowOpen} />
+          </Pressable>
+        ) : (
+          <View
+            ref={rowRef}
+            accessible
+            accessibilityLabel={label}
+            style={styles.row}
+          >
+            {lead}
           </View>
-          <Arrow open={open.rowOpen} />
-        </Pressable>
+        )}
         {parts.map((part) => (
           <Part
             key={part.id}
