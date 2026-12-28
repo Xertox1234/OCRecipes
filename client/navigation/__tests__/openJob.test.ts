@@ -76,6 +76,17 @@ describe("openJob", () => {
     );
   });
 
+  // `pop`: back to the photo's own page if it is still there, under another.
+  it("opens the photo's page", () => {
+    const params = { imageUri: "file:///meal.jpg", intent: "log" } as const;
+    openJob(client, { kind: "photo", ...params });
+    expect(nav.navigate).toHaveBeenCalledExactlyOnceWith(
+      "PhotoAnalysis",
+      params,
+      { pop: true },
+    );
+  });
+
   it("does nothing, and says so, before the pages are there", () => {
     nav.isReady.mockReturnValue(false);
     setHeldRecipeDraft(client, draft);
@@ -84,6 +95,7 @@ describe("openJob", () => {
       { kind: "recipe", recipeId: 42 },
       { kind: "draft" },
       { kind: "saved" },
+      { kind: "photo", imageUri: "file:///meal.jpg", intent: "log" },
     ] as const)
       expect(openJob(client, target)).toBe(false);
     expect(nav.navigate).not.toHaveBeenCalled();

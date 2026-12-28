@@ -1,9 +1,15 @@
-import { useState, useEffect, useRef, useCallback, useMemo } from "react";
+import {
+  useState,
+  useEffect,
+  useRef,
+  useCallback,
+  useMemo,
+  useEffectEvent,
+} from "react";
 import { Platform, AccessibilityInfo } from "react-native";
 import { useFocusEffect, useNavigation } from "@react-navigation/native";
 import { useQueryClient } from "@tanstack/react-query";
 import * as Haptics from "expo-haptics";
-import { deleteAsync } from "expo-file-system/legacy";
 
 import { useHaptics } from "@/hooks/useHaptics";
 import { getConfidenceTier, getConfidenceHapticType } from "@/lib/confidence";
@@ -18,7 +24,6 @@ import type { BeverageSize } from "@shared/constants/beverages";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import type { RootStackParamList } from "@/navigation/RootStackNavigator";
 import {
-  uploadPhotoForAnalysis,
   submitFollowUp,
   confirmPhotoAnalysis,
   calculateTotals,
@@ -27,7 +32,15 @@ import {
   type PhotoAnalysisResponse,
 } from "@/lib/photo-upload";
 import { invalidateFoodLogQueries } from "@/lib/food-log-invalidation";
+import { watchTopic } from "@/lib/jobs";
 import { formatLogSuccess } from "@/lib/log-success";
+import {
+  canStillAsk,
+  holdPhoto,
+  photoTopic,
+  retryPhoto,
+  usePhotoJob,
+} from "@/lib/photo-job";
 import { ApiError, isDuplicateInFlight } from "@/lib/api-error";
 import { ErrorCode } from "@shared/constants/error-codes";
 import { useToast } from "@/context/ToastContext";
@@ -37,30 +50,6 @@ type PhotoAnalysisScreenNavigationProp = NativeStackNavigationProp<
   RootStackParamList,
   "PhotoAnalysis"
 >;
-
-/**
- * User-safe copy for a failed analysis. Never err.message: uploadPhotoForAnalysis
- * throws "Upload failed: <status>", "Invalid response from server", "Not
- * authenticated" and native/network text. Branches on the codes
- * /api/photos/analyze emits; the two session-limit codes are string literals
- * from server/storage/sessions.ts, not ErrorCode members.
- */
-function analysisErrorMessage(err: unknown): string {
-  if (err instanceof ApiError) {
-    switch (err.code) {
-      case ErrorCode.LIMIT_REACHED:
-        return "You've reached today's scan limit. Try again tomorrow, or upgrade for unlimited scans.";
-      case ErrorCode.RATE_LIMITED:
-        return "Too many requests. Please wait a moment and try again.";
-      case ErrorCode.IMAGE_TOO_LARGE:
-        return "This photo is too large to analyze. Please try another.";
-      case "SESSION_LIMIT_REACHED":
-      case "USER_SESSION_LIMIT":
-        return "Too many scans in progress. Please wait a moment and try again.";
-    }
-  }
-  return "Couldn't analyze this photo. Please try again.";
-}
 
 export function usePhotoAnalysis(imageUri: string, intent: PhotoIntent) {
   const navigation = useNavigation<PhotoAnalysisScreenNavigationProp>();
@@ -72,19 +61,70 @@ export function usePhotoAnalysis(imageUri: string, intent: PhotoIntent) {
   const [analysisResult, setAnalysisResult] =
     useState<PhotoAnalysisResponse | null>(null);
   const [foods, setFoods] = useState<FoodItem[]>([]);
-  const [isAnalyzing, setIsAnalyzing] = useState(true);
   const [isConfirming, setIsConfirming] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  /** Why it couldn't be logged. */
+  const [saveError, setSaveError] = useState<string | null>(null);
 
-  // Announce errors to iOS VoiceOver (Android uses accessibilityLiveRegion)
+  // The reading goes on without this page. While it is in front, the page says
+  // how it went, not the pill.
+  useFocusEffect(
+    useCallback(() => watchTopic(photoTopic(imageUri)), [imageUri]),
+  );
+  useEffect(() => holdPhoto(imageUri, intent), [imageUri, intent]);
+  const photo = usePhotoJob(imageUri);
+  const isAnalyzing = !photo?.result && !photo?.error;
+  const error = saveError ?? photo?.error ?? null;
+
+  // Announce errors to iOS VoiceOver (Android uses accessibilityLiveRegion).
+  // One that was there when the page opened, from its pill, waits: VoiceOver
+  // moves to the new page first and would talk over it.
+  const openedWithRef = useRef(error);
   useEffect(() => {
-    if (error && Platform.OS === "ios") {
-      AccessibilityInfo.announceForAccessibility(error);
-    }
-  }, [error]);
+    if (!error || Platform.OS !== "ios") return;
+    const say = () => {
+      if (navigation.isFocused())
+        AccessibilityInfo.announceForAccessibility(error);
+    };
+    if (error !== openedWithRef.current) return say();
+    const timer = setTimeout(say, 500);
+    return () => clearTimeout(timer);
+  }, [error, navigation]);
 
   const [showFollowUp, setShowFollowUp] = useState(false);
   const [followUpIndex, setFollowUpIndex] = useState(0);
+
+  // Take over what was read, once: from here on the person changes it.
+  const read = photo?.result ?? null;
+  const [taken, setTaken] = useState<PhotoAnalysisResponse | null>(null);
+  if (read && read !== taken) {
+    setTaken(read);
+    setAnalysisResult(read);
+    setFoods(read.foods);
+    // Questions if the confidence is low (only for log/calories), while the
+    // server can still use the answers.
+    setShowFollowUp(
+      intentConfig.needsNutrition &&
+        read.needsFollowUp &&
+        read.followUpQuestions.length > 0 &&
+        canStillAsk(photo),
+    );
+  }
+
+  // Felt when it lands in front of the person. One that was ready before the
+  // page opened was felt with its pill.
+  const landed = useEffectEvent(() => {
+    if (!navigation.isFocused()) return;
+    haptics.notification(
+      read
+        ? getConfidenceHapticType(getConfidenceTier(read.overallConfidence))
+        : Haptics.NotificationFeedbackType.Error,
+    );
+  });
+  const wasReadingRef = useRef(false);
+  useEffect(() => {
+    if (wasReadingRef.current && !isAnalyzing) landed();
+    wasReadingRef.current = isAnalyzing;
+  }, [isAnalyzing]);
 
   // Track which items are selected for logging
   const [selectedItems, setSelectedItems] = useState<Set<number>>(new Set());
@@ -137,31 +177,11 @@ export function usePhotoAnalysis(imageUri: string, intent: PhotoIntent) {
     }
   }, [beverageConfirmation]);
 
-  // Refs for synchronous checks (from institutional learning: stale-closure-callback-refs)
-  const isUploadingRef = useRef(false);
-  const abortControllerRef = useRef<AbortController | null>(null);
-
-  const isAbortError = (err: unknown) =>
-    err instanceof Error && err.name === "AbortError";
-
-  // Memory cleanup on unmount (from institutional learning: useeffect-cleanup-memory-leak)
-  useFocusEffect(
-    useCallback(() => {
-      return () => {
-        // Abort any in-flight requests
-        abortControllerRef.current?.abort();
-
-        // Clear beverage confirmation timer
-        if (beverageTimerRef.current) clearTimeout(beverageTimerRef.current);
-
-        // Clean up image URI to free memory
-        if (imageUri) {
-          deleteAsync(imageUri, { idempotent: true }).catch(() => {
-            // Ignore cleanup errors
-          });
-        }
-      };
-    }, [imageUri]),
+  useEffect(
+    () => () => {
+      if (beverageTimerRef.current) clearTimeout(beverageTimerRef.current);
+    },
+    [],
   );
 
   // Initialize all items as selected when foods array populates.
@@ -183,65 +203,6 @@ export function usePhotoAnalysis(imageUri: string, intent: PhotoIntent) {
       setPrepMethods(initialPrep);
     }
   }
-
-  // Upload and analyze photo
-  useEffect(() => {
-    const abortController = new AbortController();
-
-    const analyzePhoto = async () => {
-      if (isUploadingRef.current) return;
-      abortControllerRef.current = abortController;
-      isUploadingRef.current = true;
-
-      try {
-        const result = await uploadPhotoForAnalysis(
-          imageUri,
-          intent,
-          abortController.signal,
-        );
-        if (abortController.signal.aborted) return;
-
-        setAnalysisResult(result);
-        setFoods(result.foods);
-
-        // Show follow-up questions if confidence is low (only for log/calories)
-        if (
-          intentConfig.needsNutrition &&
-          result.needsFollowUp &&
-          result.followUpQuestions.length > 0
-        ) {
-          setShowFollowUp(true);
-        }
-
-        haptics.notification(
-          getConfidenceHapticType(getConfidenceTier(result.overallConfidence)),
-        );
-      } catch (err) {
-        if (abortController.signal.aborted || isAbortError(err)) return;
-        setError(analysisErrorMessage(err));
-        haptics.notification(Haptics.NotificationFeedbackType.Error);
-      } finally {
-        if (abortControllerRef.current === abortController) {
-          isUploadingRef.current = false;
-          abortControllerRef.current = null;
-        }
-        // Always clear the spinner: useFocusEffect's cleanup aborts on blur but
-        // the main effect's deps are stable, so it never re-runs on refocus —
-        // a guarded clear would strand the spinner. Harmless no-op if unmounted.
-        setIsAnalyzing(false);
-      }
-    };
-
-    void analyzePhoto();
-    return () => {
-      abortController.abort();
-      if (abortControllerRef.current === abortController) {
-        isUploadingRef.current = false;
-        abortControllerRef.current = null;
-      }
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- one-shot analysis on mount; haptics object is unstable (new ref each render), intentConfig derived from intent
-  }, [imageUri, intent]);
 
   const handleEditFood = (
     index: number,
@@ -318,9 +279,9 @@ export function usePhotoAnalysis(imageUri: string, intent: PhotoIntent) {
   );
 
   const handleFollowUpAnswer = async (question: string, answer: string) => {
-    // No session id means refinement is impossible — skip the follow-up flow
-    // rather than ship a null session into the request.
-    if (!analysisResult?.sessionId) {
+    // Without a session, or once the server has forgotten it, refinement is
+    // impossible: skip the follow-up flow rather than ask for it.
+    if (!analysisResult?.sessionId || !canStillAsk(photo)) {
       setShowFollowUp(false);
       return;
     }
@@ -359,7 +320,7 @@ export function usePhotoAnalysis(imageUri: string, intent: PhotoIntent) {
   const handleLogSelected = async () => {
     if (!analysisResult || selectedItems.size === 0 || isPrepPending) return;
     if (!analysisResult.sessionId) {
-      setError("Analysis session expired. Please retake the photo.");
+      setSaveError("Analysis session expired. Please retake the photo.");
       haptics.notification(Haptics.NotificationFeedbackType.Error);
       return;
     }
@@ -377,6 +338,7 @@ export function usePhotoAnalysis(imageUri: string, intent: PhotoIntent) {
       })
       .filter((pm) => pm.method !== "As Served");
 
+    setSaveError(null);
     setIsConfirming(true);
     let duplicate = false;
     try {
@@ -411,7 +373,7 @@ export function usePhotoAnalysis(imageUri: string, intent: PhotoIntent) {
       // Never surface err.message — it can carry raw server or network text.
       // /api/photos/confirm emits RATE_LIMITED (crudRateLimit); everything
       // else (validation, storage, network, missing token) is generic.
-      setError(
+      setSaveError(
         err instanceof ApiError && err.code === ErrorCode.RATE_LIMITED
           ? "Too many requests. Please wait a moment and try again."
           : "Couldn't save this meal. Please try again.",
@@ -421,6 +383,13 @@ export function usePhotoAnalysis(imageUri: string, intent: PhotoIntent) {
       // The first request still owns the button state.
       if (!duplicate) setIsConfirming(false);
     }
+  };
+
+  /** Try again: what failed, not everything before it. */
+  const handleRetry = () => {
+    if (photo?.error && !photo.retake) retryPhoto(imageUri);
+    else if (saveError && analysisResult?.sessionId) void handleLogSelected();
+    else navigation.goBack();
   };
 
   const handleDone = () => {
@@ -477,6 +446,7 @@ export function usePhotoAnalysis(imageUri: string, intent: PhotoIntent) {
     handleFollowUpAnswer,
     handleSkipFollowUp,
     handleLogSelected,
+    handleRetry,
     handleDone,
     handleGenerateRecipe,
     selectedFoods,

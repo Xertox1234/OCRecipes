@@ -155,22 +155,36 @@ describe("noteCoachReplyFinished", () => {
   });
 
   it.each([
-    ["opened", (client: QueryClient) => void viewCoachConversation(client, 5)],
-    ["deleted", (client: QueryClient) => clearCoachReplyUnread(client, 5)],
-    ["deleted with all", clearAllCoachRepliesUnread],
-  ])("takes the answer off the pill when its chat is %s", (_how, see) => {
+    [
+      "opened",
+      (client: QueryClient) => void viewCoachConversation(client, 5),
+      ["Answered 8"],
+    ],
+    [
+      "deleted",
+      (client: QueryClient) => clearCoachReplyUnread(client, 5),
+      ["Answered 8"],
+    ],
+    ["deleted with all", clearAllCoachRepliesUnread, []],
+  ])("takes the answer off the pill when its chat is %s", (_how, see, left) => {
     clearJobs();
     const { queryClient } = createQueryWrapper();
-    const answered = (conversationId: number) =>
-      settleJob(startJob({ kind: "reply", words: "Answering" }), {
-        state: "ready",
-        words: "Answered",
+    const answering = (conversationId: number) =>
+      startJob({
+        kind: "reply",
+        words: "Answering",
         target: { kind: "reply", conversationId },
       });
-    answered(5);
-    startJob({ kind: "reply", words: "Answering" });
+    for (const conversationId of [5, 8])
+      settleJob(answering(conversationId), {
+        state: "ready",
+        words: `Answered ${conversationId}`,
+        target: { kind: "reply", conversationId },
+      });
+    // The next answer in the same chat is still being written.
+    answering(5);
     see(queryClient);
-    expect(getJobs().map((job) => job.words)).toEqual(["Answering"]);
+    expect(getJobs().map((job) => job.words)).toEqual([...left, "Answering"]);
   });
 });
 

@@ -18,7 +18,7 @@ vi.mock("@/hooks/useGenerateRecipeInBackground", () => ({
 
 // Tapping Generate hands the request to the background hook and closes the
 // sheet at once (spec 2026-10-17 recipe-generate-argon-background-completion
-// §5); the toast and Profile dot carry the result. One generation at a time.
+// §5); the pill and the dot on You carry the result. One generation at a time.
 describe("RecipeGenerationModal — Generate lets go", () => {
   function renderSheet(onClose = vi.fn()) {
     const { queryClient, wrapper } = createQueryWrapper();

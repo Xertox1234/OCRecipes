@@ -33,6 +33,16 @@ export function openJob(queryClient: QueryClient, target: JobTarget): boolean {
         { pop: true },
       );
       break;
+    case "photo": {
+      const { imageUri, intent } = target;
+      // `pop`: back to its page if that is still there, under another.
+      navigationRef.navigate(
+        "PhotoAnalysis",
+        { imageUri, intent },
+        { pop: true },
+      );
+      break;
+    }
   }
   return true;
 }

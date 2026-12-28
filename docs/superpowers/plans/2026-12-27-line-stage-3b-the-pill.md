@@ -136,35 +136,39 @@ No E2E flow uses their words (searched 2026-12-27).
 
 ```ts
 export interface PhotoJob {
-  /** The same id as in the list of jobs. */
-  id: string;
-  imageUri: string;
   intent: PhotoIntent;
-  /** The server's whole answer once it is there, or the fixed words for what went wrong. */
   result: PhotoAnalysisResponse | null;
+  /** Fixed words for what went wrong. */
   error: string | null;
+  /** Reading this same picture again can't work. */
+  retake: boolean;
+  /** Until when the server can still refine it. */
+  askUntil: number;
 }
-/** The job for this picture: the one under way if there is one, so nothing is uploaded twice. */
-export function readPhoto(imageUri: string, intent: PhotoIntent): PhotoJob;
-export function usePhotoJob(id: string): PhotoJob | null;
-export function retryPhoto(id: string): void;
-/** Stops it if it is running, and deletes the picture. */
-export function endPhotoJob(id: string): void;
-/** At start: pictures of jobs the app was closed in the middle of. */
+/** A page about this picture is there; returns what to do when it closes. */
+export function holdPhoto(imageUri: string, intent: PhotoIntent): () => void;
+export function usePhotoJob(imageUri: string): PhotoJob | null;
+export function retryPhoto(imageUri: string): void;
+export function canStillAsk(photo: PhotoJob | null): boolean;
+/** At start: pictures of an app that was closed in the middle. */
 export function deleteLeftPictures(): Promise<void>;
 ```
 
-The page calls `readPhoto` instead of uploading by itself. The pill opens `PhotoAnalysis` with the same picture and intent, so the page finds the
+Built this way instead of with `readPhoto` and `endPhotoJob`: the page only says that it is there and that it closed, and the job decides
+what goes. The list of jobs got `forget` for a result put away unopened. `PhotoAnalysis` has `getId`, so each picture has its own page.
+Try again after a failed log now logs again; it used to close the page.
+
+The page calls `holdPhoto` and reads `usePhotoJob` instead of uploading by itself. The pill opens `PhotoAnalysis` with the same picture and intent, so the page finds the
 job. Today the clean-up runs whenever another page covers this one, not only on closing; it moves to closing.
 
-- [ ] Failing tests: closing the page while it reads keeps the request and the picture; the pill opens the page with the result already
+- [x] Failing tests: closing the page while it reads keeps the request and the picture; the pill opens the page with the result already
       there, and nothing is uploaded again; closing a page that shows its result drops the job and deletes the picture; a failure says
       "Couldn't read your photo" and opens the page with Try again, using the same picture; signing out cancels and deletes; opening another page
       over this one and coming back keeps the picture and the result; a picture left by a closed app is deleted at the next start; a result that
-      lands after someone else signed in is thrown away (compare the token, as `sessionMatch` does).
-- [ ] A result nobody opens stays until it is opened, put away, or the app closes, as a receipt's does. From 30 minutes after it was made
+      lands after someone else signed in is thrown away (signing out ends every photo; not by the token, which a changed password renews).
+- [x] A result nobody opens stays until it is opened, put away, or the app closes, as a receipt's does. From 30 minutes after it was made
       the page skips the follow-up questions; logging works as before. Failing test first for both.
-- [ ] The page keeps today's words for limits and errors.
+- [x] The page keeps today's words for limits and errors.
 
 ## PR 3: reading a receipt goes on
 

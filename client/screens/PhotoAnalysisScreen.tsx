@@ -9,7 +9,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useHeaderHeight } from "@react-navigation/elements";
-import { useNavigation, useRoute, RouteProp } from "@react-navigation/native";
+import { useRoute, RouteProp } from "@react-navigation/native";
 import { Feather } from "@expo/vector-icons";
 import Animated, { FadeInUp, FadeIn } from "react-native-reanimated";
 
@@ -32,17 +32,11 @@ import { listStaggerMaxIndex } from "@/constants/animations";
 import { RecipeGenerationModal } from "@/components/RecipeGenerationModal";
 import { usePhotoAnalysis } from "@/hooks/usePhotoAnalysis";
 import type { RootStackParamList } from "@/navigation/RootStackNavigator";
-import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { useDelayedLoadingAnnouncement } from "@/hooks/useDelayedLoadingAnnouncement";
 import { ConfidenceBadge } from "@/components/photo-analysis/ConfidenceBadge";
 import { FoodItemCard } from "@/components/photo-analysis/FoodItemCard";
 import { AnalysisErrorBanner } from "@/components/photo-analysis/AnalysisErrorBanner";
 import { FollowUpModal } from "@/components/photo-analysis/FollowUpModal";
-
-type PhotoAnalysisScreenNavigationProp = NativeStackNavigationProp<
-  RootStackParamList,
-  "PhotoAnalysis"
->;
 
 type PhotoAnalysisRouteProp = RouteProp<RootStackParamList, "PhotoAnalysis">;
 
@@ -52,7 +46,6 @@ export default function PhotoAnalysisScreen() {
   const keyboardPush = useKeyboardPush();
   const { theme } = useTheme();
   const { reducedMotion } = useAccessibility();
-  const navigation = useNavigation<PhotoAnalysisScreenNavigationProp>();
   const route = useRoute<PhotoAnalysisRouteProp>();
 
   const { imageUri, intent } = route.params;
@@ -85,6 +78,7 @@ export default function PhotoAnalysisScreen() {
     handleFollowUpAnswer,
     handleSkipFollowUp,
     handleLogSelected,
+    handleRetry,
     handleDone,
     handleGenerateRecipe,
     selectedFoods,
@@ -200,10 +194,7 @@ export default function PhotoAnalysisScreen() {
 
           {/* Error State */}
           {error && (
-            <AnalysisErrorBanner
-              message={error}
-              onRetry={() => navigation.goBack()}
-            />
+            <AnalysisErrorBanner message={error} onRetry={handleRetry} />
           )}
 
           {/* Analysis Results */}

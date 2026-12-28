@@ -1,5 +1,7 @@
 import { useSyncExternalStore } from "react";
 
+import type { PhotoIntent } from "@shared/constants/preparation";
+
 /*
  * What the app is working on, kept outside the pages, so closing a page
  * doesn't lose its job. `JobPill` shows the one that matters most.
@@ -13,12 +15,13 @@ export type JobTarget =
   | { kind: "reply"; conversationId: number }
   | { kind: "recipe"; recipeId: number }
   | { kind: "draft" }
-  | { kind: "saved" };
+  | { kind: "saved" }
+  | { kind: "photo"; imageUri: string; intent: PhotoIntent };
 
 /** What the job of answering in one conversation is about. */
 export const replyTopic = (conversationId: number) => `reply:${conversationId}`;
 
-export type JobKind = "reply" | "recipe" | "draft";
+export type JobKind = "reply" | "recipe" | "draft" | "photo";
 
 export interface Job {
   id: string;
@@ -35,6 +38,7 @@ export interface Job {
 
 interface Kept extends Job {
   cancel?: () => void;
+  forget?: () => void;
   /** Its end has been felt and said. */
   told: boolean;
   /** Swiped away while it ran: back when it ends. */
@@ -65,15 +69,29 @@ function tell(): void {
 
 export function startJob({
   cancel,
+  forget,
   ...job
 }: Pick<Job, "kind" | "words" | "topic" | "target"> & {
   /** Stops the work. Called only when the person signs out. */
   cancel?: () => void;
+  /**
+   * It had ended and nobody will open it: put away, or the person signed out.
+   * For what it made that is kept nowhere else.
+   */
+  forget?: () => void;
 }): string {
   const id = `${job.kind}-${++made}`;
   change([
     ...jobs.filter((old) => !job.topic || old.topic !== job.topic),
-    { ...job, id, state: "running", cancel, told: false, putAway: false },
+    {
+      ...job,
+      id,
+      state: "running",
+      cancel,
+      forget,
+      told: false,
+      putAway: false,
+    },
   ]);
   return id;
 }
@@ -93,18 +111,25 @@ export function dropJobs(gone: (job: Job) => boolean): void {
   if (jobs.some(gone)) change(jobs.filter((job) => !gone(job)));
 }
 
+/** It runs, or it ended and has not been seen. */
+export function hasJob(id: string): boolean {
+  return jobs.some((job) => job.id === id);
+}
+
 export function dropJob(id: string): void {
   dropJobs((job) => job.id === id);
 }
 
 /** Swiped off the pill. What it made stays where it is kept. */
 export function putAway(id: string): void {
+  const ended = jobs.find((job) => job.id === id && job.state !== "running");
   change(
     jobs.flatMap((job) => {
       if (job.id !== id) return [job];
       return job.state === "running" ? [{ ...job, putAway: true }] : [];
     }),
   );
+  ended?.forget?.();
 }
 
 /**
@@ -152,10 +177,24 @@ export function usePagesCovered(): boolean {
   return useSyncExternalStore(subscribe, () => covers > 0);
 }
 
+const cleaners = new Set<() => void>();
+
+/**
+ * For what a job made that outlives its place in the list, such as a result a
+ * page still shows: `clean` runs with every `clearJobs`. The other way round,
+ * signing out would have to load the code of every kind of job.
+ */
+export function onJobsCleared(clean: () => void): void {
+  cleaners.add(clean);
+}
+
 export function clearJobs(): void {
-  const running = jobs.filter((job) => job.state === "running");
+  const all = jobs;
   change([]);
-  running.forEach((job) => job.cancel?.());
+  all.forEach((job) =>
+    job.state === "running" ? job.cancel?.() : job.forget?.(),
+  );
+  cleaners.forEach((clean) => clean());
 }
 
 const RANK = { ready: 2, failed: 1, running: 0 } as const;

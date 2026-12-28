@@ -145,6 +145,22 @@ describe("jobs", () => {
     expect(done).not.toHaveBeenCalled();
   });
 
+  it("lets go of what nobody will open: put away or signed out once it ended", () => {
+    const [one, two, three] = [vi.fn(), vi.fn(), vi.fn()];
+    const a = start("a", { forget: one });
+    putAway(a);
+    expect(one).not.toHaveBeenCalled();
+    ready(a);
+    putAway(a);
+    expect(one).toHaveBeenCalledOnce();
+    ready(start("b", { forget: two }));
+    start("c", { forget: three });
+    clearJobs();
+    expect(two).toHaveBeenCalledOnce();
+    expect(three).not.toHaveBeenCalled();
+    expect(one).toHaveBeenCalledOnce();
+  });
+
   it("tells whoever shows it", () => {
     const { result } = renderHook(() => useJobs());
     expect(result.current).toEqual([]);
