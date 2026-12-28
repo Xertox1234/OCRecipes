@@ -21,7 +21,7 @@ created: 2026-12-28
 
 ## Root Cause
 
-`pillFor(jobs)` returns a new object each time, and nothing kept it between renders, so the comparison was never equal. The React Compiler does not help here: it gave `live` no place in its cache. A `useMemo` on the jobs would have stopped the loop too, but only for as long as its inputs hold still. Vitest doesn't run the compiler, so the app and the tests don't fail alike: the first test written for this passed without the fix.
+`pillFor(jobs)` returns a new object each time, and nothing kept it between renders, so the comparison was never equal. The React Compiler does not help here: it gave `live` no place in its cache. In a probe on react-dom, the same code ran into the error without a `useMemo` and settled after two renders with one. The first test written for this passed without the fix, so watch it fail first.
 
 ## Solution
 

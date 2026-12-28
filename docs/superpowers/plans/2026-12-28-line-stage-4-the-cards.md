@@ -19,21 +19,22 @@ build, no database change. One small server change (PR 7).
 
 ## What the owner will see change
 
-| Card                              | Arrives as                                                     | Parts                                                | Under it                                         |
-| --------------------------------- | -------------------------------------------------------------- | ---------------------------------------------------- | ------------------------------------------------ |
-| Recipe                            | A row: photo, title, minutes, calories, protein                | Servings, Ingredients, Steps, Plan it or shop for it | Try again, Save, Make                            |
-| Food you typed                    | A row naming the food, calories, meal and day                  | Foods, Meal                                          | Slide to log                                     |
-| Food photo                        | The same, with a calorie range and "Estimated from your photo" | Foods, How much, Oil or butter, Meal                 | Slide to log, Just curious                       |
-| Groceries, new                    | A row if it can name them all, otherwise open at Items         | Items, Which list                                    | Add                                              |
-| Pantry changes                    | The same; always open when something is removed                | Changes                                              | Save                                             |
-| Plan, new                         | Open at Meals, unless one row can name them all                | Meals, Shopping                                      | Save                                             |
-| Goals, allergy, family, reminders | Always open                                                    | One part each                                        | Save                                             |
-| Grocery list                      | A row: list name, how much is in the cart                      | To buy, Got it                                       | Open the full list                               |
-| Week plan                         | A row: how many meals, three small pictures                    | One for each day that has a meal                     | Open the week, Shop for it                       |
-| Today                             | A row: calories left, a ring                                   | Eaten, Planned, Protein carbs and fat                | Nothing; "Log it" stays beside each planned meal |
-| Progress                          | A row: average a day, seven small bars                         | This week, Two weeks                                 | Nothing                                          |
-| A recipe the Coach wrote          | A row, as for a recipe                                         | Ingredients, Steps                                   | Today's Save, heart and Open recipe              |
-| Everything else                   | As today, with the outline in place of the sand fill           | None                                                 | As today                                         |
+| Card                              | Arrives as                                                                                                                            | Parts                                                | Under it                                         |
+| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------- | ------------------------------------------------ |
+| Recipe                            | A row: photo, title, minutes, calories, protein                                                                                       | Servings, Ingredients, Steps, Plan it or shop for it | Try again, Save, Make                            |
+| Food you typed                    | A row naming the food, calories, meal and day                                                                                         | Foods, Meal                                          | Slide to log                                     |
+| Food photo                        | The same, with a calorie range and "Estimated from your photo"                                                                        | Foods, How much, Oil or butter, Meal                 | Slide to log, Just curious                       |
+| Groceries, new                    | A row if it can name them all, otherwise open at Items                                                                                | Items, Which list                                    | Add                                              |
+| Pantry changes                    | The same; always open when something is removed                                                                                       | Changes                                              | Save                                             |
+| Plan, new                         | Open at Meals, unless one row can name them all                                                                                       | Meals, Shopping                                      | Save                                             |
+| Goals, allergy, family, reminders | Always open                                                                                                                           | One part each                                        | Save                                             |
+| Grocery list                      | A row: list name, how much is in the cart                                                                                             | To buy, Got it                                       | Open the full list                               |
+| Week plan                         | A row: how many meals, three small pictures                                                                                           | One for each day that has a meal                     | Open the week, Shop for it                       |
+| Today                             | A row: calories left, a ring                                                                                                          | Eaten, Planned, Protein carbs and fat                | Nothing; "Log it" stays beside each planned meal |
+| Progress                          | A row: average a day, seven small bars                                                                                                | This week, Two weeks                                 | Nothing                                          |
+| A recipe the Coach wrote          | A row, as for a recipe                                                                                                                | Ingredients, Steps                                   | Today's Save, heart and Open recipe              |
+| Everything else                   | As today, with the outline in place of the sand fill                                                                                  | None                                                 | As today                                         |
+| Outside the chat                  | The recipe chat's card, the cooking panel, and the grey lines while the full week and the full grocery list load get the same outline | None                                                 | As today                                         |
 
 ## Global constraints
 
@@ -130,14 +131,17 @@ frame, so the box would trail behind it.
 
 - [ ] **Step 1: Look first.** Put an `ExpandCard` in `CoachCardHost` with a temporary mark, and open and close a tall part on the
       simulator and the emulator. Write down what trails or is cut off.
-- [ ] **Step 2: Failing test** in `kit/__tests__/morph.test.tsx`: the box has a layout animation only from a stage change until
+- [ ] **Step 2: Only if Step 1 shows the box trailing: failing test** in `kit/__tests__/morph.test.tsx`: the box has a layout animation only from a stage change until
       that change has settled, and none at rest.
 - [ ] **Step 3: Failing test** in `coach/__tests__/CoachCardHost.test.tsx`: opening a folded older card sends the focus to the
       card's row (an accessible button), and to the old wrapper only for a card with no row.
 - [ ] **Step 4: Implement.** The host passes `cardKey` (`messageId-place`, or a save card's `cardId`) and a `rowRef` through
       `BlockRenderer`. Older cards stay one `Receipt` line and open as today, read-only: `start="headings"`, no actions.
       This is the first of the three places in `todos/P2-2026-12-25-coach-cards-lose-talkback-focus-when-opened.md`.
-- [ ] **Step 5: Commit** `fix(coach): an opened card takes the screen reader with it`.
+- [ ] **Step 5: Failing test** `coach/blocks/__tests__/living-caption-utils.test.ts`: `sayAsOfReply(saidOn: string, today: string): boolean`
+      is false on the reply's own day and true from the next. The host passes `saidOn`, the local day of the message's `createdAt`, because
+      the grocery and week cards carry no date. The cards take it up in PRs 4 to 7.
+- [ ] **Step 6: Commit** `fix(coach): an opened card takes the screen reader with it`.
 
 ### Task 3: The chat keeps the card in view
 
@@ -162,8 +166,10 @@ keepInView: (heading: ViewInstance, partHeight: number) => void;
 
 - [ ] **Step 1: Failing test:** a part that fits gives 0; one 80 below the screen gives 80; one taller than the screen puts the
       heading at the top and no further; a heading already above the top gives a negative number that brings it back.
-- [ ] **Step 2: Failing test** in `CoachHomeScreen`'s tests: while a card is open the list gets `stay`; sending a message lets
-      it go, so the next answer is followed as today.
+- [ ] **Step 2: Failing test** in `CoachHomeScreen`'s tests: pressing a card's row or heading makes the list `stay`, and it is a press
+      that does it, not a card being open: what is open is remembered for good. It lets go when any new exchange starts (typed,
+      spoken, a suggestion, a card's question, a voice call, a nudge) and when the chat is back at its end. A card left open never stops
+      the next answer from being followed.
 - [ ] **Step 3: Implement** over today's `stay` (it does the same for an older reply's menu). `ExpandCard`'s `onOpenChange` hands over the
       heading and the part's height once it is known.
 - [ ] **Step 4: Commit** `feat(coach): the chat holds still while a card opens`.
@@ -198,11 +204,13 @@ than one recipe: a card's button must not take another card away.
     recipe that was already saved does not.
   - **Try again** shows only when the context has a value.
   - Read-only (an older reply): the parts open, and nothing is under the card or in its last part except "Open the recipe page".
-- [ ] **Step 2: Implement.** The recipe is read when a live card arrives, not when it opens, so the counts and Make are there at once.
+- [ ] **Step 2: Failing test** in `coach/__tests__/CoachHomeReply.test.tsx`: the context holds `onRetry` on the newest reply with one recipe; it is
+      empty with two recipes, on an older reply, once something was kept, and where the menu has no Try again.
+- [ ] **Step 3: Implement.** The recipe is read when a live card arrives, not when it opens, so the counts and Make are there at once.
       Same query key as the recipe page. Drop the "Show recipe" toggle and the wide photo.
-- [ ] **Step 3: Look** on the simulator and the emulator: a long recipe, no photo, the largest text, light and dark, Reduce Motion,
+- [ ] **Step 4: Look** on the simulator and the emulator: a long recipe, no photo, the largest text, light and dark, Reduce Motion,
       TalkBack, a failed read.
-- [ ] **Step 4:** Commit, review, open PR 1.
+- [ ] **Step 5:** Commit, review, open PR 1.
 
 ### Stop: both phones
 
@@ -244,7 +252,8 @@ export function saveCardStart(block: WriteCardBlock): {
 
 - [ ] **Step 1: Failing test** `save-card-parts.test.ts`: "2 large eggs, 1 toast" with "340 cal · Breakfast · Today" says it all; five
       foods, or one name of 60 letters, doesn't, and starts at Foods with `needsSeen: ["foods"]`; a pantry row with `remove`, or a `use`
-      with `all`, always starts open; goals, allergy, family and reminders always start open; the start is worked out from
+      with `all`, always starts open; goals, allergy, family and reminders always start open; a plan row with
+      `alreadyPlanned` starts open at Meals, so "Already planned: …" is seen before Save (saving adds beside that meal, it removes nothing); the start is worked out from
       the card as it came, so an edit never moves it.
 - [ ] **Step 2: Failing test** `SaveCardFrame.test.tsx`: no Save until the needed part was seen; Save stays after the card is closed by hand, and
       after the row leaves the list and comes back; "Not saved yet" sits above Save; failure words are today's; a save folds
@@ -317,7 +326,7 @@ allergies and family are untouched. Swapping a meal in a plan card (`alternative
       is until today's 1.5 seconds have passed, and the count changes at once. Deleted, empty, everything in the cart, out of date and failed keep their words.
       "Open the full list" stays under the card. A saved copy that isn't live can be read but not ticked.
 - [ ] **Step 2: Failing test** `SwipeableRow`: with the new `pops` option, the label grows with the drag, and past 100 it pops with
-      `detent` once each way. Without it, the nine other screens that use this row behave as before.
+      `detent` once each way, and letting go there ticks. That moves these rows' limit from today's 80 to 100, so the pop and the tick agree. Without it, the nine other screens that use this row behave as before.
 - [ ] **Step 3: Implement.** The Coach's rows (`GroceryRows`, so the full list too) pass `pops`. Swipe right already ticks and swipe
       left already removes with Undo; both stay (Call 5). Commit, review, open PR 4.
 
@@ -341,8 +350,7 @@ allergies and family are untouched. Swapping a meal in a plan card (`alternative
 - [ ] **Step 1: Failing test** `DayCard.test.tsx`: row "1,170 left" with "830 of 2,000 cal" and a `Ring`; "120 over" when over, never red; "830 cal"
       with no goal. Parts Eaten, Planned, "Protein, carbs and fat". "Log it" and Undo stay on their meals, only on today's card,
       and the numbers roll. `CoachDaySheet`'s own tests pass unchanged.
-- [ ] **Step 2: Implement.** The shared work (reads, log, undo, failure words) moves to a hook both use. The bar on the Today page
-      becomes `control`. Commit, review, open PR 6.
+- [ ] **Step 2: Implement.** The shared work (reads, log, undo, failure words) moves to a hook both use. The Today page looks as it does now. Commit, review, open PR 6.
 
 ## PR 7: progress
 
@@ -383,8 +391,8 @@ export function averageOf(
       it. `Section`'s card tone does too, which changes the composed cards.
 - [ ] **Step 2:** Check text and button contrast on `backgroundRoot` in light and dark, in orange, lemon and all black. The `onSecondary`
       options stay where other screens use them.
-- [ ] **Step 3: Look** at each card once, with the recipe search cards, the recipe chat and the cooking panel, which share the
-      surface.
+- [ ] **Step 3: Look** at each card once, with the recipe search cards, and on the two places outside the chat that share the surface: the recipe chat page
+      and the cooking panel. `Section`'s card tone is used only by the composed cards and the gallery.
 
 ### Task 14: A recipe the Coach wrote
 
@@ -439,6 +447,11 @@ and `OfflineSag` (stage 6). "Try another" and "Shuffle" from the mockup: they ne
 11. **Two things in the design aren't in the app, so they aren't here.** "Not quite" under a food photo doesn't exist: taking out a
     food is the first part instead. A recipe the Coach wrote carries an allergen warning but no full list, so its card has no
     "What it lists" part, which would have to make a promise.
+12. **Undo by sliding back is short.** It works for the moment the tick shows, a little over half a second. After that the card is one line
+    with today's Undo and today's time limit.
+13. **A new recipe card reads its recipe when it arrives,** not when you open it, so it opens at once. That is one small request for each recipe
+    card in the newest reply, inside the limit the recipe page already has (30 a minute, shared with other recipe actions).
+14. **At the first stop, only the recipe card is new.** The other cards still have the sand fill in that update.
 
 ## What this deletes
 
@@ -447,6 +460,6 @@ Approving this plan approves deleting these, with their tests. Only the old Coac
 - `coach/blocks/RecipeCard.tsx`, the old recipe card.
 - `WriteCardShell`, the old save frame. Its `rowDivider` moves to `coach-card-style.ts`.
 - The switches that chose between old and new: `heroCards` in `BlockRenderer`, `home` in `WriteCard` and `PlanWriteCard`, and the old drawings behind them.
-- `PortionRuler`, once the food photo uses the string slider, if nothing else does.
+- `PortionRuler` and its entry in the kit gallery, once the food photo uses the string slider. Nothing else uses it.
 
 Nothing else is deleted.
