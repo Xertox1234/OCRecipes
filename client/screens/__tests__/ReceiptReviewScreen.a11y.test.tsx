@@ -137,6 +137,17 @@ function readThen(end: { state: "ready" | "failed"; result?: unknown }) {
   page.rerender(<ReceiptReviewScreen />);
 }
 
+// The title bar is see-through, so the page itself starts under it.
+it("the list starts below the title bar", () => {
+  mockScan.state = "ready";
+  mockScan.result = aiMilk;
+  renderComponent(<ReceiptReviewScreen />);
+  const page = screen
+    .getByLabelText("Item name: Milk")
+    .closest<HTMLElement>('[aria-modal="true"]');
+  expect(page?.style.paddingTop).toBe("44px");
+});
+
 describe("ReceiptReviewScreen — accessibility", () => {
   it("the loading state is modal and announces loading", () => {
     vi.useFakeTimers();

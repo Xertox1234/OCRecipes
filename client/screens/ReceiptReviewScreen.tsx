@@ -580,7 +580,10 @@ export default function ReceiptReviewScreen() {
 
   return (
     <KeyboardAvoidingView
-      style={[styles.container, { backgroundColor: theme.backgroundDefault }]}
+      style={[
+        styles.container,
+        { backgroundColor: theme.backgroundDefault, paddingTop: headerHeight },
+      ]}
       behavior={Platform.OS === "ios" ? "padding" : "height"}
       keyboardVerticalOffset={headerHeight + keyboardPush}
       accessibilityViewIsModal
