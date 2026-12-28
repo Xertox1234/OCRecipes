@@ -17,6 +17,46 @@ const phone = vi.hoisted(() => ({
   clientHeight: 500,
   scrolls: [] as number[],
 }));
+type Box = { pageY: number; height: number };
+type Laid = { box: () => Box | null };
+vi.mock("react-native-reanimated", async (importOriginal) => {
+  const { useEffect, useState } = await import("react");
+  return {
+    ...(await importOriginal<typeof import("react-native-reanimated")>()),
+    // As on the phone: called with a view it points at it, called with
+    // nothing it hands it over.
+    useAnimatedRef: () =>
+      useState(() => {
+        let at: Laid | null = null;
+        return (next?: Laid) => (next ? (at = next) : at);
+      })[0],
+    measure: (ref: () => Laid | null) => ref()?.box() ?? null,
+    scrollTo: (_ref: unknown, _x: number, y: number) => {
+      phone.scrolls.push(y);
+      phone.scrollTop = y;
+    },
+    useFrameCallback: (look: () => void) => {
+      const [callback] = useState(() => {
+        let timer: number | null = null;
+        const run = () => {
+          callback.look();
+          timer = requestAnimationFrame(run);
+        };
+        return {
+          look,
+          setActive: (active: boolean) => {
+            if (timer !== null) cancelAnimationFrame(timer);
+            timer = active ? requestAnimationFrame(run) : null;
+          },
+        };
+      });
+      useEffect(() => {
+        callback.look = look;
+      });
+      return callback;
+    },
+  };
+});
 vi.mock("@legendapp/list/react-native", () => ({
   LegendList: (props: {
     ref?: React.Ref<object>;
@@ -27,13 +67,15 @@ vi.mock("@legendapp/list/react-native", () => ({
     listProps.current = props;
     React.useImperativeHandle(props.ref, () => ({
       getNativeScrollRef: () => ({
-        ...phone,
+        box: () => ({ pageY: 100, height: phone.clientHeight }),
         getBoundingClientRect: () => ({ top: 100 }),
+        getInnerViewRef: () => ({
+          box: () => ({
+            pageY: 100 - phone.scrollTop,
+            height: phone.scrollHeight,
+          }),
+        }),
       }),
-      scrollToOffset: ({ offset }: { offset: number }) => {
-        phone.scrolls.push(offset);
-        phone.scrollTop = offset;
-      },
       scrollToEnd: vi.fn(),
     }));
     return (
@@ -370,13 +412,11 @@ describe("keeping an opened part in view", () => {
   const laid = { top: 0, part: 0, connected: true };
   const at = (top: () => number, height: () => number) =>
     ({
-      get isConnected() {
-        return laid.connected;
-      },
-      getBoundingClientRect: () => {
-        const y = 100 + top() - phone.scrollTop;
-        return { top: y, bottom: y + height() };
-      },
+      box: () =>
+        laid.connected
+          ? { pageY: 100 + top() - phone.scrollTop, height: height() }
+          : null,
+      getBoundingClientRect: () => ({ top: 100 + top() - phone.scrollTop }),
     }) as unknown as ViewInstance;
   const heading = at(
     () => laid.top,
@@ -418,7 +458,7 @@ describe("keeping an opened part in view", () => {
   beforeEach(() => {
     vi.useFakeTimers();
     Object.assign(phone, { scrollTop: 1500, scrollHeight: 2000, scrolls: [] });
-    Object.assign(laid, { top: 1900, part: 0, connected: true });
+    Object.assign(laid, { top: 1850, part: 0, connected: true });
     onRestAtEnd.mockClear();
   });
   afterEach(() => vi.useRealTimers());
@@ -427,17 +467,18 @@ describe("keeping an opened part in view", () => {
     renderComponent(list());
     press();
     grow(200);
-    expect(shownAt() + 60 + 200).toBe(500);
+    // With the next heading, 48 high.
+    expect(shownAt() + 60 + 200 + 48).toBe(500);
     // Never past what there was to scroll to, and never back.
     expect(phone.scrolls).toEqual([...phone.scrolls].sort((a, b) => a - b));
     expect(phone.scrolls.length).toBeGreaterThan(2);
   });
 
-  it("never lets the heading leave the top", () => {
+  it("never lets the heading go under the day's pill", () => {
     renderComponent(list());
     press();
     grow(1200);
-    expect(shownAt()).toBe(0);
+    expect(shownAt()).toBe(52);
   });
 
   it("scrolls nothing for a part that fits", () => {
@@ -479,7 +520,7 @@ describe("keeping an opened part in view", () => {
     phone.scrollHeight += 100;
     grown();
     frames(2);
-    expect(shownAt() + 60 + 180).toBe(500);
+    expect(shownAt() + 60 + 180 + 48).toBe(500);
     act(() => (listProps.current.onScrollBeginDrag as () => void)());
     phone.scrolls = [];
     laid.part += 100;

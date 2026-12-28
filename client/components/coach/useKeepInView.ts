@@ -1,95 +1,117 @@
-import { type RefObject, useCallback, useEffect, useRef } from "react";
+import { type RefObject, useCallback, useRef } from "react";
 import type { ViewInstance } from "react-native";
 import type { LegendListRef } from "@legendapp/list/react-native";
+import {
+  measure,
+  scrollTo,
+  useAnimatedRef,
+  useFrameCallback,
+  useSharedValue,
+} from "react-native-reanimated";
+import { scheduleOnRN } from "react-native-worklets";
 
 import { scrollToShow } from "./keep-in-view-utils";
 
-/** Frames with nothing moving before it stops looking. */
-const STILL_FRAMES = 20;
-
-interface Kept {
-  heading: ViewInstance;
-  /** What opens: its bottom is what must be seen. */
-  part: ViewInstance;
-  /** Where on the screen the heading was pressed. */
-  pressedAt: number;
-}
+/** The day's pill floats over the top of the chat. */
+const TOP_CLEAR = 52;
+/** Under a part, the next heading shows too: there is more to open. */
+const NEXT_HEADING = 48;
+/** Frames with nothing moving before it stops looking: a long part takes a
+ * while to be drawn before it opens. */
+const STILL_FRAMES = 60;
 
 /**
  * Keeps a pressed heading where it is while its part opens or closes, and
  * scrolls only as far as the part needs. It follows what is laid out, frame by
  * frame: a part above can close by as much as this one opens, which changes no
- * height the list would report. A part that loads later goes on from
- * `resume`. The user's own scroll ends it (`stop`).
+ * height the list would report. On the UI thread, where those spaces move: a
+ * few frames late, the heading would shoot up and drift back. A part that
+ * loads later goes on from `resume`. The user's own scroll ends it (`stop`).
  */
 export function useKeepInView(list: RefObject<LegendListRef | null>) {
-  const kept = useRef<Kept | null>(null);
-  const frame = useRef<number | null>(null);
+  const heading = useAnimatedRef<ViewInstance>();
+  /** What opens: its bottom is what must be seen. */
+  const part = useAnimatedRef<ViewInstance>();
+  const view = useAnimatedRef<ViewInstance>();
+  const content = useAnimatedRef<ViewInstance>();
+  /** Where in the chat's window the heading was pressed. */
+  const pressedAt = useSharedValue(0);
+  const sent = useSharedValue<number | null>(null);
+  /** The frame before, to tell when nothing moves any more. */
+  const before = useSharedValue({ place: 0, height: 0 });
+  const still = useSharedValue(0);
+  const kept = useRef(false);
 
-  const rest = useCallback(() => {
-    if (frame.current !== null) cancelAnimationFrame(frame.current);
-    frame.current = null;
+  const forget = useCallback(() => {
+    kept.current = false;
   }, []);
+
+  const look = useFrameCallback(() => {
+    if (still.get() >= STILL_FRAMES) return;
+    const v = measure(view);
+    const c = measure(content);
+    const h = measure(heading);
+    const p = measure(part);
+    if (!v || !c || !h || !p) {
+      still.set(STILL_FRAMES);
+      scheduleOnRN(forget);
+      return;
+    }
+    const start = pressedAt.get();
+    // In the chat's own space, so a scroll that is not in yet can't count
+    // twice.
+    const place = h.pageY - c.pageY;
+    const partHeight = p.pageY + p.height - h.pageY;
+    const shift = scrollToShow({
+      headingTop: start,
+      partBottom: start + partHeight + NEXT_HEADING,
+      viewTop: 0,
+      viewHeight: v.height,
+      topClear: TOP_CLEAR,
+    });
+    const end = Math.max(0, c.height - v.height);
+    const to = Math.min(end, Math.max(0, place - (start - shift)));
+    if (Math.abs(to - (sent.get() ?? v.pageY - c.pageY)) >= 0.5) {
+      sent.set(to);
+      scrollTo(view, 0, to, false);
+    }
+    const last = before.get();
+    const rests =
+      Math.abs(place - last.place) < 0.5 &&
+      Math.abs(partHeight - last.height) < 0.5;
+    still.set(rests ? still.get() + 1 : 0);
+    before.set({ place, height: partHeight });
+  }, false);
+
   const stop = useCallback(() => {
-    kept.current = null;
-    rest();
-  }, [rest]);
-  useEffect(() => stop, [stop]);
+    kept.current = false;
+    look.setActive(false);
+  }, [look]);
 
   const resume = useCallback(() => {
-    if (!kept.current || frame.current !== null) return;
-    let still = 0;
-    let before = "";
-    let sent: number | null = null;
-    const look = () => {
-      frame.current = null;
-      const k = kept.current;
-      const view = list.current?.getNativeScrollRef();
-      if (!k || !view || !k.heading.isConnected || !k.part.isConnected) {
-        kept.current = null;
-        return;
-      }
-      const viewTop = view.getBoundingClientRect().top;
-      const headingTop = k.heading.getBoundingClientRect().top;
-      const partHeight = k.part.getBoundingClientRect().bottom - headingTop;
-      const shift = scrollToShow({
-        headingTop: k.pressedAt,
-        partBottom: k.pressedAt + partHeight,
-        viewTop: 0,
-        viewHeight: view.clientHeight,
-      });
-      // In the list's own space, so a scroll that is not in yet can't count
-      // twice: both numbers are from the same moment.
-      const place = headingTop - viewTop + view.scrollTop;
-      const end = Math.max(0, view.scrollHeight - view.clientHeight);
-      const to = Math.min(end, Math.max(0, place - (k.pressedAt - shift)));
-      if (Math.abs(to - (sent ?? view.scrollTop)) >= 1) {
-        sent = to;
-        void list.current?.scrollToOffset({ offset: to, animated: false });
-      }
-      const now = [place, partHeight, end].map(Math.round).join();
-      still = now === before ? still + 1 : 0;
-      before = now;
-      if (still < STILL_FRAMES) frame.current = requestAnimationFrame(look);
-    };
-    frame.current = requestAnimationFrame(look);
-  }, [list]);
+    if (kept.current) still.set(0);
+  }, [still]);
 
   const keep = useCallback(
-    (heading: ViewInstance, part: ViewInstance) => {
-      const view = list.current?.getNativeScrollRef();
-      if (!view) return;
-      rest();
-      kept.current = {
-        heading,
-        part,
-        pressedAt:
-          heading.getBoundingClientRect().top -
-          view.getBoundingClientRect().top,
-      };
-      resume();
+    (pressed: ViewInstance, space: ViewInstance) => {
+      const scroller = list.current?.getNativeScrollRef();
+      const inner = scroller?.getInnerViewRef();
+      if (!scroller || !inner) return;
+      heading(pressed);
+      part(space);
+      view(scroller);
+      content(inner);
+      // Now, as by the first frame it may have moved.
+      pressedAt.set(
+        pressed.getBoundingClientRect().top -
+          scroller.getBoundingClientRect().top,
+      );
+      sent.set(null);
+      still.set(0);
+      kept.current = true;
+      look.setActive(true);
     },
-    [list, rest, resume],
+    [before, content, heading, list, look, part, pressedAt, sent, still, view],
   );
 
   return { keep, resume, stop };

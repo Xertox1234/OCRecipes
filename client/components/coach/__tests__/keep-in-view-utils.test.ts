@@ -1,6 +1,6 @@
 import { scrollToShow } from "../keep-in-view-utils";
 
-const view = { viewTop: 100, viewHeight: 500 };
+const view = { viewTop: 100, viewHeight: 500, topClear: 50 };
 
 describe("scrollToShow", () => {
   it("scrolls nothing when the part fits", () => {
@@ -13,9 +13,15 @@ describe("scrollToShow", () => {
     );
   });
 
-  it("puts the heading of a part taller than the screen at the top, no further", () => {
+  it("puts the heading of a part taller than the screen just under what lies over the top", () => {
     expect(scrollToShow({ headingTop: 400, partBottom: 1400, ...view })).toBe(
-      300,
+      250,
+    );
+  });
+
+  it("leaves a heading alone that is already up there", () => {
+    expect(scrollToShow({ headingTop: 120, partBottom: 1400, ...view })).toBe(
+      0,
     );
   });
 
