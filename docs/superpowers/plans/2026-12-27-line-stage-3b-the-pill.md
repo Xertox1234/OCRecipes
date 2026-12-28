@@ -29,7 +29,8 @@
 | Reading a food photo      | Stops, and the picture is deleted (`usePhotoAnalysis`) | Nowhere                      |
 | Reading a receipt         | Stops (`useReceiptScan`)                               | Nowhere                      |
 
-The server forgets a food photo's reading 30 minutes after it is made (`SESSION_TIMEOUT`). After that it can be seen but not logged.
+The server forgets a food photo's reading 30 minutes after it is made (`SESSION_TIMEOUT`). After that it can still be seen
+and logged; only its follow-up questions no longer work, and the log has no confidence score.
 It keeps three unlogged readings per person and frees one only when it is logged or 30 minutes old. That is so today too, so going on adds no new
 limit: a fourth photo gets today's "Too many scans in progress". It reads one receipt at a time per person.
 
@@ -39,7 +40,7 @@ limit: a fourth photo gets today's "Too many scans in progress". It reads one re
 2. Two jobs finish while you are away: both can be opened, neither is lost.
 3. The job finishes in the moment the page closes: one pill or one page, never both, never neither.
 4. The picture is deleted exactly once, after the job is finished with and not before. If the app is closed in the middle, the next start deletes it.
-5. A photo result opened after 29 minutes and logged after 31: the page says what happened and offers a new photo.
+5. A photo result opened after 31 minutes: it shows, it can be logged, and it asks no follow-up questions, because the server would refuse the answers.
 
 ---
 
@@ -150,7 +151,8 @@ job. Today the clean-up runs whenever another page covers this one, not only on 
       "Couldn't read your photo" and opens the page with Try again, using the same picture; signing out cancels and deletes; opening another page
       over this one and coming back keeps the picture and the result; a picture left by a closed app is deleted at the next start; a result that
       lands after someone else signed in is thrown away (compare the token, as `sessionMatch` does).
-- [ ] 25 minutes after it is ready, an unopened result goes. The pill says "Photo no longer available" once, then leaves.
+- [ ] A result nobody opens stays until it is opened, put away, or the app closes, as a receipt's does. From 30 minutes after it was made
+      the page skips the follow-up questions; logging works as before. Failing test first for both.
 - [ ] The page keeps today's words for limits and errors.
 
 ## PR 3: reading a receipt goes on
@@ -174,7 +176,8 @@ job. Today the clean-up runs whenever another page covers this one, not only on 
 1. The pill sits at the top of the page in front and pushes the page down. Camera pages, and windows over the whole app (a picker, a question), don't show it. Today, Plan and Grocery over the chat show it as their first row.
 2. It stays until you open it or swipe it away. Today's messages leave after five seconds.
 3. With two results waiting you see the newest and "and 1 more".
-4. A food photo's result that nobody opens is dropped after 25 minutes, because the server forgets it at 30.
+4. A food photo's result stays until you open it, swipe it away or close the app. (Corrected after approval: this said it is dropped after 25
+   minutes because the server forgets it at 30. Review found that it can still be logged after that, so nothing is dropped.)
 5. Signing out stops every job and deletes its pictures.
 6. The three "ready" messages are deleted: `CoachReplyToastBridge`, `GeneratedRecipeToastBridge`, `RecipeDraftToastBridge`.
 7. If you leave while a food photo is still uploading, it is now read and counts toward the day's tries. Today it is dropped and costs nothing.
