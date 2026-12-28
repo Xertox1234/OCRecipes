@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { ErrorCode } from "@shared/constants/error-codes";
-import { scanReceipt } from "../receipt-scan";
+import { SCAN_TIMEOUT_MS, scanReceipt } from "../receipt-scan";
 import { File as MockExpoFile } from "../../../test/mocks/expo-file-system";
 
 const {
@@ -102,6 +102,33 @@ describe("scanReceipt", () => {
     expect(fetchMock).not.toHaveBeenCalled();
     expect(mockCompressImage).toHaveBeenCalledOnce();
   });
+
+  // Android has no read timeout, and the next receipt waits for this one.
+  it.each(["the request", "the body of the answer"])(
+    "gives up when %s never ends",
+    async (stuck) => {
+      vi.useFakeTimers();
+      try {
+        const never = new Promise<never>(() => {});
+        let sent: AbortSignal | null | undefined;
+        vi.stubGlobal("fetch", (_url: string, init: RequestInit) => {
+          sent = init.signal;
+          return stuck === "the request"
+            ? never
+            : Promise.resolve({ ok: true, json: () => never });
+        });
+        const outcome = scan(["file://a.jpg"]).catch((e: unknown) => e);
+        await vi.advanceTimersByTimeAsync(SCAN_TIMEOUT_MS - 1);
+        expect(sent?.aborted).toBe(false);
+        await vi.advanceTimersByTimeAsync(1);
+        expect(await outcome).toMatchObject({ name: "TimeoutError" });
+        expect(sent?.aborted).toBe(true);
+        expect(mockCleanupImage).toHaveBeenCalledWith("file://compressed.jpg");
+      } finally {
+        vi.useRealTimers();
+      }
+    },
+  );
 
   it("keeps the server's code and status", async () => {
     vi.stubGlobal(

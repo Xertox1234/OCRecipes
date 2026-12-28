@@ -7,7 +7,8 @@ import ReceiptReviewScreen from "../ReceiptReviewScreen";
 // The on-device OCR text shows as an instant preview while the AI scan runs,
 // and a later AI result that replaces it says so with a toast.
 
-const { mockRoute, mockScan, mockStop } = vi.hoisted(() => ({
+const { mockRoute, mockScan, mockStop, mockAdd } = vi.hoisted(() => ({
+  mockAdd: { onAdded: undefined as (() => void) | undefined },
   mockStop: vi.fn(),
   mockRoute: {
     value: { photoUris: ["file://r.jpg"] } as {
@@ -64,7 +65,10 @@ vi.mock("@/hooks/useReceiptScan", () => ({
     retry: vi.fn(),
     stop: mockStop,
   }),
-  useReceiptConfirm: () => ({ mutate: vi.fn(), isPending: false }),
+  useReceiptConfirm: (onAdded?: () => void) => {
+    mockAdd.onAdded = onAdded;
+    return { mutate: vi.fn(), isPending: false };
+  },
 }));
 
 // Four priced lines: the parser's confidence is items / 8, and the preview
@@ -163,7 +167,7 @@ describe("ReceiptReviewScreen — local OCR preview", () => {
   });
 
   // Its pill would offer the same food again.
-  it("adding the quick list stops the reading", () => {
+  it("the quick list stops the reading once it was added, not before", () => {
     mockRoute.value = {
       photoUris: ["file://r.jpg"],
       ocrTexts: FOUR_ITEM_RECEIPT,
@@ -171,6 +175,9 @@ describe("ReceiptReviewScreen — local OCR preview", () => {
     renderComponent(<ReceiptReviewScreen />);
     expect(mockStop).not.toHaveBeenCalled();
     fireEvent.click(screen.getByLabelText("Add 4 items to pantry"));
+    // It can still fail, and then the AI's list is the better one.
+    expect(mockStop).not.toHaveBeenCalled();
+    mockAdd.onAdded?.();
     expect(mockStop).toHaveBeenCalledOnce();
   });
 });

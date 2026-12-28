@@ -10,17 +10,20 @@ import { LOADING_ANNOUNCEMENT_DELAY_MS } from "@/hooks/useDelayedLoadingAnnounce
 // VoiceOver inside it, and the scan's loading / failure / AI-update
 // transitions are spoken.
 
-const { mockScan, mockToastError, mockGoBack } = vi.hoisted(() => ({
-  mockToastError: vi.fn(),
-  mockGoBack: vi.fn(),
-  mockScan: {
-    state: "reading" as "waiting" | "reading" | "ready" | "failed",
-    result: null as unknown,
-    busy: false,
-    retry: vi.fn(),
-    ocrTexts: undefined as string[] | undefined,
-  },
-}));
+const { mockScan, mockToastError, mockGoBack, mockIsFocused } = vi.hoisted(
+  () => ({
+    mockIsFocused: vi.fn(() => true),
+    mockToastError: vi.fn(),
+    mockGoBack: vi.fn(),
+    mockScan: {
+      state: "reading" as "waiting" | "reading" | "ready" | "failed",
+      result: null as unknown,
+      busy: false,
+      retry: vi.fn(),
+      ocrTexts: undefined as string[] | undefined,
+    },
+  }),
+);
 
 vi.mock("@/context/ToastContext", () => ({
   useToast: () => ({ error: mockToastError, success: vi.fn(), info: vi.fn() }),
@@ -32,7 +35,7 @@ vi.mock("@react-navigation/native", () => ({
     replace: vi.fn(),
     popToTop: vi.fn(),
     goBack: mockGoBack,
-    isFocused: () => true,
+    isFocused: mockIsFocused,
   }),
   useRoute: () => ({
     params: { photoUris: ["file://r.jpg"], ocrTexts: mockScan.ocrTexts },
@@ -230,6 +233,18 @@ describe("ReceiptReviewScreen — accessibility", () => {
     );
     expect(screen.getByLabelText("Item name: BREAD")).toBeTruthy();
   });
+
+  it.each([undefined, FOUR_ITEM_RECEIPT])(
+    "under another page, a failure is left to the pill",
+    (ocrTexts) => {
+      mockIsFocused.mockReturnValue(false);
+      mockScan.ocrTexts = ocrTexts;
+      readThen({ state: "failed" });
+      mockIsFocused.mockReturnValue(true);
+      expect(announce).not.toHaveBeenCalled();
+      expect(mockToastError).not.toHaveBeenCalled();
+    },
+  );
 
   it("the no-items state is modal", () => {
     mockScan.state = "ready";

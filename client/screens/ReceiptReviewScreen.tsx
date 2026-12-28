@@ -29,6 +29,7 @@ import { SwipeableRow } from "@/components/SwipeableRow";
 import { useTheme } from "@/hooks/useTheme";
 import { useKeyboardPush } from "@/lib/page-place";
 import { useHaptics } from "@/hooks/useHaptics";
+import { useHeaderContentInset } from "@/hooks/useHeaderContentInset";
 import { useSuccessPop } from "@/hooks/useSuccessAnimation";
 import {
   LOADING_ANNOUNCEMENT_DELAY_MS,
@@ -87,6 +88,7 @@ function ItemSeparator({ color }: { color: string }) {
 export default function ReceiptReviewScreen() {
   const insets = useSafeAreaInsets();
   const headerHeight = useHeaderHeight();
+  const listTop = useHeaderContentInset();
   const keyboardPush = useKeyboardPush();
   const { theme } = useTheme();
   const haptics = useHaptics();
@@ -98,7 +100,9 @@ export default function ReceiptReviewScreen() {
 
   const { photoUris, ocrTexts } = route.params;
   const scan = useReceiptScan(photoUris);
-  const confirmMutation = useReceiptConfirm();
+  // Done with this receipt only once it was added: were it still being read,
+  // its pill would offer the same food again later.
+  const confirmMutation = useReceiptConfirm(scan.stop);
   const toast = useToast();
 
   // Local OCR parse for an instant skeleton preview, while the AI reads. Not
@@ -254,9 +258,6 @@ export default function ReceiptReviewScreen() {
   const handleConfirm = useCallback(() => {
     if (items.length === 0) return;
     haptics.impact(Haptics.ImpactFeedbackStyle.Heavy);
-    // Done with this receipt: were it still being read, its pill would offer
-    // the same food again later.
-    scan.stop();
 
     const confirmItems = items.map((item) => ({
       name: item.name,
@@ -274,7 +275,7 @@ export default function ReceiptReviewScreen() {
         setShowMealPlanPrompt(true);
       },
     });
-  }, [items, haptics, confirmMutation, toast, scan]);
+  }, [items, haptics, confirmMutation, toast]);
 
   const renderItem = useCallback(
     ({ item }: { item: EditableItem }) => {
@@ -582,7 +583,7 @@ export default function ReceiptReviewScreen() {
     <KeyboardAvoidingView
       style={[
         styles.container,
-        { backgroundColor: theme.backgroundDefault, paddingTop: headerHeight },
+        { backgroundColor: theme.backgroundDefault, paddingTop: listTop },
       ]}
       behavior={Platform.OS === "ios" ? "padding" : "height"}
       keyboardVerticalOffset={headerHeight + keyboardPush}

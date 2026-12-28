@@ -179,8 +179,10 @@ job. Today the clean-up runs whenever another page covers this one, not only on 
 - [x] If the quick list read on the phone was already showing and edited, leaving keeps today's behaviour: your edits are not saved. The
       pill then opens the AI's list.
 - [x] A second receipt while one is being read: the page says "Your last receipt is still being read" and sends nothing. Built
-      so that it is read by itself as soon as the first has ended.
-- [x] Adding the quick list stops the reading, or its pill would offer the same food again.
+      so that it is read by itself as soon as the first has ended, also when you leave: the pill says "Your receipt is next". With a
+      quick list on screen the page says nothing, as while a first receipt is read.
+- [x] A request that never answers ends after five minutes, or every later receipt would wait for it.
+- [x] Once the quick list was added the reading stops, or its pill would offer the same food again.
 - [x] Try again reads the same pictures. The page used to go back, and never deleted a receipt's pictures.
 - [x] The E2E flow `e2e/flows/plan/receipt-upload.yaml` still passes.
 

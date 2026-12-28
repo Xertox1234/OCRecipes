@@ -49,7 +49,8 @@ export function useReceiptScan(photoUris: readonly string[]) {
   };
 }
 
-export function useReceiptConfirm() {
+/** `onAdded` also runs when the page closed before the add was done. */
+export function useReceiptConfirm(onAdded?: () => void) {
   const queryClient = useQueryClient();
 
   return useMutation<
@@ -80,6 +81,7 @@ export function useReceiptConfirm() {
       return parsed.data;
     },
     onSuccess: () => {
+      onAdded?.();
       void queryClient.invalidateQueries({ queryKey: ["/api/pantry"] });
       void queryClient.invalidateQueries({
         queryKey: RECIPE_SEARCH_KEYS.pantry,

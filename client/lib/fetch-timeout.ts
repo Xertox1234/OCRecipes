@@ -18,7 +18,7 @@ function namedError(name: "TimeoutError" | "AbortError", message: string) {
 /**
  * The error a deliberate caller cancel rejects with: name "AbortError", which
  * the global mutation net treats as "not a failure". Code that aborts its own
- * raw `fetch` (useReceiptScan) rethrows this, because on a device the global
+ * raw `fetch` (receipt-scan.ts) rethrows this, because on a device the global
  * fetch is expo/fetch, whose abort rejection is a plain `Error` (name "Error").
  */
 export function requestAbortedError(): Error {

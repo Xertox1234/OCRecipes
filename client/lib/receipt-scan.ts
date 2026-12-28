@@ -11,6 +11,12 @@ import { getApiUrl, notifyIfSessionExpired } from "@/lib/query-client";
 import { tokenStorage } from "@/lib/token-storage";
 import { createUploadFilePart } from "@/lib/upload-file-part";
 
+/**
+ * The next receipt waits for this one, and Android has no read timeout. Room
+ * for a slow upload of three pictures and the two minutes the server may take.
+ */
+export const SCAN_TIMEOUT_MS = 5 * 60_000;
+
 type ScanStage = "compress" | "upload" | "response";
 
 /** Sends the receipt's pictures to be read. `signal` stops it. */
@@ -36,6 +42,12 @@ export async function scanReceipt(
     stageStart = Date.now();
   };
 
+  // One of its own, so that it also ends at the deadline.
+  const request = new AbortController();
+  const stopRequest = () => request.abort();
+  signal.addEventListener("abort", stopRequest);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+
   // Compress and add each photo
   const compressedUris: string[] = [];
   try {
@@ -53,32 +65,43 @@ export async function scanReceipt(
     }
 
     enterStage("upload");
-    const token = await tokenStorage.get();
-    const response = await fetch(`${getApiUrl()}/api/receipt/scan`, {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${token}`,
-      },
-      body: formData,
-      signal,
+    // Not fetchWithTimeout: its deadline ends at the headers.
+    const deadline = new Promise<never>((_resolve, reject) => {
+      timer = setTimeout(() => {
+        const err = new Error("Receipt scan timed out");
+        err.name = "TimeoutError";
+        reject(err);
+        stopRequest();
+      }, SCAN_TIMEOUT_MS);
     });
-    await notifyIfSessionExpired(response, token);
+    const send = async (): Promise<unknown> => {
+      const token = await tokenStorage.get();
+      const response = await fetch(`${getApiUrl()}/api/receipt/scan`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+        body: formData,
+        signal: request.signal,
+      });
+      await notifyIfSessionExpired(response, token);
 
-    enterStage("response");
-    if (!response.ok) {
-      const errorData = (await response.json().catch(() => ({}))) as {
-        error?: string;
-        code?: string;
-      };
-      raiseIfAiSharingRequired(errorData.code);
-      throw new ApiError(
-        errorData.error || `Receipt scan failed: ${response.status}`,
-        errorData.code,
-        response.status,
-      );
-    }
-
-    const json = await response.json();
+      enterStage("response");
+      if (!response.ok) {
+        const errorData = (await response.json().catch(() => ({}))) as {
+          error?: string;
+          code?: string;
+        };
+        raiseIfAiSharingRequired(errorData.code);
+        throw new ApiError(
+          errorData.error || `Receipt scan failed: ${response.status}`,
+          errorData.code,
+          response.status,
+        );
+      }
+      return response.json();
+    };
+    const json = await Promise.race([send(), deadline]);
     const parsed = receiptAnalysisResultSchema.safeParse(json);
     if (!parsed.success) {
       throw new ApiError(
@@ -103,6 +126,8 @@ export async function scanReceipt(
     );
     throw error;
   } finally {
+    clearTimeout(timer);
+    signal.removeEventListener("abort", stopRequest);
     // Also when it was stopped: the smaller copies are only for this request.
     await Promise.all(compressedUris.map((uri) => cleanupImage(uri)));
   }

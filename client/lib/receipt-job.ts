@@ -7,6 +7,7 @@ import {
   hasJob,
   onJobsCleared,
   receiptTopic,
+  sayJob,
   settleJob,
   startJob,
 } from "@/lib/jobs";
@@ -19,7 +20,8 @@ import { reportError } from "@/lib/reporter";
  * doesn't lose it. The pictures and what was read stay until the page that
  * showed them closes, the pill is put away, or the person signs out.
  *
- * One at a time, because the server refuses a second one: it waits its turn.
+ * One at a time, because the server refuses a second one: it waits its turn,
+ * also without its page.
  */
 
 export interface ReceiptJob {
@@ -36,8 +38,8 @@ export interface ReceiptJob {
 interface Kept {
   photoUris: readonly string[];
   receipt: ReceiptJob;
-  /** Its id in the list of jobs, once it has been read or is. */
-  job: string | null;
+  /** Its id in the list of jobs. */
+  job: string;
   stop: AbortController;
   /** How many pages have it, in front or under another. */
   pages: number;
@@ -56,24 +58,29 @@ function set(one: Kept, receipt: Partial<ReceiptJob>): void {
   tell();
 }
 
-function read(one: Kept): void {
-  const { photoUris } = one;
+const targetOf = (photoUris: readonly string[]) =>
+  ({ kind: "receipt", photoUris: [...photoUris] }) as const;
+
+/** Its job in the list: it waits until `readNext` gets to it. */
+function queue(photoUris: readonly string[]): string {
   const id = receiptTopic(photoUris);
-  const target = { kind: "receipt", photoUris: [...photoUris] } as const;
-  const stop = new AbortController();
-  const job = startJob({
+  return startJob({
     kind: "receipt",
     topic: id,
-    words: "Reading your receipt",
-    target,
+    words: "Your receipt is next",
+    target: targetOf(photoUris),
     // The page under the one in front may still show it.
     forget: () => {
-      if (!one.pages) end(id);
+      if (!kept.get(id)?.pages) end(id);
     },
   });
-  one.stop = stop;
-  one.job = job;
-  set(one, { state: "reading", busy: false });
+}
+
+function read(one: Kept): void {
+  const { photoUris, job, stop } = one;
+  const target = targetOf(photoUris);
+  sayJob(job, "Reading your receipt");
+  set(one, { state: "reading" });
 
   const land = (over: Partial<ReceiptJob>) => {
     // Stopped, or the person signed out meanwhile.
@@ -122,7 +129,7 @@ function end(id: string): void {
   if (!one) return;
   kept.delete(id);
   one.stop.abort();
-  if (one.job) dropJob(one.job);
+  dropJob(one.job);
   deletePictures(one.photoUris);
   tell();
 }
@@ -133,8 +140,9 @@ onJobsCleared(() => [...kept.keys()].forEach(end));
 
 /**
  * A page about this receipt is there: reads it, unless it is being read or was
- * read already. Returns what to do when the page closes. One still being read
- * goes on, and so does one that ended before anyone saw it: the pill has it.
+ * read already. Returns what to do when the page closes. One that waits or is
+ * being read goes on, and so does one that ended before anyone saw it: the
+ * pill has it.
  */
 export function holdReceipt(photoUris: readonly string[]): () => void {
   const id = receiptTopic(photoUris);
@@ -145,7 +153,7 @@ export function holdReceipt(photoUris: readonly string[]): () => void {
     one = {
       photoUris,
       receipt: { state: "waiting", result: null, busy: false },
-      job: null,
+      job: queue(photoUris),
       stop: new AbortController(),
       pages: 1,
     };
@@ -158,7 +166,7 @@ export function holdReceipt(photoUris: readonly string[]): () => void {
   return () => {
     if (kept.get(id) !== mine) return;
     mine.pages -= 1;
-    if (mine.pages === 0 && !(mine.job && hasJob(mine.job))) end(id);
+    if (mine.pages === 0 && !hasJob(mine.job)) end(id);
   };
 }
 
@@ -167,21 +175,30 @@ export function retryReceipt(photoUris: readonly string[]): void {
   const one = kept.get(receiptTopic(photoUris));
   if (one?.receipt.state !== "failed" && one?.receipt.state !== "stopped")
     return;
+  one.job = queue(photoUris);
+  one.stop = new AbortController();
   set(one, { state: "waiting", busy: false });
   readNext();
 }
 
 /**
- * The person is done with it before the reading is: they added the quick list.
- * Its pill would offer them the same food again.
+ * The person is done with it: they added the list. Were it still being read, or
+ * read after its page closed, its pill would offer them the same food again.
  */
 export function stopReceipt(photoUris: readonly string[]): void {
-  const one = kept.get(receiptTopic(photoUris));
-  if (one?.receipt.state !== "reading" && one?.receipt.state !== "waiting")
-    return;
-  one.stop.abort();
-  if (one.job) dropJob(one.job);
-  set(one, { state: "stopped" });
+  const id = receiptTopic(photoUris);
+  const one = kept.get(id);
+  if (!one) return;
+  if (one.pages === 0) {
+    end(id);
+  } else if (
+    one.receipt.state === "reading" ||
+    one.receipt.state === "waiting"
+  ) {
+    one.stop.abort();
+    dropJob(one.job);
+    set(one, { state: "stopped" });
+  }
   readNext();
 }
 

@@ -101,6 +101,15 @@ export function startJob({
   return id;
 }
 
+/** A running job is at something else now. Put away, it stays away. */
+export function sayJob(id: string, words: string): void {
+  change(
+    jobs.map((job) =>
+      job.id === id && job.state === "running" ? { ...job, words } : job,
+    ),
+  );
+}
+
 /** The job is over. Says nothing if its page is in front: that shows it. */
 export function settleJob(
   id: string,

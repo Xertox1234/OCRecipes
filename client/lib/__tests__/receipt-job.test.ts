@@ -203,10 +203,16 @@ describe("a receipt is read outside its page", () => {
     expect(receipt()).toBeNull();
   });
 
-  it("the next start deletes the pictures of an app closed in the middle", async () => {
+  it("the next start deletes the pictures of an app closed in the middle, not those being read", async () => {
+    await AsyncStorage.setItem(
+      "@ocrecipes/photo_jobs",
+      JSON.stringify(["file:///cache/old.jpg"]),
+    );
+    const swept = deleteLeftPictures();
     await openPage();
-    await deleteLeftPictures();
-    expect(deleted()).toEqual([]);
+    await swept;
+    await flush();
+    expect(deleted()).toEqual(["file:///cache/old.jpg"]);
     expect(await AsyncStorage.getItem("@ocrecipes/photo_jobs")).toBe(
       JSON.stringify(A),
     );
@@ -229,15 +235,35 @@ describe("a second receipt while one is being read", () => {
     expect(words()).toEqual(["Your receipt is ready"]);
   });
 
-  it("closed while it waits, only its own pictures go", async () => {
+  it("closed while it waits, it is still read, and its pill says so", async () => {
     const first = await openPage();
     await first.close();
     const second = await openPage(B);
     await second.close();
-    expect(deleted()).toEqual(B);
+    expect(deleted()).toEqual([]);
+    expect(words()).toEqual(["Reading your receipt", "Your receipt is next"]);
+    expect(getJobs()[1].target).toEqual({ kind: "receipt", photoUris: B });
+
+    await scans[0].fail();
+    expect(scans[1].uris).toEqual(B);
+    expect(words()).toEqual([
+      "Reading your receipt",
+      "Couldn't read your receipt",
+    ]);
+    await scans[1].land();
+    expect(receipt(B)?.state).toBe("ready");
+  });
+
+  it("swiped away while it waits, it stays away until it was read", async () => {
+    const first = await openPage();
+    await first.close();
+    const second = await openPage(B);
+    await second.close();
+    act(() => putAway(getJobs()[1].id));
     await scans[0].land();
-    expect(scans).toHaveLength(1);
-    expect(receipt()?.state).toBe("ready");
+    expect(words()).toEqual(["Your receipt is ready"]);
+    await scans[1].land();
+    expect(words()).toEqual(["Your receipt is ready", "Your receipt is ready"]);
   });
 
   it("signing out never starts the one that waited", async () => {
@@ -284,7 +310,27 @@ describe("the person added the list already", () => {
     expect(receipt(B)?.state).toBe("reading");
   });
 
-  it("changes nothing about one that was read", async () => {
+  // The add ends after its page closed.
+  it("closed before the add was done, it goes with its pictures", async () => {
+    const page = await openPage();
+    await page.close();
+    act(() => stopReceipt(A));
+    expect(scans[0].signal.aborted).toBe(true);
+    expect(getJobs()).toEqual([]);
+    expect(deleted()).toEqual(A);
+    expect(receipt()).toBeNull();
+  });
+
+  it("nor is one that was read meanwhile offered again", async () => {
+    const page = await openPage();
+    await page.close();
+    await scans[0].land();
+    act(() => stopReceipt(A));
+    expect(getJobs()).toEqual([]);
+    expect(deleted()).toEqual(A);
+  });
+
+  it("changes nothing about one that was read and is on its page", async () => {
     await openPage();
     await scans[0].land();
     act(() => stopReceipt(A));
