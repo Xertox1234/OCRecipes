@@ -25,6 +25,9 @@ import { kitAnimate, rowLanding, useKitMotion } from "./motion";
 import { Reveal } from "./Reveal";
 import { useKitHaptics } from "./useKitHaptics";
 
+/** A press event's own type; a number only on the old architecture. */
+type PressedView = ViewInstance | number;
+
 export interface ExpandCardPart {
   id: string;
   title: string;
@@ -99,12 +102,12 @@ export function ExpandCard({
   const outline = useRef<ViewInstance>(null);
   const press = (
     action: OpenAction,
-    pressed: ViewInstance,
+    pressed: PressedView,
     space: ViewInstance | null,
   ) => {
     haptic("tap");
     change(action);
-    if (space) onOpenChange?.(pressed, space);
+    if (space && typeof pressed !== "number") onOpenChange?.(pressed, space);
   };
 
   const label = spoken ?? [title, detail].filter(Boolean).join(", ");
@@ -193,7 +196,7 @@ interface PartProps {
   shown: boolean;
   open: boolean;
   animate: boolean;
-  onPress: (heading: ViewInstance, space: ViewInstance | null) => void;
+  onPress: (heading: PressedView, space: ViewInstance | null) => void;
 }
 
 function Part({ part, stacked, shown, open, animate, onPress }: PartProps) {
