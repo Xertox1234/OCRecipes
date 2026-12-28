@@ -102,6 +102,13 @@ describe("ExpandCard", () => {
     press(ROW);
     press("Steps");
     expect(onOpenChange).toHaveBeenCalledTimes(2);
+    // What was pressed, and the space that opens with it.
+    const [row, card] = onOpenChange.mock.calls[0];
+    expect(row).toBe(button(ROW));
+    expect(card.contains(row)).toBe(true);
+    const [heading, part] = onOpenChange.mock.calls[1];
+    expect(heading.getAttribute("aria-expanded")).toBe("true");
+    expect(part.contains(heading)).toBe(false);
   });
 
   it("shows its actions open or closed when it saves nothing", () => {

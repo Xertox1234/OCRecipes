@@ -56,7 +56,7 @@ interface ExpandCardProps {
   /** Its row, for a screen reader to land on. */
   rowRef?: React.Ref<ViewInstance>;
   /** The card changed size, so the chat can keep it in view. */
-  onOpenChange?: () => void;
+  onOpenChange?: (pressed: ViewInstance, space: ViewInstance) => void;
 }
 
 const NONE: string[] = [];
@@ -96,10 +96,15 @@ export function ExpandCard({
 
   /** With no parts the row is all there is. */
   const opens = parts.length > 0;
-  const press = (action: OpenAction) => {
+  const outline = useRef<ViewInstance>(null);
+  const press = (
+    action: OpenAction,
+    pressed: ViewInstance,
+    space: ViewInstance | null,
+  ) => {
     haptic("tap");
     change(action);
-    onOpenChange?.();
+    if (space) onOpenChange?.(pressed, space);
   };
 
   const label = spoken ?? [title, detail].filter(Boolean).join(", ");
@@ -125,11 +130,16 @@ export function ExpandCard({
 
   return (
     <View>
-      <View style={[styles.outline, { borderColor: theme.border }]}>
+      <View
+        ref={outline}
+        style={[styles.outline, { borderColor: theme.border }]}
+      >
         {opens ? (
           <Pressable
             ref={rowRef}
-            onPress={() => press({ type: "row" })}
+            onPress={(e) =>
+              press({ type: "row" }, e.currentTarget, outline.current)
+            }
             accessibilityRole="button"
             accessibilityLabel={label}
             accessibilityState={{ expanded: open.rowOpen }}
@@ -159,7 +169,9 @@ export function ExpandCard({
             shown={open.rowOpen}
             open={open.partId === part.id}
             animate={touched}
-            onPress={() => press({ type: "part", id: part.id })}
+            onPress={(pressed, space) =>
+              press({ type: "part", id: part.id }, pressed, space)
+            }
           />
         ))}
       </View>
@@ -181,7 +193,7 @@ interface PartProps {
   shown: boolean;
   open: boolean;
   animate: boolean;
-  onPress: () => void;
+  onPress: (heading: ViewInstance, space: ViewInstance | null) => void;
 }
 
 function Part({ part, stacked, shown, open, animate, onPress }: PartProps) {
@@ -189,6 +201,8 @@ function Part({ part, stacked, shown, open, animate, onPress }: PartProps) {
   const { reducedMotion } = useKitMotion();
   const heading = useRef<ViewInstance>(null);
   const inside = useRef<ViewInstance>(null);
+  /** What opens under the heading: there while closed too, 0 high. */
+  const space = useRef<ViewInstance>(null);
   /** Only a press on this heading moves the screen reader. */
   const pressed = useRef(false);
   const follow = (to: typeof inside) => {
@@ -220,10 +234,10 @@ function Part({ part, stacked, shown, open, animate, onPress }: PartProps) {
       <Reveal open={shown}>
         <Pressable
           ref={heading}
-          onPress={() => {
+          onPress={(e) => {
             pressed.current = true;
             if (open) follow(heading);
-            onPress();
+            onPress(e.currentTarget, space.current);
           }}
           accessibilityRole="button"
           accessibilityLabel={[part.title, part.count]
@@ -252,55 +266,57 @@ function Part({ part, stacked, shown, open, animate, onPress }: PartProps) {
           <Arrow open={open} />
         </Pressable>
       </Reveal>
-      <Reveal open={open} onOpened={() => follow(inside)}>
-        <View ref={inside} collapsable={false} style={styles.content}>
-          {state === "loading" ? (
-            <View
-              accessible
-              accessibilityLabel={`Loading ${part.title}`}
-              accessibilityState={{ busy: true }}
-              style={styles.loading}
-            >
-              <SkeletonProvider>
-                <SkeletonBox width="100%" height={12} />
-                <SkeletonBox width="100%" height={12} />
-                <SkeletonBox width="70%" height={12} />
-              </SkeletonProvider>
-            </View>
-          ) : state === "failed" && !part.onRetry ? (
-            <View style={styles.failed}>
-              <ThemedText type="small">{"This didn't load."}</ThemedText>
-            </View>
-          ) : state === "failed" ? (
-            <Pressable
-              onPress={() => {
-                // This button is about to go; the heading stays.
-                focusForScreenReader(heading);
-                part.onRetry?.();
-              }}
-              accessibilityRole="button"
-              accessibilityLabel="This didn't load. Try again"
-              style={styles.failed}
-            >
-              <ThemedText type="small">
-                {"This didn't load. "}
-                <ThemedText type="small" style={styles.retry}>
-                  Try again
-                </ThemedText>
-              </ThemedText>
-            </Pressable>
-          ) : (
-            rowsOf(part.content).map((row, i) => (
-              <Animated.View
-                key={i}
-                entering={rowLanding(i, reducedMotion || !animate)}
+      <View ref={space} collapsable={false}>
+        <Reveal open={open} onOpened={() => follow(inside)}>
+          <View ref={inside} collapsable={false} style={styles.content}>
+            {state === "loading" ? (
+              <View
+                accessible
+                accessibilityLabel={`Loading ${part.title}`}
+                accessibilityState={{ busy: true }}
+                style={styles.loading}
               >
-                {row}
-              </Animated.View>
-            ))
-          )}
-        </View>
-      </Reveal>
+                <SkeletonProvider>
+                  <SkeletonBox width="100%" height={12} />
+                  <SkeletonBox width="100%" height={12} />
+                  <SkeletonBox width="70%" height={12} />
+                </SkeletonProvider>
+              </View>
+            ) : state === "failed" && !part.onRetry ? (
+              <View style={styles.failed}>
+                <ThemedText type="small">{"This didn't load."}</ThemedText>
+              </View>
+            ) : state === "failed" ? (
+              <Pressable
+                onPress={() => {
+                  // This button is about to go; the heading stays.
+                  focusForScreenReader(heading);
+                  part.onRetry?.();
+                }}
+                accessibilityRole="button"
+                accessibilityLabel="This didn't load. Try again"
+                style={styles.failed}
+              >
+                <ThemedText type="small">
+                  {"This didn't load. "}
+                  <ThemedText type="small" style={styles.retry}>
+                    Try again
+                  </ThemedText>
+                </ThemedText>
+              </Pressable>
+            ) : (
+              rowsOf(part.content).map((row, i) => (
+                <Animated.View
+                  key={i}
+                  entering={rowLanding(i, reducedMotion || !animate)}
+                >
+                  {row}
+                </Animated.View>
+              ))
+            )}
+          </View>
+        </Reveal>
+      </View>
     </>
   );
 }

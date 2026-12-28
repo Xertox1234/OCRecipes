@@ -6,10 +6,17 @@
 import React from "react";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import * as ReactNative from "react-native";
-import { AccessibilityInfo, Alert, AppState, Keyboard } from "react-native";
+import {
+  type ViewInstance,
+  AccessibilityInfo,
+  Alert,
+  AppState,
+  Keyboard,
+} from "react-native";
 import { OpenWeekContext } from "@/components/coach/open-week-context";
 import { messageSent } from "@/lib/composed-uses";
 import { ComposedOpenContext } from "@/components/coach/composed-open-context";
+import { CardPressContext } from "@/components/coach/card-press-context";
 import { ShopWeekContext } from "@/components/coach/shop-week-context";
 import CoachHomeScreen from "../CoachHomeScreen";
 import type { MessageLine } from "@/components/coach/MessageLine";
@@ -243,6 +250,7 @@ const {
       stay: boolean;
       renderMessage: (row: { message: object }) => React.ReactNode;
       onAwayFromEndChange: (away: boolean) => void;
+      onRestAtEnd: () => void;
       extraData: object;
       footer: React.ReactNode;
       past?: { startAt: object; onLoadNewer: () => void; onEnd: () => void };
@@ -549,7 +557,8 @@ vi.mock("@/components/coach/CoachGrocerySheet", () => ({
 vi.mock("@/hooks/useGroceryRemoval", () => ({
   useGroceryRemovals: () => ({ undo: null }),
 }));
-const { listEnd, lift } = vi.hoisted(() => ({
+const { listEnd, listKeep, lift } = vi.hoisted(() => ({
+  listKeep: vi.fn(),
   listEnd: vi.fn(),
   lift: {
     now: null as object | null,
@@ -583,12 +592,16 @@ vi.mock("@/components/coach/TimelineList", () => ({
     ...props
   }: typeof list.props & { ref?: React.Ref<object> }) => {
     list.props = props;
-    React.useImperativeHandle(ref, () => ({ scrollToEnd: listEnd }));
+    React.useImperativeHandle(ref, () => ({
+      scrollToEnd: listEnd,
+      keepInView: listKeep,
+    }));
     return (
       <>
         <OpenWeekButton />
         <OpenListButton />
         <CardButtons />
+        <PressCardButton />
       </>
     );
   },
@@ -747,6 +760,18 @@ function OpenWeekButton() {
   );
 }
 
+const CARD_HEADING = { id: "heading" } as unknown as ViewInstance;
+const CARD_PART = { id: "part" } as unknown as ViewInstance;
+/** Stands in for a heading of a card in the chat. */
+function PressCardButton() {
+  const onPress = React.useContext(CardPressContext);
+  return (
+    <button onClick={() => onPress?.(CARD_HEADING, CARD_PART)}>
+      press a card
+    </button>
+  );
+}
+
 /** The same, for the list "Shop for it" made. */
 function OpenListButton() {
   const shopping = React.useContext(ShopWeekContext);
@@ -804,6 +829,7 @@ beforeEach(() => {
   timeline.value = loaded;
   turn.sentText = null;
   voice.active = false;
+  listKeep.mockClear();
   sendFinderAction.mockClear();
 });
 
@@ -1053,6 +1079,71 @@ describe("CoachHomeScreen: under a reply", () => {
     turn.sentText = null;
     rerender(<CoachHomeScreen />);
     expect(list.props.stay).toBe(false);
+  });
+
+  describe("while a card is open", () => {
+    const pressCard = () => fireEvent.click(screen.getByText("press a card"));
+
+    it("holds the chat still from the press, and keeps the part in view", () => {
+      draw();
+      expect(list.props.stay).toBe(false);
+      pressCard();
+      expect(list.props.stay).toBe(true);
+      expect(listKeep).toHaveBeenCalledExactlyOnceWith(CARD_HEADING, CARD_PART);
+    });
+
+    it("follows the end again once a message is sent, open card or not", () => {
+      const { rerender } = draw();
+      pressCard();
+      turn.sentText = "and now?";
+      rerender(<CoachHomeScreen />);
+      expect(list.props.stay).toBe(false);
+      turn.sentText = null;
+      rerender(<CoachHomeScreen />);
+      expect(list.props.stay).toBe(false);
+    });
+
+    it("follows it again when a call starts, but holds a card pressed in one", () => {
+      const { rerender } = draw();
+      pressCard();
+      voice.active = true;
+      rerender(<CoachHomeScreen />);
+      expect(list.props.stay).toBe(false);
+      pressCard();
+      expect(list.props.stay).toBe(true);
+      voice.active = false;
+    });
+
+    it("follows it again when a new reply comes on its own", () => {
+      const { rerender } = draw();
+      pressCard();
+      timeline.value = {
+        ...loaded,
+        data: { pages: [{ messages: [{ ...answer, id: 9 }, answer, asked] }] },
+      };
+      rerender(<CoachHomeScreen />);
+      expect(list.props.stay).toBe(false);
+    });
+
+    it("follows it again when the user goes to the end", () => {
+      draw();
+      pressCard();
+      act(() => list.props.onRestAtEnd());
+      expect(list.props.stay).toBe(false);
+      pressCard();
+      act(() => list.props.onAwayFromEndChange(true));
+      fireEvent.click(screen.getByRole("button", { name: "Latest" }));
+      expect(list.props.stay).toBe(false);
+    });
+
+    it("leaves the end alone while a reply is on its way", () => {
+      turn.sentText = "and now?";
+      draw();
+      pressCard();
+      expect(list.props.stay).toBe(false);
+      expect(listKeep).not.toHaveBeenCalled();
+      turn.sentText = null;
+    });
   });
 
   it("offers Try again on the newest question only, and not while busy or in the past", () => {

@@ -25,6 +25,7 @@ import { useQuery } from "@tanstack/react-query";
 
 import { FallbackImage } from "@/components/FallbackImage";
 import { DISABLED_OPACITY } from "@/components/button-utils";
+import { CardPressContext } from "@/components/coach/card-press-context";
 import { ReplyRetryContext } from "@/components/coach/reply-retry-context";
 import {
   Button,
@@ -99,6 +100,7 @@ export default function RecipeHero({
 }: Props) {
   const { recipe } = block;
   const { open, pick } = useCardOpen(cardKey, "row");
+  const onPressed = useContext(CardPressContext);
   // Each ask goes once: a second tap would draw a second card to confirm.
   const [tapped, setTapped] = useState<ReadonlySet<RecipeAsk>>(new Set());
   const asked = (which: RecipeAsk) =>
@@ -311,6 +313,7 @@ export default function RecipeHero({
       cardKey={cardKey}
       start={live ? "row" : "headings"}
       rowRef={rowRef}
+      onOpenChange={onPressed ?? undefined}
       actions={
         live ? (
           <UnderCard
