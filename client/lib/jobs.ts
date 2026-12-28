@@ -177,12 +177,24 @@ export function usePagesCovered(): boolean {
   return useSyncExternalStore(subscribe, () => covers > 0);
 }
 
+const cleaners = new Set<() => void>();
+
+/**
+ * For what a job made that outlives its place in the list, such as a result a
+ * page still shows: `clean` runs with every `clearJobs`. The other way round,
+ * signing out would have to load the code of every kind of job.
+ */
+export function onJobsCleared(clean: () => void): void {
+  cleaners.add(clean);
+}
+
 export function clearJobs(): void {
   const all = jobs;
   change([]);
   all.forEach((job) =>
     job.state === "running" ? job.cancel?.() : job.forget?.(),
   );
+  cleaners.forEach((clean) => clean());
 }
 
 const RANK = { ready: 2, failed: 1, running: 0 } as const;

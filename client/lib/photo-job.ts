@@ -5,7 +5,13 @@ import { useSyncExternalStore } from "react";
 import type { PhotoIntent } from "@shared/constants/preparation";
 import { ErrorCode } from "@shared/constants/error-codes";
 import { ApiError } from "@/lib/api-error";
-import { dropJob, hasJob, settleJob, startJob } from "@/lib/jobs";
+import {
+  dropJob,
+  hasJob,
+  onJobsCleared,
+  settleJob,
+  startJob,
+} from "@/lib/jobs";
 import { logger } from "@/lib/logger";
 import {
   uploadPhotoForAnalysis,
@@ -79,6 +85,9 @@ function analysisErrorMessage(err: unknown): string {
 const isTooLarge = (err: unknown) =>
   err instanceof ApiError && err.code === ErrorCode.IMAGE_TOO_LARGE;
 
+/** Whose session it is. Undefined: it can't be read, so it may be anyone's. */
+const session = () => tokenStorage.get().catch(() => undefined);
+
 /** Starts reading. `pages`: those that have it already. */
 function read(imageUri: string, intent: PhotoIntent, pages: number): void {
   const stop = new AbortController();
@@ -88,7 +97,6 @@ function read(imageUri: string, intent: PhotoIntent, pages: number): void {
     topic: photoTopic(imageUri),
     words: "Reading your photo",
     target,
-    cancel: () => end(imageUri),
     // The page under the one in front may still show it.
     forget: () => {
       if (!kept.get(imageUri)?.pages) end(imageUri);
@@ -106,11 +114,18 @@ function read(imageUri: string, intent: PhotoIntent, pages: number): void {
   writeDown();
   tell();
 
-  const land = async (token: string | null, over: Partial<PhotoJob>) => {
-    const now = await tokenStorage.get();
+  const land = async (
+    token: string | null | undefined,
+    over: Partial<PhotoJob>,
+  ) => {
+    const now = await session();
     // Stopped, or read again, or picked for something else meanwhile.
     if (kept.get(imageUri) !== mine) return;
-    if (now !== token) return end(imageUri);
+    if (now !== token || now === undefined) {
+      if (now !== undefined || mine.pages === 0) return end(imageUri);
+      // A page waits for it: say that it failed, and nothing of what was read.
+      over = { error: analysisErrorMessage(null) };
+    }
     mine.photo = { ...photo, ...over };
     settleJob(job, {
       state: over.result ? "ready" : "failed",
@@ -125,7 +140,7 @@ function read(imageUri: string, intent: PhotoIntent, pages: number): void {
   };
 
   void (async () => {
-    const token = await tokenStorage.get();
+    const token = await session();
     try {
       const result = await uploadPhotoForAnalysis(
         imageUri,
@@ -153,6 +168,10 @@ function end(imageUri: string): void {
   writeDown();
   tell();
 }
+
+// The person signs out: also those a page still shows, which are no longer in
+// the list of jobs.
+onJobsCleared(() => [...kept.keys()].forEach(end));
 
 function remove(imageUri: string): void {
   // Best effort: one already gone is fine.

@@ -29,7 +29,12 @@ const m = vi.hoisted(() => ({
 vi.mock("@/lib/photo-upload", () => ({ uploadPhotoForAnalysis: m.upload }));
 vi.mock("expo-file-system/legacy", () => ({ deleteAsync: m.remove }));
 vi.mock("@/lib/token-storage", () => ({
-  tokenStorage: { get: () => Promise.resolve(m.token) },
+  tokenStorage: {
+    get: () =>
+      m.token === "unreadable"
+        ? Promise.reject(new Error("locked"))
+        : Promise.resolve(m.token),
+  },
 }));
 
 const PIC = "file:///cache/meal.jpg";
@@ -266,6 +271,55 @@ describe("a food photo that is read in the background", () => {
     expect(getJobs()).toEqual([]);
     expect(photo()).toBeNull();
     expect(photo(OTHER)).toBeNull();
+  });
+
+  it.each(["in front", "under another page"])(
+    "goes at once on sign-out, seen already, on a page still %s",
+    async (where) => {
+      const page = await openPage();
+      if (where !== "in front") page.cover();
+      await uploads[0].land();
+      act(() => clearJobs());
+      await flush();
+      expect(photo()).toBeNull();
+      expect(deleted()).toEqual([PIC]);
+      await page.close();
+      expect(deleted()).toEqual([PIC]);
+    },
+  );
+
+  it("never hangs when who is signed in can't be read", async () => {
+    m.token = "unreadable";
+    await (await openPage()).close();
+    await uploads[0].fail();
+    expect(photo()).toBeNull();
+    expect(getJobs()).toEqual([]);
+    expect(deleted()).toEqual([PIC]);
+
+    m.token = "mine";
+    await (await openPage()).close();
+    m.token = "unreadable";
+    await uploads.at(-1)?.land();
+    expect(photo()).toBeNull();
+    expect(getJobs()).toEqual([]);
+
+    // With a page waiting, it says so, and shows nothing of what was read.
+    m.token = "mine";
+    await openPage();
+    m.token = "unreadable";
+    await uploads.at(-1)?.land();
+    expect(photo()).toMatchObject({ result: null });
+    expect(photo()?.error).toContain("Couldn't analyze");
+  });
+
+  it("leaves the new reading alone when the stopped one ends late", async () => {
+    await (await openPage(PIC, "log")).close();
+    await openPage(PIC, "identify");
+    // It would look like someone else's, and end what is read now.
+    m.token = "unreadable";
+    await uploads[0].fail();
+    expect(photo()).toMatchObject({ intent: "identify", error: null });
+    expect(deleted()).toEqual([]);
   });
 
   it("throws away what lands for someone else", async () => {
