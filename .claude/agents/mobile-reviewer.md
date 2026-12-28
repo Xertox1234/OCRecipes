@@ -121,6 +121,8 @@ Binding rules for the files you review: run `node --no-warnings scripts/lib/path
 
 ## Part 2 — Accessibility (VoiceOver / TalkBack / WCAG 2.1 AA)
 
+- [ ] **Work moved out of its page** (a module store, a job in `client/lib/jobs.ts`): demand its own deadline, an end on sign-out by event and not by comparing tokens, a key that holds every choice that changes the answer, `reportError` in place of the lost `useMutation` report, and file clean-up at every end — `docs/solutions/design-patterns/work-that-outlives-its-page-lives-outside-the-page-2026-12-28.md`
+
 ### Modal focus trapping
 
 - [ ] `accessibilityViewIsModal={true}` on the root container of every modal, bottom sheet, overlay, confirmation dialog, scanning overlay, action sheet, and floating menu — and on **React Navigation screens using `presentation: "fullScreenModal"` (or `"modal"`)**: navigation-presented modals aren't wrapped in an RN `Modal`, so the prop is not set automatically. Check the root of **every** `return (` in such a screen (loading / error / permission early returns), not just the main one — a grep for the prop can hit only a nested sub-component (`docs/solutions/logic-errors/modal-screen-early-returns-skip-accessibility-view-is-modal-2026-11-06.md`)
@@ -193,6 +195,7 @@ Binding rules for the files you review: run `node --no-warnings scripts/lib/path
 ### Hidden surfaces (2026-06-10 audit)
 
 - [ ] `pointerEvents="none"` / `opacity: 0` / clipped-height views stay in the a11y tree — visually-hidden-but-mounted surfaces need `accessibilityElementsHidden` + `importantForAccessibility="no-hide-descendants"`, in BOTH directions when two surfaces swap (header ⇄ collapsed bar), and reduced-motion-forced invisibility must resync on runtime toggle
+- [ ] **When a diff hides a part from screen readers**, list what can still open inside it (it would show and not be reachable) and what is drawn beside it (it stays reachable) — `docs/solutions/conventions/hiding-from-a-screen-reader-takes-everything-inside-along-2026-12-28.md`
 
 ### Reduced motion
 
