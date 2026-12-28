@@ -11,10 +11,10 @@ import {
   watchTopic,
   type Job,
 } from "@/lib/jobs";
+import { deleteLeftPictures } from "@/lib/left-pictures";
 import type { PhotoAnalysisResponse } from "@/lib/photo-upload";
 import {
   canStillAsk,
-  deleteLeftPictures,
   holdPhoto,
   photoTopic,
   retryPhoto,

@@ -71,7 +71,10 @@ export function usePhotoAnalysis(imageUri: string, intent: PhotoIntent) {
     useCallback(() => watchTopic(photoTopic(imageUri)), [imageUri]),
   );
   useEffect(() => holdPhoto(imageUri, intent), [imageUri, intent]);
-  const photo = usePhotoJob(imageUri);
+  const job = usePhotoJob(imageUri);
+  // Not what was read for another choice: this page's own reading starts just
+  // after it opens.
+  const photo = job?.intent === intent ? job : null;
   const isAnalyzing = !photo?.result && !photo?.error;
   const error = saveError ?? photo?.error ?? null;
 

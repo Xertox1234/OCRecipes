@@ -1,5 +1,3 @@
-import AsyncStorage from "@react-native-async-storage/async-storage";
-import { deleteAsync } from "expo-file-system/legacy";
 import { useSyncExternalStore } from "react";
 
 import type { PhotoIntent } from "@shared/constants/preparation";
@@ -12,7 +10,7 @@ import {
   settleJob,
   startJob,
 } from "@/lib/jobs";
-import { logger } from "@/lib/logger";
+import { deletePictures, keepPictures } from "@/lib/left-pictures";
 import {
   uploadPhotoForAnalysis,
   type PhotoAnalysisResponse,
@@ -22,11 +20,9 @@ import {
  * Reading a food photo, kept outside its page: closing the page while it reads
  * doesn't lose it. One per picture. The picture and what was read stay until
  * the page that showed them closes, the pill is put away, or the person signs
- * out. In memory, but the pictures are files: their names are written down, so
- * the next start deletes those of an app that was closed in the middle.
+ * out.
  */
 
-const LEFT_KEY = "@ocrecipes/photo_jobs";
 /** The server forgets a reading after this long (`SESSION_TIMEOUT` there). */
 const ASK_FOR_MS = 30 * 60 * 1000;
 
@@ -107,7 +103,7 @@ function read(imageUri: string, intent: PhotoIntent, pages: number): void {
   };
   const mine: Kept = { photo, job, stop, pages };
   kept.set(imageUri, mine);
-  writeDown();
+  keepPictures([imageUri]);
   tell();
 
   const land = (over: Partial<PhotoJob>) => {
@@ -152,19 +148,13 @@ function end(imageUri: string): void {
   kept.delete(imageUri);
   one.stop.abort();
   dropJob(one.job);
-  remove(imageUri);
-  writeDown();
+  deletePictures([imageUri]);
   tell();
 }
 
 // The person signs out: also those a page still shows, which are no longer in
 // the list of jobs.
 onJobsCleared(() => [...kept.keys()].forEach(end));
-
-function remove(imageUri: string): void {
-  // Best effort: one already gone is fine.
-  deleteAsync(imageUri, { idempotent: true }).catch(() => {});
-}
 
 /**
  * A page about this picture is there: reads it, unless it is being read or was
@@ -209,37 +199,4 @@ export function usePhotoJob(imageUri: string): PhotoJob | null {
 function subscribe(listener: () => void): () => void {
   listeners.add(listener);
   return () => listeners.delete(listener);
-}
-
-/** One after the other, so an older list never lands on a newer one. */
-let writing: Promise<void> = Promise.resolve();
-
-function writeDown(): void {
-  writing = writing.then(async () => {
-    try {
-      await AsyncStorage.setItem(LEFT_KEY, JSON.stringify([...kept.keys()]));
-    } catch (err) {
-      logger.warn("Could not write down the pictures being read", err);
-    }
-  });
-}
-
-/** At start: the pictures of an app that was closed in the middle. */
-export async function deleteLeftPictures(): Promise<void> {
-  writing = writing.then(async () => {
-    try {
-      const saved: unknown = JSON.parse(
-        (await AsyncStorage.getItem(LEFT_KEY)) ?? "[]",
-      );
-      if (!Array.isArray(saved)) return;
-      saved
-        .filter((uri): uri is string => typeof uri === "string")
-        .filter((uri) => !kept.has(uri))
-        .forEach(remove);
-    } catch (err) {
-      logger.warn("Could not delete the pictures left behind", err);
-    }
-  });
-  writeDown();
-  await writing;
 }

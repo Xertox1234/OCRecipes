@@ -28,7 +28,7 @@ export interface MenuAnalysisResult {
 // try/finally inside a hook's callback (docs/solutions/code-quality/
 // react-compiler-bails-on-try-finally-inside-a-hook-callback-2026-10-18.md).
 async function scanMenuPhoto(photoUri: string): Promise<MenuAnalysisResult> {
-  // Same settings as useReceiptScan: the server caps the upload at 5 MB, and a
+  // Same settings as receipt-scan.ts: the server caps the upload at 5 MB, and a
   // full-resolution capture or gallery photo can exceed it. Only the
   // compressed copy is ours to delete — the caller owns photoUri.
   const compressed = await compressImage(photoUri, {
@@ -65,8 +65,8 @@ async function scanMenuPhoto(photoUri: string): Promise<MenuAnalysisResult> {
 
 /**
  * No opt-out (deliberate): MenuScanResultScreen's visibility for a scan
- * failure is conditional at runtime, not a second call site — same
- * has-fallback/no-fallback split as `useReceiptScan`. Leaving `meta` unset
+ * failure is conditional at runtime, not a second call site: with a fallback
+ * list on screen it shows nothing itself. Leaving `meta` unset
  * accepts a redundant error on the no-fallback branch (which already shows
  * a full-screen error) in exchange for finally covering the has-fallback
  * branch's silent gap.

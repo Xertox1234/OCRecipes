@@ -16,12 +16,17 @@ export type JobTarget =
   | { kind: "recipe"; recipeId: number }
   | { kind: "draft" }
   | { kind: "saved" }
-  | { kind: "photo"; imageUri: string; intent: PhotoIntent };
+  | { kind: "photo"; imageUri: string; intent: PhotoIntent }
+  | { kind: "receipt"; photoUris: readonly string[] };
 
 /** What the job of answering in one conversation is about. */
 export const replyTopic = (conversationId: number) => `reply:${conversationId}`;
 
-export type JobKind = "reply" | "recipe" | "draft" | "photo";
+/** Which receipt it is: the same pictures are the same receipt. */
+export const receiptTopic = (photoUris: readonly string[]) =>
+  `receipt:${photoUris.join("\n")}`;
+
+export type JobKind = "reply" | "recipe" | "draft" | "photo" | "receipt";
 
 export interface Job {
   id: string;
@@ -96,6 +101,15 @@ export function startJob({
   return id;
 }
 
+/** A running job is at something else now. Put away, it stays away. */
+export function sayJob(id: string, words: string): void {
+  change(
+    jobs.map((job) =>
+      job.id === id && job.state === "running" ? { ...job, words } : job,
+    ),
+  );
+}
+
 /** The job is over. Says nothing if its page is in front: that shows it. */
 export function settleJob(
   id: string,
@@ -120,7 +134,10 @@ export function dropJob(id: string): void {
   dropJobs((job) => job.id === id);
 }
 
-/** Swiped off the pill. What it made stays where it is kept. */
+/**
+ * Swiped off the pill. What it made stays where it is kept; what is kept
+ * nowhere else goes (`forget`).
+ */
 export function putAway(id: string): void {
   const ended = jobs.find((job) => job.id === id && job.state !== "running");
   change(

@@ -43,6 +43,13 @@ export function openJob(queryClient: QueryClient, target: JobTarget): boolean {
       );
       break;
     }
+    case "receipt":
+      navigationRef.navigate(
+        "ReceiptReview",
+        { photoUris: target.photoUris },
+        { pop: true },
+      );
+      break;
   }
   return true;
 }

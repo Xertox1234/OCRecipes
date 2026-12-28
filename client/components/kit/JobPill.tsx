@@ -24,6 +24,7 @@ const SHAPE: Record<JobKind, LineShape> = {
   recipe: "pan",
   draft: "pan",
   photo: "bowl",
+  receipt: "receipt",
 };
 const LINE_WIDTH = 34;
 /** Up this far, or let go this fast, and it goes. */

@@ -476,6 +476,7 @@ describe("todo-automerge-guard.sh (xhigh review: known Bearer-token/health-PII/m
   it.each([
     "client/lib/offline-queue-drain.ts",
     "client/lib/photo-upload.ts",
+    "client/lib/receipt-scan.ts",
     "client/lib/durable-owner.ts",
     "client/hooks/useAvatarUpload.ts",
     "client/hooks/useCarouselRecipes.ts",

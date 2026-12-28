@@ -4,6 +4,7 @@ import React, {
   useEffect,
   useRef,
   useMemo,
+  useEffectEvent,
 } from "react";
 import {
   StyleSheet,
@@ -28,17 +29,19 @@ import { SwipeableRow } from "@/components/SwipeableRow";
 import { useTheme } from "@/hooks/useTheme";
 import { useKeyboardPush } from "@/lib/page-place";
 import { useHaptics } from "@/hooks/useHaptics";
+import { useHeaderContentInset } from "@/hooks/useHeaderContentInset";
 import { useSuccessPop } from "@/hooks/useSuccessAnimation";
-import { useDelayedLoadingAnnouncement } from "@/hooks/useDelayedLoadingAnnouncement";
+import {
+  LOADING_ANNOUNCEMENT_DELAY_MS,
+  useDelayedLoadingAnnouncement,
+} from "@/hooks/useDelayedLoadingAnnouncement";
 import {
   useReceiptScan,
   useReceiptConfirm,
+  type ReceiptAnalysisResult,
   type ReceiptItem,
 } from "@/hooks/useReceiptScan";
-import {
-  parseReceiptItemsFromOCR,
-  type LocalReceiptItem,
-} from "@/lib/receipt-ocr-parser";
+import { parseReceiptItemsFromOCR } from "@/lib/receipt-ocr-parser";
 import {
   shouldReplaceWithAIReceipt,
   mergeReceiptItems,
@@ -85,6 +88,7 @@ function ItemSeparator({ color }: { color: string }) {
 export default function ReceiptReviewScreen() {
   const insets = useSafeAreaInsets();
   const headerHeight = useHeaderHeight();
+  const listTop = useHeaderContentInset();
   const keyboardPush = useKeyboardPush();
   const { theme } = useTheme();
   const haptics = useHaptics();
@@ -95,15 +99,16 @@ export default function ReceiptReviewScreen() {
   const route = useRoute<RouteProp<RootStackParamList, "ReceiptReview">>();
 
   const { photoUris, ocrTexts } = route.params;
-  const scanMutation = useReceiptScan();
-  const confirmMutation = useReceiptConfirm();
+  const scan = useReceiptScan(photoUris);
+  // Done with this receipt only once it was added: were it still being read,
+  // its pill would offer the same food again later.
+  const confirmMutation = useReceiptConfirm(scan.stop);
   const toast = useToast();
 
-  // Local OCR parse for an instant skeleton preview (the AI scan below races
-  // it). ocrTexts is fixed for the screen's lifetime, so this runs once, as
-  // the initial state, rather than filling the list from a mount effect.
+  // Local OCR parse for an instant skeleton preview, while the AI reads. Not
+  // when the AI is done already: the page was opened from the pill.
   const [localPreview] = useState(() => {
-    if (!ocrTexts || ocrTexts.length === 0) return null;
+    if (scan.result || !ocrTexts || ocrTexts.length === 0) return null;
     const parsed = parseReceiptItemsFromOCR(ocrTexts);
     if (parsed.confidence < 0.5 || parsed.items.length === 0) return null;
     return {
@@ -147,64 +152,72 @@ export default function ReceiptReviewScreen() {
     AccessibilityInfo.announceForAccessibility("Items added to pantry");
   }, [showMealPlanPrompt, triggerCheckPop]);
 
-  const dataSourceRef = useRef<"local" | "ai" | null>(
-    localPreview ? "local" : null,
-  );
-  const localItemsRef = useRef<LocalReceiptItem[]>(
-    localPreview?.localItems ?? [],
-  );
+  // Take over what was read, once: from here on the person changes it.
+  const [taken, setTaken] = useState<ReceiptAnalysisResult | null>(null);
+  if (scan.result && scan.result !== taken) {
+    const { result } = scan;
+    setTaken(result);
+    if (
+      !localPreview ||
+      shouldReplaceWithAIReceipt(localPreview.localItems, result)
+    ) {
+      setItems(
+        mergeReceiptItems(result.items).map((item, i) => ({
+          ...item,
+          id: `${i}-${item.name}`,
+        })),
+      );
+      setIsPartial(result.isPartialExtraction);
+      if (localPreview) setShowUpdatedToast(true);
+    }
+  }
 
-  // Trigger AI scan on mount (races with local preview)
   useEffect(() => {
-    let cancelled = false;
-    let toastTimer: ReturnType<typeof setTimeout> | null = null;
+    if (!showUpdatedToast) return;
+    // The toast's live region covers Android only.
+    if (Platform.OS === "ios") {
+      AccessibilityInfo.announceForAccessibility("Updated with AI analysis");
+    }
+    const timer = setTimeout(() => setShowUpdatedToast(false), 3000);
+    return () => clearTimeout(timer);
+  }, [showUpdatedToast]);
 
-    scanMutation.mutate(photoUris, {
-      onSuccess: (result) => {
-        if (cancelled) return;
-        const replace =
-          dataSourceRef.current === "local"
-            ? shouldReplaceWithAIReceipt(localItemsRef.current, result)
-            : true;
-
-        if (replace) {
-          const merged = mergeReceiptItems(result.items);
-          setItems(
-            merged.map((item, i) => ({ ...item, id: `${i}-${item.name}` })),
-          );
-          setIsPartial(result.isPartialExtraction);
-          if (dataSourceRef.current === "local") {
-            setShowUpdatedToast(true);
-            toastTimer = setTimeout(() => setShowUpdatedToast(false), 3000);
-            // The toast's live region covers Android only.
-            if (Platform.OS === "ios") {
-              AccessibilityInfo.announceForAccessibility(
-                "Updated with AI analysis",
-              );
-            }
-          }
-        }
-        dataSourceRef.current = "ai";
-      },
-      onError: () => {
-        if (cancelled) return;
-        // scanMutation.isError drives the render path. The failure screen only
-        // shows when there is no local OCR preview to fall back on, so only
-        // then is the failure spoken (no live region on that screen).
-        if (localItemsRef.current.length === 0) {
-          AccessibilityInfo.announceForAccessibility(
-            "Could not read the receipt. Try taking a clearer photo.",
-          );
-        }
-      },
-    });
-
-    return () => {
-      cancelled = true;
-      if (toastTimer) clearTimeout(toastTimer);
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- only run on mount
-  }, []);
+  const failure = scan.busy
+    ? {
+        title: "Your last receipt is still being read",
+        next: "Try again in a moment",
+      }
+    : {
+        title: "Could not read the receipt",
+        next: "Try again, or take a clearer photo with good lighting",
+      };
+  const sayFailure = useEffectEvent(() => {
+    // Under another page, the pill says it.
+    if (!navigation.isFocused()) return;
+    if (localPreview) {
+      toast.error(
+        "Couldn't finish reading your receipt. Check the list before you add it.",
+      );
+    } else {
+      // No live region on the failure page.
+      AccessibilityInfo.announceForAccessibility(
+        `${failure.title}. ${failure.next}.`,
+      );
+    }
+  });
+  // One that was there when the page opened, from its pill, waits: VoiceOver
+  // moves to the new page first and would talk over it.
+  const openedFailedRef = useRef(scan.state === "failed");
+  useEffect(() => {
+    const opened = openedFailedRef.current;
+    if (scan.state !== "failed") {
+      openedFailedRef.current = false;
+      return;
+    }
+    if (!opened) return sayFailure();
+    const timer = setTimeout(sayFailure, LOADING_ANNOUNCEMENT_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [scan.state]);
 
   const handleRemoveItem = useCallback(
     (id: string) => {
@@ -380,8 +393,15 @@ export default function ReceiptReviewScreen() {
     [separatorColor],
   );
 
-  const isBlockingLoad = scanMutation.isPending && items.length === 0;
-  useDelayedLoadingAnnouncement(isBlockingLoad);
+  const isWaiting = scan.state === "waiting";
+  const isBlockingLoad =
+    (isWaiting || scan.state === "reading") && items.length === 0;
+  useDelayedLoadingAnnouncement(
+    isBlockingLoad,
+    isWaiting
+      ? "Your last receipt is still being read. This one is next."
+      : undefined,
+  );
 
   // Loading state — only block if no local preview items yet
   if (isBlockingLoad) {
@@ -397,19 +417,24 @@ export default function ReceiptReviewScreen() {
         <ThemedText
           style={[styles.loadingText, { color: theme.textSecondary }]}
         >
-          Analyzing receipt...
+          {isWaiting
+            ? "Your last receipt is still being read"
+            : "Analyzing receipt..."}
         </ThemedText>
         <ThemedText
           style={[styles.loadingSubtext, { color: theme.textSecondary }]}
         >
-          This may take a few seconds
+          {isWaiting ? "This one is next" : "This may take a few seconds"}
         </ThemedText>
       </View>
     );
   }
 
   // Error / failed state — only show when no local OCR items are available as fallback
-  if (scanMutation.isError && items.length === 0) {
+  if (
+    (scan.state === "failed" || scan.state === "stopped") &&
+    items.length === 0
+  ) {
     return (
       <View
         accessibilityViewIsModal
@@ -420,15 +445,15 @@ export default function ReceiptReviewScreen() {
       >
         <Feather name="alert-circle" size={48} color={theme.error} />
         <ThemedText style={[styles.errorText, { color: theme.text }]}>
-          Could not read the receipt
+          {failure.title}
         </ThemedText>
         <ThemedText
           style={[styles.errorSubtext, { color: theme.textSecondary }]}
         >
-          Try taking a clearer photo with good lighting
+          {failure.next}
         </ThemedText>
         <Pressable
-          onPress={() => navigation.goBack()}
+          onPress={scan.retry}
           style={[styles.retryButton, { backgroundColor: theme.text }]}
           accessibilityRole="button"
           accessibilityLabel="Try again"
@@ -440,6 +465,21 @@ export default function ReceiptReviewScreen() {
             }}
           >
             Try Again
+          </ThemedText>
+        </Pressable>
+        <Pressable
+          onPress={() => navigation.goBack()}
+          style={styles.skipButton}
+          accessibilityRole="button"
+          accessibilityLabel="Go back"
+        >
+          <ThemedText
+            style={{
+              color: theme.textSecondary,
+              fontFamily: FontFamily.medium,
+            }}
+          >
+            Go Back
           </ThemedText>
         </Pressable>
       </View>
@@ -502,7 +542,7 @@ export default function ReceiptReviewScreen() {
   }
 
   // No items extracted
-  if (scanMutation.isSuccess && items.length === 0) {
+  if (scan.state === "ready" && items.length === 0) {
     return (
       <View
         accessibilityViewIsModal
@@ -541,7 +581,10 @@ export default function ReceiptReviewScreen() {
 
   return (
     <KeyboardAvoidingView
-      style={[styles.container, { backgroundColor: theme.backgroundDefault }]}
+      style={[
+        styles.container,
+        { backgroundColor: theme.backgroundDefault, paddingTop: listTop },
+      ]}
       behavior={Platform.OS === "ios" ? "padding" : "height"}
       keyboardVerticalOffset={headerHeight + keyboardPush}
       accessibilityViewIsModal
@@ -664,9 +707,10 @@ const styles = StyleSheet.create({
     borderRadius: BorderRadius.md,
   },
   skipButton: {
+    minHeight: 44,
+    justifyContent: "center",
     marginTop: Spacing.md,
     paddingHorizontal: Spacing.xl,
-    paddingVertical: Spacing.sm,
   },
   warningBanner: {
     flexDirection: "row",

@@ -9,6 +9,7 @@ import {
   getJobs,
   pillFor,
   putAway,
+  sayJob,
   settleJob,
   startJob,
   takeNews,
@@ -101,6 +102,19 @@ describe("jobs", () => {
     expect(shown()).toEqual(["Your recipe is ready", 0]);
     putAway(id);
     expect(getJobs()).toEqual([]);
+  });
+
+  it("says something else about a running job, also one that was put away", () => {
+    const id = start("waiting");
+    putAway(id);
+    sayJob(id, "reading");
+    expect(shown()).toBeNull();
+    const other = start("waiting");
+    sayJob(other, "reading");
+    expect(shown()).toEqual(["reading", 0]);
+    ready(other, "done");
+    sayJob(other, "reading");
+    expect(shown()).toEqual(["done", 0]);
   });
 
   it("gives the news of everything that ended, once", () => {

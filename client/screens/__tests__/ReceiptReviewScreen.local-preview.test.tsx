@@ -1,13 +1,15 @@
 // @vitest-environment jsdom
 import React from "react";
-import { screen } from "@testing-library/react";
+import { fireEvent, screen } from "@testing-library/react";
 import { renderComponent } from "../../../test/utils/render-component";
 import ReceiptReviewScreen from "../ReceiptReviewScreen";
 
 // The on-device OCR text shows as an instant preview while the AI scan runs,
 // and a later AI result that replaces it says so with a toast.
 
-const { mockRoute, mockScan } = vi.hoisted(() => ({
+const { mockRoute, mockScan, mockStop, mockAdd } = vi.hoisted(() => ({
+  mockAdd: { onAdded: undefined as (() => void) | undefined },
+  mockStop: vi.fn(),
   mockRoute: {
     value: { photoUris: ["file://r.jpg"] } as {
       photoUris: string[];
@@ -28,6 +30,7 @@ vi.mock("@react-navigation/native", () => ({
     replace: vi.fn(),
     popToTop: vi.fn(),
     goBack: vi.fn(),
+    isFocused: () => true,
   }),
   useRoute: () => ({ params: mockRoute.value }),
 }));
@@ -56,14 +59,16 @@ vi.mock("@/components/SwipeableRow", () => ({
 
 vi.mock("@/hooks/useReceiptScan", () => ({
   useReceiptScan: () => ({
-    mutate: (_uris: string[], opts: { onSuccess: (r: unknown) => void }) => {
-      if (mockScan.result) opts.onSuccess(mockScan.result);
-    },
-    isPending: mockScan.result === null,
-    isError: false,
-    isSuccess: mockScan.result !== null,
+    state: mockScan.result ? "ready" : "reading",
+    result: mockScan.result,
+    busy: false,
+    retry: vi.fn(),
+    stop: mockStop,
   }),
-  useReceiptConfirm: () => ({ mutate: vi.fn(), isPending: false }),
+  useReceiptConfirm: (onAdded?: () => void) => {
+    mockAdd.onAdded = onAdded;
+    return { mutate: vi.fn(), isPending: false };
+  },
 }));
 
 // Four priced lines: the parser's confidence is items / 8, and the preview
@@ -125,8 +130,9 @@ describe("ReceiptReviewScreen — local OCR preview", () => {
       photoUris: ["file://r.jpg"],
       ocrTexts: FOUR_ITEM_RECEIPT,
     };
+    const page = renderComponent(<ReceiptReviewScreen />);
     mockScan.result = aiMilk;
-    renderComponent(<ReceiptReviewScreen />);
+    page.rerender(<ReceiptReviewScreen />);
     expect(qtyBox("Milk")).not.toBeNull();
     expect(qtyBox("BREAD")).toBeNull();
     expect(screen.queryByText("Updated with AI analysis")).not.toBeNull();
@@ -137,5 +143,41 @@ describe("ReceiptReviewScreen — local OCR preview", () => {
     renderComponent(<ReceiptReviewScreen />);
     expect(qtyBox("Milk")).not.toBeNull();
     expect(screen.queryByText("Updated with AI analysis")).toBeNull();
+  });
+
+  // From its pill: the reading ended while the page was closed.
+  it("opened when the AI has read it, it shows that list and never the quick one", () => {
+    mockRoute.value = {
+      photoUris: ["file://r.jpg"],
+      ocrTexts: FOUR_ITEM_RECEIPT,
+    };
+    // Unsure, and as long as the quick list: not enough to replace one.
+    mockScan.result = {
+      ...aiMilk,
+      items: ["Milk", "Rye", "Ham", "Tea"].map((name) => ({
+        ...aiMilk.items[0],
+        name,
+      })),
+      overallConfidence: 0.5,
+    };
+    renderComponent(<ReceiptReviewScreen />);
+    expect(qtyBox("Milk")).not.toBeNull();
+    expect(qtyBox("BREAD")).toBeNull();
+    expect(screen.queryByText("Updated with AI analysis")).toBeNull();
+  });
+
+  // Its pill would offer the same food again.
+  it("the quick list stops the reading once it was added, not before", () => {
+    mockRoute.value = {
+      photoUris: ["file://r.jpg"],
+      ocrTexts: FOUR_ITEM_RECEIPT,
+    };
+    renderComponent(<ReceiptReviewScreen />);
+    expect(mockStop).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByLabelText("Add 4 items to pantry"));
+    // It can still fail, and then the AI's list is the better one.
+    expect(mockStop).not.toHaveBeenCalled();
+    mockAdd.onAdded?.();
+    expect(mockStop).toHaveBeenCalledOnce();
   });
 });

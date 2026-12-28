@@ -100,13 +100,16 @@ function makeResponse(
   };
 }
 
-function renderUsePhotoAnalysis(imageUri: string) {
+function renderUsePhotoAnalysis(
+  imageUri: string,
+  intent: "log" | "identify" = "log",
+) {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   });
   const wrapper = ({ children }: { children: React.ReactNode }) =>
     React.createElement(QueryClientProvider, { client: queryClient }, children);
-  return renderHook(() => usePhotoAnalysis(imageUri, "log"), { wrapper });
+  return renderHook(() => usePhotoAnalysis(imageUri, intent), { wrapper });
 }
 
 beforeEach(() => {
@@ -286,6 +289,34 @@ describe("usePhotoAnalysis — a reading that goes on without the page", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it("never shows what was read for another choice, also when the new reading fails", async () => {
+    let land = (_: PhotoAnalysisResponse) => {};
+    mockUploadPhotoForAnalysis.mockReturnValueOnce(
+      new Promise((resolve) => (land = resolve)),
+    );
+    const first = renderUsePhotoAnalysis("file://two.jpg", "identify");
+    first.unmount();
+    land({
+      ...makeResponse(),
+      foods: [
+        {
+          name: "Old",
+          quantity: "1",
+          confidence: 0.9,
+          needsClarification: false,
+          nutrition: null,
+        },
+      ],
+    });
+    await waitFor(() => expect(getJobs()[0]?.state).toBe("ready"));
+
+    mockUploadPhotoForAnalysis.mockRejectedValueOnce(new Error("offline"));
+    const { result } = renderUsePhotoAnalysis("file://two.jpg");
+    await waitFor(() => expect(result.current.error).not.toBeNull());
+    expect(result.current.foods).toEqual([]);
+    expect(result.current.analysisResult).toBeNull();
   });
 
   it("asks nothing about a photo the server keeps no session for", async () => {
