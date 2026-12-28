@@ -75,11 +75,19 @@ export function usePhotoAnalysis(imageUri: string, intent: PhotoIntent) {
   const isAnalyzing = !photo?.result && !photo?.error;
   const error = saveError ?? photo?.error ?? null;
 
-  // Announce errors to iOS VoiceOver (Android uses accessibilityLiveRegion)
+  // Announce errors to iOS VoiceOver (Android uses accessibilityLiveRegion).
+  // One that was there when the page opened, from its pill, waits: VoiceOver
+  // moves to the new page first and would talk over it.
+  const openedWithRef = useRef(error);
   useEffect(() => {
-    if (error && Platform.OS === "ios" && navigation.isFocused()) {
-      AccessibilityInfo.announceForAccessibility(error);
-    }
+    if (!error || Platform.OS !== "ios") return;
+    const say = () => {
+      if (navigation.isFocused())
+        AccessibilityInfo.announceForAccessibility(error);
+    };
+    if (error !== openedWithRef.current) return say();
+    const timer = setTimeout(say, 500);
+    return () => clearTimeout(timer);
   }, [error, navigation]);
 
   const [showFollowUp, setShowFollowUp] = useState(false);

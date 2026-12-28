@@ -29,12 +29,7 @@ const m = vi.hoisted(() => ({
 vi.mock("@/lib/photo-upload", () => ({ uploadPhotoForAnalysis: m.upload }));
 vi.mock("expo-file-system/legacy", () => ({ deleteAsync: m.remove }));
 vi.mock("@/lib/token-storage", () => ({
-  tokenStorage: {
-    get: () =>
-      m.token === "unreadable"
-        ? Promise.reject(new Error("locked"))
-        : Promise.resolve(m.token),
-  },
+  tokenStorage: { get: () => Promise.resolve(m.token) },
 }));
 
 const PIC = "file:///cache/meal.jpg";
@@ -70,7 +65,11 @@ async function openPage(uri = PIC, intent: "log" | "identify" = "log") {
   let close = () => {};
   act(() => {
     leaveFront = watchTopic(photoTopic(uri));
-    close = holdPhoto(uri, intent);
+    const leave = holdPhoto(uri, intent);
+    close = () => {
+      leaveFront();
+      leave();
+    };
     open.push(close);
   });
   await flush();
@@ -78,7 +77,6 @@ async function openPage(uri = PIC, intent: "log" | "identify" = "log") {
     cover: () => act(() => leaveFront()),
     close: async () => {
       act(() => {
-        leaveFront();
         close();
         open = open.filter((one) => one !== close);
       });
@@ -288,35 +286,26 @@ describe("a food photo that is read in the background", () => {
     },
   );
 
-  it("never hangs when who is signed in can't be read", async () => {
-    m.token = "unreadable";
-    await (await openPage()).close();
-    await uploads[0].fail();
-    expect(photo()).toBeNull();
-    expect(getJobs()).toEqual([]);
-    expect(deleted()).toEqual([PIC]);
-
-    m.token = "mine";
-    await (await openPage()).close();
-    m.token = "unreadable";
-    await uploads.at(-1)?.land();
-    expect(photo()).toBeNull();
-    expect(getJobs()).toEqual([]);
-
-    // With a page waiting, it says so, and shows nothing of what was read.
-    m.token = "mine";
-    await openPage();
-    m.token = "unreadable";
-    await uploads.at(-1)?.land();
-    expect(photo()).toMatchObject({ result: null });
-    expect(photo()?.error).toContain("Couldn't analyze");
-  });
+  // A changed password gives the same person a new session.
+  it.each(["open", "closed"])(
+    "goes on when the session changes meanwhile, with its page %s",
+    async (page) => {
+      const { close } = await openPage();
+      if (page === "closed") await close();
+      m.token = "renewed";
+      await uploads[0].land();
+      expect(photo()?.result).toBeTruthy();
+      // A page in front shows it itself.
+      expect(getJobs().map((job) => job.state)).toEqual(
+        page === "open" ? [] : ["ready"],
+      );
+      expect(deleted()).toEqual([]);
+    },
+  );
 
   it("leaves the new reading alone when the stopped one ends late", async () => {
     await (await openPage(PIC, "log")).close();
     await openPage(PIC, "identify");
-    // It would look like someone else's, and end what is read now.
-    m.token = "unreadable";
     await uploads[0].fail();
     expect(photo()).toMatchObject({ intent: "identify", error: null });
     expect(deleted()).toEqual([]);
@@ -324,6 +313,8 @@ describe("a food photo that is read in the background", () => {
 
   it("throws away what lands for someone else", async () => {
     await (await openPage()).close();
+    // They signed out, and someone else signed in.
+    clearJobs();
     m.token = "theirs";
     await uploads[0].land();
     expect(getJobs()).toEqual([]);

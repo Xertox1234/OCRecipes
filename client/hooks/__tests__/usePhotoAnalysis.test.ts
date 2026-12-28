@@ -217,6 +217,32 @@ describe("usePhotoAnalysis — a reading that goes on without the page", () => {
     expect(mockNotification).not.toHaveBeenCalled();
   });
 
+  it("says at once what fails in front, and later what had failed before", async () => {
+    const say = vi.spyOn(AccessibilityInfo, "announceForAccessibility");
+    vi.useFakeTimers();
+    try {
+      mockUploadPhotoForAnalysis.mockRejectedValue(new Error("offline"));
+      const first = renderUsePhotoAnalysis("file://said.jpg");
+      await act(() => vi.advanceTimersByTimeAsync(0));
+      expect(say).toHaveBeenCalledOnce();
+      first.unmount();
+      say.mockClear();
+
+      const left = renderUsePhotoAnalysis("file://left.jpg");
+      left.unmount();
+      await act(() => vi.advanceTimersByTimeAsync(0));
+      expect(getJobs()[0]?.state).toBe("failed");
+      const opened = renderUsePhotoAnalysis("file://left.jpg");
+      await act(() => vi.advanceTimersByTimeAsync(499));
+      expect(say).not.toHaveBeenCalled();
+      await act(() => vi.advanceTimersByTimeAsync(1));
+      expect(say).toHaveBeenCalledExactlyOnceWith(opened.result.current.error);
+    } finally {
+      vi.useRealTimers();
+      say.mockRestore();
+    }
+  });
+
   it("asks nothing from 30 minutes on, and still logs", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     try {

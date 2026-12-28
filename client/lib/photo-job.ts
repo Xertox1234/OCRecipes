@@ -17,7 +17,6 @@ import {
   uploadPhotoForAnalysis,
   type PhotoAnalysisResponse,
 } from "@/lib/photo-upload";
-import { tokenStorage } from "@/lib/token-storage";
 
 /*
  * Reading a food photo, kept outside its page: closing the page while it reads
@@ -85,9 +84,6 @@ function analysisErrorMessage(err: unknown): string {
 const isTooLarge = (err: unknown) =>
   err instanceof ApiError && err.code === ErrorCode.IMAGE_TOO_LARGE;
 
-/** Whose session it is. Undefined: it can't be read, so it may be anyone's. */
-const session = () => tokenStorage.get().catch(() => undefined);
-
 /** Starts reading. `pages`: those that have it already. */
 function read(imageUri: string, intent: PhotoIntent, pages: number): void {
   const stop = new AbortController();
@@ -114,18 +110,11 @@ function read(imageUri: string, intent: PhotoIntent, pages: number): void {
   writeDown();
   tell();
 
-  const land = async (
-    token: string | null | undefined,
-    over: Partial<PhotoJob>,
-  ) => {
-    const now = await session();
-    // Stopped, or read again, or picked for something else meanwhile.
+  const land = (over: Partial<PhotoJob>) => {
+    // Stopped, or read again, or picked for something else meanwhile. Also when
+    // the person signed out: that ends every one, so nobody else gets it. The
+    // token says less: a changed password renews it for the same person.
     if (kept.get(imageUri) !== mine) return;
-    if (now !== token || now === undefined) {
-      if (now !== undefined || mine.pages === 0) return end(imageUri);
-      // A page waits for it: say that it failed, and nothing of what was read.
-      over = { error: analysisErrorMessage(null) };
-    }
     mine.photo = { ...photo, ...over };
     settleJob(job, {
       state: over.result ? "ready" : "failed",
@@ -140,16 +129,15 @@ function read(imageUri: string, intent: PhotoIntent, pages: number): void {
   };
 
   void (async () => {
-    const token = await session();
     try {
       const result = await uploadPhotoForAnalysis(
         imageUri,
         intent,
         stop.signal,
       );
-      await land(token, { result });
+      land({ result });
     } catch (err) {
-      await land(token, {
+      land({
         error: analysisErrorMessage(err),
         retake: isTooLarge(err),
       });

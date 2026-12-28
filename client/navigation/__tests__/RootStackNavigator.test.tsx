@@ -41,6 +41,9 @@ beforeAll(async () => {
  * it is checked on the simulator.
  */
 
+type GetId = (options: { params: object }) => string | undefined;
+const getIds = vi.hoisted(() => new Map<string, unknown>());
+
 vi.mock("@react-navigation/native-stack", () => ({
   createNativeStackNavigator: () => ({
     Navigator: ({ children }: { children: React.ReactNode }) => (
@@ -50,12 +53,20 @@ vi.mock("@react-navigation/native-stack", () => ({
     Screen: ({
       name,
       navigationKey,
+      getId,
     }: {
       name: string;
       navigationKey?: string;
-    }) => (
-      <div data-testid={`screen-${name}`} data-navigation-key={navigationKey} />
-    ),
+      getId?: unknown;
+    }) => {
+      getIds.set(name, getId);
+      return (
+        <div
+          data-testid={`screen-${name}`}
+          data-navigation-key={navigationKey}
+        />
+      );
+    },
   }),
 }));
 
@@ -148,5 +159,16 @@ describe("RootStackNavigator — AI-sharing question", () => {
     // The question screen is not registered here, so nothing may navigate
     // to it.
     expect(reask.enabled).toBe(false);
+  });
+});
+
+describe("RootStackNavigator — a page per photo", () => {
+  it("never puts one photo's meal on the page of another", () => {
+    signIn();
+    renderComponent(<RootStackNavigator />);
+    const getId = getIds.get("PhotoAnalysis") as GetId;
+    const id = (imageUri: string) => getId({ params: { imageUri } });
+    expect(id("file:///a.jpg")).toBe(id("file:///a.jpg"));
+    expect(id("file:///a.jpg")).not.toBe(id("file:///b.jpg"));
   });
 });
