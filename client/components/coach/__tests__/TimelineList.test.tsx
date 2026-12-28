@@ -428,7 +428,10 @@ describe("keeping an opened part in view", () => {
   );
   /** Where the heading is on the screen. */
   const shownAt = () => laid.top - phone.scrollTop;
-  const frames = (n = 1) => act(() => vi.advanceTimersByTime(16 * n));
+  const frames = (n = 1) =>
+    act(() => {
+      vi.advanceTimersByTime(16 * n);
+    });
   const ref = React.createRef<TimelineListHandle>();
   const onRestAtEnd = vi.fn();
   const list = (stay = true) => (

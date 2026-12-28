@@ -111,7 +111,7 @@ export function useKeepInView(list: RefObject<LegendListRef | null>) {
       kept.current = true;
       look.setActive(true);
     },
-    [before, content, heading, list, look, part, pressedAt, sent, still, view],
+    [content, heading, list, look, part, pressedAt, sent, still, view],
   );
 
   return { keep, resume, stop };

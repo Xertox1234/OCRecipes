@@ -531,7 +531,9 @@ describe("CoachCardHost", () => {
     fireEvent.click(screen.getAllByRole("button", { expanded: false })[0]);
     // Android has nothing to land on while the card fades in from nothing.
     expect(focus).not.toHaveBeenCalled();
-    act(() => vi.advanceTimersByTime(MORPH_SHOWN_MS));
+    act(() => {
+      vi.advanceTimersByTime(MORPH_SHOWN_MS);
+    });
     expect(focus).toHaveBeenCalledTimes(1);
     // TalkBack can't land on a wrapper that is no control itself.
     expect(focus.mock.calls[0][0].current).toBe(screen.getByText("row 5-0"));
@@ -571,7 +573,9 @@ describe("CoachCardHost", () => {
       />,
     );
     fireEvent.click(screen.getAllByRole("button", { expanded: false })[0]);
-    act(() => vi.advanceTimersByTime(MORPH_SHOWN_MS));
+    act(() => {
+      vi.advanceTimersByTime(MORPH_SHOWN_MS);
+    });
     const landed = focus.mock.calls[0][0].current as HTMLElement;
     expect(landed.textContent).toContain("card action_card read-only");
   });
