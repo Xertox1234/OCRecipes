@@ -45,6 +45,11 @@ type Pill = NonNullable<ReturnType<typeof pillFor>>;
 /** How far a card's top edge is below the status bar on an iPhone. */
 const CARD_GAP = 10;
 
+/** Outside the hook: the React Compiler gives up on two `?.` in one test. */
+function samePill(a: Pill | null, b: Pill | null): boolean {
+  return a?.job === b?.job && a?.more === b?.more;
+}
+
 /**
  * The pill to draw. `frozen` keeps the one there was: a page that slides away
  * must not jump while it can still be seen. `leaving`: there is none any more,
@@ -57,12 +62,11 @@ function usePill({ frozen, hidden }: { frozen: boolean; hidden: boolean }) {
   const [drawn, setDrawn] = useState<Pill | null>(null);
   // By its parts: `live` is a new object each time, and a memo does not help: the
   // React Compiler's cache is lost when a first render sets state.
-  const changed = live?.job !== now?.job || live?.more !== now?.more;
-  if (!frozen && changed) {
+  if (!frozen && !samePill(live, now)) {
     setNow(live);
     if (live) setDrawn(live);
   }
-  const gone = useCallback(() => setDrawn(null), []);
+  const gone = useCallback(() => setDrawn(null), [setDrawn]);
 
   // Felt and said by whoever is in front, once for all that ended.
   const haptic = useKitHaptics();
