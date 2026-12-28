@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useEffectEvent, useRef } from "react";
 import {
   AccessibilityInfo,
   Pressable,
@@ -18,8 +18,9 @@ import { ThemedText } from "@/components/ThemedText";
 import { FontFamily, Spacing } from "@/constants/theme";
 import { useTheme } from "@/hooks/useTheme";
 import { focusForScreenReader } from "@/lib/a11y-focus";
+import { useCardOpen, type CardStart } from "./card-memory";
 import { stackCardRow } from "./display-utils";
-import { nextOpen, savesAreSeen, type OpenAction } from "./expand-card-utils";
+import { savesAreSeen, type OpenAction } from "./expand-card-utils";
 import { kitAnimate, rowLanding, useKitMotion } from "./motion";
 import { Reveal } from "./Reveal";
 import { useKitHaptics } from "./useKitHaptics";
@@ -42,9 +43,16 @@ interface ExpandCardProps {
   parts: ExpandCardPart[];
   /** Under the outline, whether the card is open or not. */
   actions?: React.ReactNode;
+  /** A line above the buttons, there before they are. */
+  aboveActions?: React.ReactNode;
   /** For a card that saves: parts that must have been open before `actions` show. */
   needsSeen?: string[];
-  startsOpenAt?: string;
+  /** Remembered by this, for a card in a list that unmounts its rows. */
+  cardKey?: string;
+  /** How it is the first time; after that, as the user left it. */
+  start?: CardStart;
+  /** Its row, for a screen reader to land on. */
+  rowRef?: React.Ref<ViewInstance>;
   /** The card changed size, so the chat can keep it in view. */
   onOpenChange?: () => void;
 }
@@ -58,31 +66,34 @@ export function ExpandCard({
   picture,
   parts,
   actions,
+  aboveActions,
   needsSeen = NONE,
-  startsOpenAt,
+  cardKey,
+  start = "row",
+  rowRef,
   onOpenChange,
 }: ExpandCardProps) {
   const { theme } = useTheme();
   const haptic = useKitHaptics();
   const stacked = stackCardRow(useWindowDimensions().fontScale);
-  const [open, setOpen] = useState({
-    rowOpen: startsOpenAt !== undefined,
-    partId: startsOpenAt ?? null,
-  });
-  // No row lands until the first press: a card that starts open is just there.
-  const [touched, setTouched] = useState(false);
-  const [seen, setSeen] = useState<ReadonlySet<string>>(new Set<string>());
+  const { open, touched, press: change, see } = useCardOpen(cardKey, start);
 
   // A part still loading, or one that failed, has shown nothing yet.
   const shown = parts.find((p) => p.id === open.partId);
-  if (shown && (shown.state ?? "ready") === "ready" && !seen.has(shown.id)) {
-    setSeen(new Set(seen).add(shown.id));
-  }
+  const showing =
+    shown && (shown.state ?? "ready") === "ready" ? shown.id : null;
+  // Counted at once, so a card that starts open has its Save from the start,
+  // and written down for when it is closed.
+  const seen = new Set(open.seen);
+  if (showing !== null) seen.add(showing);
+  const writeDown = useEffectEvent(see);
+  useEffect(() => {
+    if (showing !== null) writeDown(showing);
+  }, [showing]);
 
   const press = (action: OpenAction) => {
     haptic("tap");
-    setTouched(true);
-    setOpen(nextOpen(open, action));
+    change(action);
     onOpenChange?.();
   };
 
@@ -90,6 +101,7 @@ export function ExpandCard({
     <View>
       <View style={[styles.outline, { borderColor: theme.border }]}>
         <Pressable
+          ref={rowRef}
           onPress={() => press({ type: "row" })}
           accessibilityRole="button"
           accessibilityLabel={[title, detail].filter(Boolean).join(", ")}
@@ -100,7 +112,7 @@ export function ExpandCard({
           ]}
         >
           <View style={[styles.lead, stacked && styles.stacked]}>
-            {picture}
+            {stacked ? null : picture}
             <View style={!stacked && styles.share}>
               <ThemedText
                 numberOfLines={stacked ? undefined : 2}
@@ -114,6 +126,7 @@ export function ExpandCard({
                 </ThemedText>
               ) : null}
             </View>
+            {stacked ? picture : null}
           </View>
           <Arrow open={open.rowOpen} />
         </Pressable>
@@ -129,6 +142,7 @@ export function ExpandCard({
           />
         ))}
       </View>
+      {aboveActions ? <View style={styles.actions}>{aboveActions}</View> : null}
       {actions ? (
         <Reveal open={savesAreSeen(needsSeen, seen)}>
           <View style={styles.actions}>{actions}</View>
