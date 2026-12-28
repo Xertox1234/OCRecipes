@@ -49,6 +49,11 @@ export function useKitMotion(): { reducedMotion: boolean } {
 /** How long the outgoing stage fades and how long the incoming one waits. */
 const MORPH_FADE_OUT_MS = 120;
 const MORPH_FADE_IN_MS = 180;
+/**
+ * When the incoming stage is all there, with a few frames to spare. TalkBack
+ * can't land on it sooner: Android counts a see-through view as not shown.
+ */
+export const MORPH_SHOWN_MS = MORPH_FADE_OUT_MS / 2 + MORPH_FADE_IN_MS + 60;
 
 function buildMorphTransitions(reducedMotion: boolean) {
   const { damping, stiffness, mass } = KIT_SPRINGS.morph as Required<

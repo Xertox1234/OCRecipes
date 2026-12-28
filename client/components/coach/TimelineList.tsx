@@ -18,6 +18,7 @@ import {
   type NativeSyntheticEvent,
   StyleSheet,
   View,
+  type ViewInstance,
 } from "react-native";
 import {
   LegendList,
@@ -37,9 +38,12 @@ import {
   topVisibleDay,
   visibleMessageIds,
 } from "./timeline-utils";
+import { useKeepInView } from "./useKeepInView";
 
 export interface TimelineListHandle {
   scrollToEnd: (animated?: boolean) => void;
+  /** Call at the press, before anything opens. */
+  keepInView: (heading: ViewInstance, part: ViewInstance) => void;
 }
 
 /**
@@ -59,6 +63,7 @@ export function TimelineList({
   footer,
   onLoadOlder,
   onAwayFromEndChange,
+  onRestAtEnd,
   onTopDayChange,
   watchedId = null,
   onWatchedVisibleChange,
@@ -83,6 +88,8 @@ export function TimelineList({
   footer?: React.ReactElement | null;
   onLoadOlder: () => void;
   onAwayFromEndChange: (away: boolean) => void;
+  /** The user's own scroll stopped at the end. */
+  onRestAtEnd?: () => void;
   onTopDayChange: (day: string | null) => void;
   /** A message to watch: told when it comes on or leaves the screen. */
   watchedId?: number | null;
@@ -104,8 +111,14 @@ export function TimelineList({
   };
 }) {
   const listRef = useRef<LegendListRef>(null);
+  const { keep, resume, stop } = useKeepInView(listRef);
+  useEffect(() => {
+    if (!stay) stop();
+  }, [stay, stop]);
   useImperativeHandle(ref, () => ({
+    keepInView: keep,
     scrollToEnd: (animated = true) => {
+      stop();
       void listRef.current?.scrollToEnd({ animated });
     },
   }));
@@ -141,13 +154,14 @@ export function TimelineList({
   const onContentSizeChange = useCallback(
     (width: number, height: number) => {
       contentHeight.current = height;
+      resume();
       const last = lastScroll.current;
       if (!last || !awayRef.current) return;
       if (isAwayFromEnd({ ...last, contentSize: { height } })) return;
       awayRef.current = false;
       onAwayFromEndChange(false);
     },
-    [onAwayFromEndChange],
+    [onAwayFromEndChange, resume],
   );
 
   const onPastEnd = past?.onEnd;
@@ -156,9 +170,11 @@ export function TimelineList({
       // Again, changed or not: the screen counts itself at the newest once it
       // sends the list there, and a touch can stop that scroll on the way.
       onAwayFromEndChange(awayRef.current);
-      if (isAtEnd(e.nativeEvent)) onPastEnd?.();
+      if (!isAtEnd(e.nativeEvent)) return;
+      onPastEnd?.();
+      onRestAtEnd?.();
     },
-    [onAwayFromEndChange, onPastEnd],
+    [onAwayFromEndChange, onPastEnd, onRestAtEnd],
   );
 
   const visibleRef = useRef<ReadonlySet<number>>(new Set());
@@ -215,6 +231,7 @@ export function TimelineList({
       onEndReached={past?.onLoadNewer}
       onScroll={onScroll}
       onContentSizeChange={onContentSizeChange}
+      onScrollBeginDrag={stop}
       onScrollEndDrag={onScrollStop}
       onMomentumScrollEnd={onScrollStop}
       viewabilityConfig={ON_SCREEN}

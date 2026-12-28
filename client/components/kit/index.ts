@@ -42,3 +42,4 @@ export { SkeletonCard } from "./Skeleton";
 // "compact" size every Coach card uses.
 export { Button } from "@/components/Button";
 export { ExpandCard, type ExpandCardPart } from "./ExpandCard";
+export { useCardOpen } from "./card-memory";

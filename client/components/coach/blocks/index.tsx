@@ -1,4 +1,5 @@
 import React from "react";
+import type { ViewInstance } from "react-native";
 import Animated from "react-native-reanimated";
 import type { CoachBlock } from "@shared/schemas/coach-blocks";
 import type { CardTapControl } from "@shared/schemas/coach-card-taps";
@@ -52,6 +53,10 @@ export interface FinderContext {
 interface BlockRendererProps {
   block: CoachBlock;
   onAction?: (action: Record<string, unknown>) => void;
+  /** Opens a recipe's page, from an older reply's card too. */
+  onOpenPage?: (action: Record<string, unknown>) => void;
+  /** The card's row, where it has one, for a screen reader to land on. */
+  rowRef?: React.Ref<ViewInstance>;
   /** A promise that resolves false means the message did not go. */
   onQuickReply?: (
     message: string,
@@ -150,6 +155,8 @@ function renderBlock(
   {
     block,
     onAction,
+    onOpenPage,
+    rowRef,
     onQuickReply,
     isUsed,
     usedKeys,
@@ -266,8 +273,14 @@ function renderBlock(
       return heroCards ? (
         <RecipeHero
           block={block}
+          live={!!isActive}
+          // An older card remembers nothing: it folds again out of sight.
+          cardKey={isActive ? blockKey : undefined}
+          rowRef={rowRef}
           onAction={onAction}
+          onOpenPage={onOpenPage}
           onTap={onTap}
+          onSave={place && (() => keepReply(place.messageId))}
           onAsk={
             onQuickReply
               ? (m, which) =>

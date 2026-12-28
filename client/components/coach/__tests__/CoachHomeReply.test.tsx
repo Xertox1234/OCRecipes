@@ -11,7 +11,9 @@ import * as Clipboard from "expo-clipboard";
 import { AccessibilityInfo } from "react-native";
 import { renderComponent } from "../../../../test/utils/render-component";
 import { reactProps } from "../../../../test/utils/react-props";
+import { useContext } from "react";
 import { CoachHomeReply } from "../CoachHomeReply";
+import { ReplyRetryContext } from "../reply-retry-context";
 import {
   resetWriteCardSessions,
   updateWriteCardSession,
@@ -118,6 +120,47 @@ beforeEach(() => {
   resetWriteCardSessions();
   resetButtonUses();
   resetKeptReplies();
+});
+
+describe("Try again on the reply's own card", () => {
+  const recipe = { type: "recipe_card", recipe: {} } as unknown as CoachBlock;
+  const mine = { type: "my_recipe", recipe: {} } as unknown as CoachBlock;
+  const chips = { type: "quick_replies", options: [] } as CoachBlock;
+  const checked = {
+    type: "checked_trail",
+    items: [],
+  } as unknown as CoachBlock;
+  const notes = { type: "memory_refs", ids: [3] } as unknown as CoachBlock;
+  function Card() {
+    const retry = useContext(ReplyRetryContext);
+    return retry ? <button onClick={retry}>card retry</button> : null;
+  }
+  const offers = (more: Parameters<typeof draw>[0]) => {
+    const view = draw({ ...more, children: <Card /> });
+    const found = screen.queryByText("card retry") !== null;
+    view.unmount();
+    return found;
+  };
+
+  it("is there when a recipe is all it came with", () => {
+    expect(offers({ blocks: [recipe] })).toBe(true);
+    expect(offers({ blocks: [mine] })).toBe(true);
+    expect(offers({ blocks: [checked, recipe, notes, chips] })).toBe(true);
+  });
+
+  it("isn't where it would take another card away", () => {
+    expect(offers({ blocks: [recipe, recipe] })).toBe(false);
+    expect(offers({ blocks: [recipe, card("live")] })).toBe(false);
+    expect(offers({ blocks: [] })).toBe(false);
+  });
+
+  it("follows the menu's rule", () => {
+    const blocks = [recipe];
+    expect(offers({ blocks, live: false })).toBe(false);
+    expect(offers({ blocks, onRetry: undefined })).toBe(false);
+    keepReply(4);
+    expect(offers({ blocks })).toBe(false);
+  });
 });
 
 describe("CoachHomeReply", () => {
@@ -496,9 +539,9 @@ describe("CoachHomeReply", () => {
 
   it("takes it away once a meal was logged from its day log", () => {
     draw();
-    act(() => keepReply(99));
+    act(() => void keepReply(99));
     expect(canRetry()).toBe(true);
-    act(() => keepReply(4));
+    act(() => void keepReply(4));
     expect(canRetry()).toBe(false);
   });
 

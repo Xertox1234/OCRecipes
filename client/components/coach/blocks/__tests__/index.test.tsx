@@ -5,7 +5,7 @@
  * Child cards are mocked to thin doubles so this isolates the switch logic.
  */
 import React from "react";
-import { screen, fireEvent } from "@testing-library/react";
+import { act, screen, fireEvent } from "@testing-library/react";
 import { describe, it, expect, vi } from "vitest";
 import { FadeInUp } from "react-native-reanimated";
 import { renderComponent } from "../../../../../test/utils/render-component";
@@ -13,7 +13,9 @@ import { resetKeptReplies, useReplyKept } from "@/lib/kept-replies";
 import BlockRenderer from "../index";
 import type { CoachBlock } from "@shared/schemas/coach-blocks";
 
-const { a11y, mockApiRequest } = vi.hoisted(() => ({
+const { a11y, letGo, mockApiRequest } = vi.hoisted(() => ({
+  /** What the recipe card got to call when its save was refused. */
+  letGo: { current: undefined as (() => void) | undefined },
   a11y: { reducedMotion: false },
   mockApiRequest: vi.fn(),
 }));
@@ -83,8 +85,24 @@ vi.mock("../WeekPlan", () => ({
   ),
 }));
 vi.mock("../RecipeHero", () => ({
-  default: ({ block }: { block: { type: string } }) => (
-    <div data-testid="r-hero" data-type={block.type} />
+  default: (p: {
+    block: { type: string };
+    live: boolean;
+    cardKey?: string;
+    rowRef?: React.Ref<HTMLDivElement>;
+    onOpenPage?: () => void;
+    onSave?: () => () => void;
+  }) => (
+    <div
+      ref={p.rowRef}
+      data-testid="r-hero"
+      data-type={p.block.type}
+      data-live={`${p.live}`}
+      data-key={p.cardKey}
+    >
+      <button onClick={p.onOpenPage}>page</button>
+      <button onClick={() => (letGo.current = p.onSave?.())}>save</button>
+    </div>
   ),
 }));
 vi.mock("../RecipeCard", () => ({
@@ -236,6 +254,51 @@ describe("BlockRenderer", () => {
     expect(screen.getByTestId("r-hero").getAttribute("data-type")).toBe(
       "my_recipe",
     );
+  });
+
+  it("remembers a recipe card while it is live, and opens its page after", () => {
+    const rowRef = React.createRef<never>();
+    const onOpenPage = vi.fn();
+    const hero = (isActive: boolean) => (
+      <BlockRenderer
+        block={blocks.recipe_card}
+        heroCards
+        isActive={isActive}
+        blockKey="4-0"
+        rowRef={rowRef}
+        onOpenPage={onOpenPage}
+      />
+    );
+    const { rerender } = renderComponent(hero(true));
+    const card = () => screen.getByTestId("r-hero");
+    expect(card().dataset).toMatchObject({ live: "true", key: "4-0" });
+    expect(rowRef.current).toBe(card());
+    rerender(hero(false));
+    expect(card().dataset.live).toBe("false");
+    expect(card().dataset.key).toBeUndefined();
+    fireEvent.click(screen.getByText("page"));
+    expect(onOpenPage).toHaveBeenCalledOnce();
+  });
+
+  it("keeps a recipe's reply once it is saved, until that is refused", () => {
+    resetKeptReplies();
+    const Kept = () => <p>{useReplyKept(4) ? "kept" : "not kept"}</p>;
+    renderComponent(
+      <>
+        <BlockRenderer
+          block={blocks.recipe_card}
+          heroCards
+          isActive
+          messageId={4}
+          blockIndex={0}
+        />
+        <Kept />
+      </>,
+    );
+    fireEvent.click(screen.getByText("save"));
+    expect(screen.getByText("kept")).toBeDefined();
+    act(() => letGo.current!());
+    expect(screen.getByText("not kept")).toBeDefined();
   });
 
   it("renders nothing for an unknown block type (default branch)", () => {

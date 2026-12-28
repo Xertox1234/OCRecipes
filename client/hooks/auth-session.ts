@@ -29,6 +29,7 @@ import { clearBriefSeen } from "@/lib/coach-brief-seen";
 import { clearCoachDisclaimerDismissed } from "@/lib/coach-disclaimer-storage";
 import { clearVoiceNoticeSeen } from "@/components/coach/coach-voice-utils";
 import { clearCoachCameraMark } from "@/lib/coach-camera-mark";
+import { clearCardMemory } from "@/components/kit/card-memory";
 import { clearAllFormAnswers } from "@/components/coach/blocks/write-cards/write-card-session";
 import { clearChatSearches } from "@/lib/recent-chat-searches";
 import { clearRecentSearches } from "@/lib/recent-recipe-searches-storage";
@@ -189,6 +190,9 @@ export async function clearDurableLocalState(): Promise<boolean> {
   // itself, so an identical form for the next account would be pre-filled.
   // Synchronous and cannot throw.
   clearAllFormAnswers();
+  // What was open and picked on the Coach's cards: a module map. Synchronous
+  // and cannot throw.
+  clearCardMemory();
   // Card taps waiting for the next Coach message: a module list of pointers
   // to this account's messages. Synchronous and cannot throw.
   clearCardTaps();

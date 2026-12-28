@@ -25,6 +25,8 @@ import {
   useLogTakenBack,
   useSaveCardKept,
 } from "@/components/coach/blocks/write-cards/write-card-session";
+import { isCard } from "@/components/coach/card-host-utils";
+import { ReplyRetryContext } from "@/components/coach/reply-retry-context";
 import { ShopWeekContext } from "@/components/coach/shop-week-context";
 import type { TimelineMessage } from "@/components/coach/timeline-utils";
 import { KitText } from "@/components/kit";
@@ -42,6 +44,18 @@ import { useReplyKept } from "@/lib/kept-replies";
 import { isSafetyReplyText } from "@shared/constants/coach-safety-messages";
 import { copiedMarkdown } from "@shared/lib/markdown-text";
 import type { CoachBlock } from "@shared/schemas/coach-blocks";
+
+/** A recipe, and nothing else that asking again would take away. */
+function onlyARecipe(blocks: readonly CoachBlock[]): boolean {
+  const cards = blocks.filter(
+    (b) =>
+      isCard(b) && b.type !== "quick_replies" && b.type !== "checked_trail",
+  );
+  return (
+    cards.length === 1 &&
+    (cards[0].type === "recipe_card" || cards[0].type === "my_recipe")
+  );
+}
 
 export function CoachHomeReply({
   message,
@@ -231,14 +245,15 @@ export function CoachHomeReply({
       },
     );
   }
-  if (live && !kept && onRetry) {
+  const retry = live && !kept ? onRetry : undefined;
+  if (retry) {
     items.push({
       icon: "rotate-ccw",
       label: "Try again",
       hint: "Asks your question again and replaces this reply",
       onPress: () => {
         setMenuOpen(false);
-        onRetry();
+        retry();
       },
     });
   }
@@ -272,7 +287,11 @@ export function CoachHomeReply({
           onCopy={copy && (() => void copy())}
         />
       ) : null}
-      {children}
+      <ReplyRetryContext.Provider
+        value={onlyARecipe(blocks) ? retry : undefined}
+      >
+        {children}
+      </ReplyRetryContext.Provider>
       {rowShown ? (
         <Animated.View entering={live ? undefined : entering}>
           <ReplyActions

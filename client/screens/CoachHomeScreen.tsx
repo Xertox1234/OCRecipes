@@ -148,6 +148,7 @@ import { plusMenuItems } from "@/components/coach/coach-composer-utils";
 import { lineButton } from "@/components/coach/message-line-utils";
 import { LINE_MAX_SCALE, MessageLine } from "@/components/coach/MessageLine";
 import { SendLift, useSendLift } from "@/components/coach/SendLift";
+import { CardPressContext } from "@/components/coach/card-press-context";
 import {
   AiNotice,
   TimelineList,
@@ -1034,6 +1035,32 @@ export default function CoachHomeScreen() {
   // follows the end again, whether or not the menu is still open.
   const [olderMenuOpen, setOlderMenuOpen] = useState(false);
   if (olderMenuOpen && replyInFlight) setOlderMenuOpen(false);
+  // The same for a card, from the press that opens or closes a part of it: a
+  // card left open would hold the chat for good. Any new exchange lets go.
+  const [held, setHeld] = useState<{
+    reply: number | null;
+    list: string;
+    inCall: boolean;
+  } | null>(null);
+  const inCall = voice.active;
+  if (
+    held &&
+    (replyInFlight ||
+      held.reply !== liveReplyId ||
+      // Another day, or back to today.
+      held.list !== listKey ||
+      (inCall && !held.inCall))
+  )
+    setHeld(null);
+  const letGo = useCallback(() => setHeld(null), []);
+  const onCardPress = useCallback(
+    (heading: ViewInstance, part: ViewInstance) => {
+      if (replyInFlight) return;
+      setHeld({ reply: liveReplyId, list: listKey, inCall });
+      listRef.current?.keepInView(heading, part);
+    },
+    [inCall, listKey, liveReplyId, replyInFlight],
+  );
   // Drawn big. It shrinks as a message is sent, while the chat moves anyway,
   // and stays small above a question that got no answer.
   const askedSince = replyInFlight || waiting.length > 0;
@@ -1525,36 +1552,39 @@ export default function CoachHomeScreen() {
                       <OpenWeekContext.Provider value={sheets.openWeek}>
                         <ShopWeekContext.Provider value={shopping}>
                           <CoachGroceryContext.Provider value={groceries}>
-                            <TimelineList
-                              key={listKey}
-                              ref={listRef}
-                              rows={listRows}
-                              renderMessage={renderMessage}
-                              extraData={rowContext}
-                              dayLines={dayLines}
-                              stay={olderMenuOpen}
-                              footer={past ? null : liveFooter}
-                              onLoadOlder={past ? past.loadOlder : loadOlder}
-                              past={
-                                past
-                                  ? {
-                                      // A day opens at the top, a message with
-                                      // what came before it above.
-                                      startAt: {
-                                        index: startIndex,
-                                        // A message taller than the screen opens at its top.
-                                        viewPositionFallback: "start",
-                                        viewPosition:
-                                          "around" in past.anchor ? 0.3 : 0,
-                                      },
-                                      onLoadNewer: past.loadNewer,
-                                      onEnd: onPastEnd,
-                                    }
-                                  : undefined
-                              }
-                              onAwayFromEndChange={setAwayFromEnd}
-                              onTopDayChange={setTopDay}
-                            />
+                            <CardPressContext.Provider value={onCardPress}>
+                              <TimelineList
+                                key={listKey}
+                                ref={listRef}
+                                rows={listRows}
+                                renderMessage={renderMessage}
+                                extraData={rowContext}
+                                dayLines={dayLines}
+                                stay={olderMenuOpen || held !== null}
+                                footer={past ? null : liveFooter}
+                                onLoadOlder={past ? past.loadOlder : loadOlder}
+                                past={
+                                  past
+                                    ? {
+                                        // A day opens at the top, a message with
+                                        // what came before it above.
+                                        startAt: {
+                                          index: startIndex,
+                                          // A message taller than the screen opens at its top.
+                                          viewPositionFallback: "start",
+                                          viewPosition:
+                                            "around" in past.anchor ? 0.3 : 0,
+                                        },
+                                        onLoadNewer: past.loadNewer,
+                                        onEnd: onPastEnd,
+                                      }
+                                    : undefined
+                                }
+                                onAwayFromEndChange={setAwayFromEnd}
+                                onRestAtEnd={letGo}
+                                onTopDayChange={setTopDay}
+                              />
+                            </CardPressContext.Provider>
                           </CoachGroceryContext.Provider>
                         </ShopWeekContext.Provider>
                       </OpenWeekContext.Provider>
@@ -1628,7 +1658,10 @@ export default function CoachHomeScreen() {
                     </View>
                   ) : awayFromEnd ? (
                     <Pressable
-                      onPress={() => listRef.current?.scrollToEnd()}
+                      onPress={() => {
+                        letGo();
+                        listRef.current?.scrollToEnd();
+                      }}
                       accessibilityRole="button"
                       accessibilityLabel="Latest"
                       accessibilityHint="Goes to the newest message"

@@ -1,21 +1,85 @@
 // @vitest-environment jsdom
 import React from "react";
-import { screen } from "@testing-library/react";
+import type { ViewInstance } from "react-native";
+import { act, screen } from "@testing-library/react";
 import { renderComponent } from "../../../../test/utils/render-component";
-import { TimelineList } from "../TimelineList";
+import { TimelineList, type TimelineListHandle } from "../TimelineList";
 import type { TimelineRow } from "../timeline-utils";
 
 // A plain stand-in for the list: renders every row in order, plus the footer.
 const listProps = vi.hoisted(() => ({
   current: {} as Record<string, unknown>,
 }));
+/** The phone's list: what is laid out in it, and where it is scrolled to. */
+const phone = vi.hoisted(() => ({
+  scrollTop: 0,
+  scrollHeight: 0,
+  clientHeight: 500,
+  scrolls: [] as number[],
+}));
+type Box = { pageY: number; height: number };
+type Laid = { box: () => Box | null };
+vi.mock("react-native-reanimated", async (importOriginal) => {
+  const { useEffect, useState } = await import("react");
+  return {
+    ...(await importOriginal<typeof import("react-native-reanimated")>()),
+    // As on the phone: called with a view it points at it, called with
+    // nothing it hands it over.
+    useAnimatedRef: () =>
+      useState(() => {
+        let at: Laid | null = null;
+        return (next?: Laid) => (next ? (at = next) : at);
+      })[0],
+    measure: (ref: () => Laid | null) => ref()?.box() ?? null,
+    scrollTo: (_ref: unknown, _x: number, y: number) => {
+      phone.scrolls.push(y);
+      phone.scrollTop = y;
+    },
+    useFrameCallback: (look: () => void) => {
+      const [callback] = useState(() => {
+        let timer: number | null = null;
+        const run = () => {
+          timer = -1;
+          callback.look();
+          // It may have been switched off in there.
+          if (timer !== null) timer = requestAnimationFrame(run);
+        };
+        return {
+          look,
+          setActive: (active: boolean) => {
+            if (timer !== null) cancelAnimationFrame(timer);
+            timer = active ? requestAnimationFrame(run) : null;
+          },
+        };
+      });
+      useEffect(() => {
+        callback.look = look;
+      });
+      return callback;
+    },
+  };
+});
 vi.mock("@legendapp/list/react-native", () => ({
   LegendList: (props: {
+    ref?: React.Ref<object>;
     data: TimelineRow[];
     renderItem: (i: { item: TimelineRow; index: number }) => React.ReactNode;
     ListFooterComponent?: React.ReactNode;
   }) => {
     listProps.current = props;
+    React.useImperativeHandle(props.ref, () => ({
+      getNativeScrollRef: () => ({
+        box: () => ({ pageY: 100, height: phone.clientHeight }),
+        getBoundingClientRect: () => ({ top: 100 }),
+        getInnerViewRef: () => ({
+          box: () => ({
+            pageY: 100 - phone.scrollTop,
+            height: phone.scrollHeight,
+          }),
+        }),
+      }),
+      scrollToEnd: vi.fn(),
+    }));
     return (
       <div>
         {props.data.map((item, index) => (
@@ -342,5 +406,166 @@ describe("TimelineList in the past", () => {
     stop("onMomentumScrollEnd", 1199);
     stop("onScrollEndDrag", 1200);
     expect(onEnd).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("keeping an opened part in view", () => {
+  /** A heading 60 high in the list, and the space that opens under it. */
+  const laid = { top: 0, part: 0, connected: true };
+  const at = (top: () => number, height: () => number) =>
+    ({
+      box: () =>
+        laid.connected
+          ? { pageY: 100 + top() - phone.scrollTop, height: height() }
+          : null,
+      getBoundingClientRect: () => ({ top: 100 + top() - phone.scrollTop }),
+    }) as unknown as ViewInstance;
+  const heading = at(
+    () => laid.top,
+    () => 60,
+  );
+  const part = at(
+    () => laid.top + 60,
+    () => laid.part,
+  );
+  /** Where the heading is on the screen. */
+  const shownAt = () => laid.top - phone.scrollTop;
+  const frames = (n = 1) =>
+    act(() => {
+      vi.advanceTimersByTime(16 * n);
+    });
+  const ref = React.createRef<TimelineListHandle>();
+  const onRestAtEnd = vi.fn();
+  const list = (stay = true) => (
+    <TimelineList
+      ref={ref}
+      rows={rows}
+      renderMessage={() => null}
+      stay={stay}
+      onLoadOlder={vi.fn()}
+      onAwayFromEndChange={vi.fn()}
+      onRestAtEnd={onRestAtEnd}
+      onTopDayChange={vi.fn()}
+    />
+  );
+  const press = () => act(() => ref.current!.keepInView(heading, part));
+  /** The space opens a step a frame, and the chat grows with it. */
+  const grow = (to: number, step = 40) => {
+    while (laid.part < to) {
+      const by = Math.min(step, to - laid.part);
+      laid.part += by;
+      phone.scrollHeight += by;
+      frames();
+    }
+    frames(2);
+  };
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    Object.assign(phone, { scrollTop: 1500, scrollHeight: 2000, scrolls: [] });
+    Object.assign(laid, { top: 1850, part: 0, connected: true });
+    onRestAtEnd.mockClear();
+  });
+  afterEach(() => vi.useRealTimers());
+
+  it("scrolls up in step with a part that opens at the end, and shows it all", () => {
+    renderComponent(list());
+    press();
+    grow(200);
+    // With the next heading or the card's buttons, and air under them.
+    expect(shownAt() + 60 + 200 + 60).toBe(500);
+    // Never past what there was to scroll to, and never back.
+    expect(phone.scrolls).toEqual([...phone.scrolls].sort((a, b) => a - b));
+    expect(phone.scrolls.length).toBeGreaterThan(2);
+  });
+
+  it("never lets the heading go under the day's pill", () => {
+    renderComponent(list());
+    press();
+    grow(1200);
+    expect(shownAt()).toBe(52);
+  });
+
+  it("scrolls nothing for a part that fits", () => {
+    laid.top = 1600;
+    renderComponent(list());
+    press();
+    grow(200);
+    expect(phone.scrolls).toEqual([]);
+  });
+
+  it("holds the heading still while a part above it closes", () => {
+    laid.top = 1700;
+    renderComponent(list());
+    press();
+    for (let i = 0; i < 5; i++) {
+      laid.top -= 30;
+      laid.part += 30;
+      frames();
+    }
+    frames(2);
+    expect(shownAt()).toBe(200);
+  });
+
+  it("goes on when the part loads later, and leaves the chat alone once it is scrolled", () => {
+    renderComponent(list());
+    press();
+    grow(80);
+    frames(60);
+    const grown = () =>
+      act(() =>
+        (
+          listProps.current.onContentSizeChange as (
+            w: number,
+            h: number,
+          ) => void
+        )(390, phone.scrollHeight),
+      );
+    laid.part += 100;
+    phone.scrollHeight += 100;
+    // Nothing is looked at any more, so the phone can rest.
+    expect(vi.getTimerCount()).toBe(0);
+    grown();
+    frames(2);
+    expect(shownAt() + 60 + 180 + 60).toBe(500);
+    act(() => (listProps.current.onScrollBeginDrag as () => void)());
+    phone.scrolls = [];
+    laid.part += 100;
+    phone.scrollHeight += 100;
+    grown();
+    frames(4);
+    expect(phone.scrolls).toEqual([]);
+  });
+
+  it.each(["the end is followed again", "the card is gone"])(
+    "stops when %s",
+    (why) => {
+      const { rerender } = renderComponent(list());
+      press();
+      grow(80);
+      phone.scrolls = [];
+      if (why === "the card is gone") laid.connected = false;
+      else rerender(list(false));
+      grow(300);
+      expect(phone.scrolls).toEqual([]);
+    },
+  );
+
+  it("tells when the user's own scroll stops at the end", () => {
+    renderComponent(list());
+    const stop = (y: number) =>
+      act(() =>
+        (listProps.current.onScrollEndDrag as (e: object) => void)({
+          nativeEvent: {
+            contentOffset: { y },
+            contentSize: { height: 2000 },
+            layoutMeasurement: { height: 500 },
+          },
+        }),
+      );
+    stop(900);
+    expect(onRestAtEnd).not.toHaveBeenCalled();
+    stop(1500);
+    expect(onRestAtEnd).toHaveBeenCalledOnce();
   });
 });

@@ -4,6 +4,8 @@ import {
   AccessibilityInfo,
   StyleSheet,
   Text,
+  View,
+  type ViewInstance,
   type ViewStyle,
 } from "react-native";
 import { act, fireEvent, screen } from "@testing-library/react";
@@ -11,6 +13,7 @@ import * as Reanimated from "react-native-reanimated";
 
 import { renderComponent } from "../../../../test/utils/render-component";
 import { reactProps } from "../../../../test/utils/react-props";
+import { clearCardMemory } from "../card-memory";
 import { ExpandCard, type ExpandCardPart } from "../ExpandCard";
 
 const { focus, device } = vi.hoisted(() => ({
@@ -67,6 +70,7 @@ const measure = (el: HTMLElement | null, height: number) => {
 
 beforeEach(() => {
   focus.mockClear();
+  clearCardMemory();
   device.fontScale = 1;
 });
 
@@ -86,12 +90,25 @@ describe("ExpandCard", () => {
     expect(screen.getByText("Boil")).toBeDefined();
   });
 
+  it("is a plain row when it has no parts", () => {
+    draw({ parts: [] });
+    expect(screen.queryByRole("button")).toBeNull();
+    expect(screen.getByLabelText(ROW)).toBeDefined();
+  });
+
   it("tells the chat each time it changes size", () => {
     const onOpenChange = vi.fn();
     draw({ onOpenChange });
     press(ROW);
     press("Steps");
     expect(onOpenChange).toHaveBeenCalledTimes(2);
+    // What was pressed, and the space that opens with it.
+    const [row, card] = onOpenChange.mock.calls[0];
+    expect(row).toBe(button(ROW));
+    expect(card.contains(row)).toBe(true);
+    const [heading, part] = onOpenChange.mock.calls[1];
+    expect(heading.getAttribute("aria-expanded")).toBe("true");
+    expect(part.contains(heading)).toBe(false);
   });
 
   it("shows its actions open or closed when it saves nothing", () => {
@@ -115,7 +132,7 @@ describe("ExpandCard", () => {
     const { all, rerender } = draw({
       actions: <Text>Save</Text>,
       needsSeen: ["a"],
-      startsOpenAt: "a",
+      start: { part: "a" },
       parts: parts("loading"),
     });
     expect(screen.queryByText("Save")).toBeNull();
@@ -126,14 +143,53 @@ describe("ExpandCard", () => {
   });
 
   it("can start open at a part, without taking the focus", () => {
-    draw({ startsOpenAt: "b" });
+    draw({ start: { part: "b" } });
     expect(isOpen("Steps")).toBe("true");
     expect(screen.getByText("Boil")).toBeDefined();
     expect(focus).not.toHaveBeenCalled();
   });
 
+  it("can start at its headings, with no part open", () => {
+    draw({ start: "headings" });
+    expect(isOpen(ROW)).toBe("true");
+    expect(isOpen("Ingredients, 9")).toBe("false");
+    expect(isOpen("Steps")).toBe("false");
+  });
+
+  it("comes back as it was left, with its Save, when the chat scrolls back", () => {
+    const save = {
+      cardKey: "5-0",
+      actions: <Text>Save</Text>,
+      needsSeen: ["b"],
+    };
+    const { unmount } = draw(save);
+    press(ROW);
+    press("Steps");
+    press(ROW);
+    unmount();
+    draw(save);
+    expect(isOpen(ROW)).toBe("false");
+    expect(screen.getByText("Save")).toBeDefined();
+  });
+
+  it("hands over its row, which a screen reader can land on", () => {
+    const rowRef = React.createRef<ViewInstance>();
+    draw({ rowRef });
+    expect(rowRef.current).toBe(button(ROW));
+  });
+
+  it("puts a line above the buttons, there from the start", () => {
+    draw({
+      aboveActions: <Text>Not saved yet</Text>,
+      actions: <Text>Save</Text>,
+      needsSeen: ["b"],
+    });
+    expect(screen.getByText("Not saved yet")).toBeDefined();
+    expect(screen.queryByText("Save")).toBeNull();
+  });
+
   it("offers no retry when a failed part cannot be retried", () => {
-    draw({ startsOpenAt: "a", parts: [{ ...PARTS[0], state: "failed" }] });
+    draw({ start: { part: "a" }, parts: [{ ...PARTS[0], state: "failed" }] });
     expect(screen.getByText("This didn't load.")).toBeDefined();
     expect(screen.queryByText("Try again")).toBeNull();
   });
@@ -141,7 +197,7 @@ describe("ExpandCard", () => {
   it("keeps a part that failed or is loading to itself", () => {
     const onRetry = vi.fn();
     draw({
-      startsOpenAt: "a",
+      start: { part: "a" },
       parts: [
         { ...PARTS[0], state: "failed", onRetry },
         PARTS[1],
@@ -185,7 +241,7 @@ describe("ExpandCard", () => {
         reactProps(el as HTMLElement).style as ViewStyle,
       )?.position;
     };
-    draw({ startsOpenAt: "b" });
+    draw({ start: { part: "b" } });
     // Never closed: nothing else gives its space a height yet.
     expect(positionOf(screen.getByText("Boil"))).toBeUndefined();
     press("Ingredients, 9");
@@ -201,13 +257,28 @@ describe("ExpandCard", () => {
         reactProps(screen.getByText("Ingredients").parentElement!)
           .style as ViewStyle,
       )?.flexDirection;
-    const { all, rerender } = draw({ startsOpenAt: "b" });
+    const { all, rerender } = draw({ start: { part: "b" } });
     expect(lines()).toBe(2);
     expect(headingRuns()).toBe("row");
     device.fontScale = 3.1;
     rerender(<ExpandCard {...all} />);
     expect(lines()).toBeUndefined();
     expect(headingRuns()).toBe("column");
+  });
+
+  it("puts the picture under the words when the text is large", () => {
+    const pictureFirst = () =>
+      !!(
+        screen
+          .getByTestId("photo")
+          .compareDocumentPosition(screen.getByText("Lemon dal")) &
+        Node.DOCUMENT_POSITION_FOLLOWING
+      );
+    const { all, rerender } = draw({ picture: <View testID="photo" /> });
+    expect(pictureFirst()).toBe(true);
+    device.fontScale = 3.1;
+    rerender(<ExpandCard {...all} />);
+    expect(pictureFirst()).toBe(false);
   });
 
   it("says how a retry went, and keeps the screen reader's place", () => {
@@ -221,7 +292,7 @@ describe("ExpandCard", () => {
       { ...PARTS[0], state },
     ];
     const { all, rerender } = draw({
-      startsOpenAt: "b",
+      start: { part: "b" },
       parts: parts("failed"),
     });
     const next = (state: ExpandCardPart["state"]) =>

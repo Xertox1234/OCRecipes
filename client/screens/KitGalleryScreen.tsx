@@ -395,7 +395,7 @@ function ExpandLab() {
       <ExpandCard
         title="Your new goals"
         detail="Open both to save"
-        startsOpenAt="now"
+        start={{ part: "now" }}
         needsSeen={["now", "next"]}
         parts={[
           { id: "now", title: "Protein", content: lines(["90 g to 110 g"]) },
