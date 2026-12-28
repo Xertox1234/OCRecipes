@@ -36,6 +36,8 @@ The Coach v2 side menu and the card opened from a receipt appeared without movin
 - A focus target must exist as a native view and must not sit behind a modal view at the moment of the call.
 - TalkBack ignores a wrapper that is not itself an accessible element (Android 16 emulator, 2026-12-25): the green box stayed on
   the old control. It did move to a `Pressable`. Where the old control is about to unmount, aim at one, or at another accessible element (not tried).
+- TalkBack also ignores a target that is still fully see-through (same emulator, 2026-12-28). A card fading in through `Morph` starts at
+  opacity 0, so focus sent when it mounts is lost; sent after `MORPH_SHOWN_MS` it lands. No unit test shows this: look with TalkBack on.
 
 ## Related Files
 

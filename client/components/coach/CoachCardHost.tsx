@@ -9,7 +9,7 @@
  * Folding and opening morph in place (`Morph`, Phase 3).
  * Spec: docs/superpowers/specs/2026-12-16-coach-v2-phase2-home-design.md
  */
-import React, { memo, useEffect, useRef, useState } from "react";
+import React, { memo, useContext, useEffect, useRef, useState } from "react";
 import {
   AccessibilityInfo,
   Platform,
@@ -20,8 +20,10 @@ import {
 } from "react-native";
 
 import BlockRenderer, { type FinderContext } from "@/components/coach/blocks";
+import { CardPressContext } from "@/components/coach/card-press-context";
 import type { AdjustChoicesStore } from "@/components/recipe-finder/recipe-offer-utils";
 import { Morph } from "@/components/kit/Morph";
+import { MORPH_SHOWN_MS } from "@/components/kit/motion";
 import { Receipt } from "@/components/kit/Receipt";
 import { receiptSpoken } from "@/components/kit/receipt-utils";
 import { Spacing } from "@/constants/theme";
@@ -109,9 +111,17 @@ function CoachCardHostInner({
   // To its row, which TalkBack can land on; a card without one, as a whole.
   const openedRef = useRef<ViewInstance>(null);
   const openedRowRef = useRef<ViewInstance>(null);
+  const onPressed = useContext(CardPressContext);
+  // Stays while a line in it becomes a card, so the chat can hold on to it.
+  const cardsRef = useRef<ViewInstance>(null);
   useEffect(() => {
     if (justOpened === null) return;
-    focusForScreenReader(openedRowRef.current ? openedRowRef : openedRef);
+    const timer = setTimeout(
+      () =>
+        focusForScreenReader(openedRowRef.current ? openedRowRef : openedRef),
+      MORPH_SHOWN_MS,
+    );
+    return () => clearTimeout(timer);
   }, [justOpened]);
 
   // Tapped while the Coach answered: it stays open and acts until the next
@@ -191,6 +201,8 @@ function CoachCardHostInner({
       <Pressable
         key={`${messageId}-${index}`}
         onPress={() => {
+          const cards = cardsRef.current;
+          if (cards) onPressed?.(cards, cards);
           setOpened((prev) => new Set(prev).add(index));
           setJustOpened(index);
           // iOS reads the card as focus lands on it (below); said aloud as
@@ -219,7 +231,7 @@ function CoachCardHostInner({
     // A real view, without a layout animation of its own: the words above
     // shrink when a newer reply comes, and each card (`Morph`) would glide to
     // its new place over what is under it. Flattened, this would not hold them.
-    <View collapsable={false} style={styles.cards}>
+    <View ref={cardsRef} collapsable={false} style={styles.cards}>
       {blocks.map((block, index) => {
         if (!isCard(block)) return null;
         const slot = (stage: "card" | "receipt", node: React.ReactNode) => (

@@ -467,8 +467,8 @@ describe("keeping an opened part in view", () => {
     renderComponent(list());
     press();
     grow(200);
-    // With the next heading, 48 high.
-    expect(shownAt() + 60 + 200 + 48).toBe(500);
+    // With the next heading or the card's buttons, and air under them.
+    expect(shownAt() + 60 + 200 + 60).toBe(500);
     // Never past what there was to scroll to, and never back.
     expect(phone.scrolls).toEqual([...phone.scrolls].sort((a, b) => a - b));
     expect(phone.scrolls.length).toBeGreaterThan(2);
@@ -520,7 +520,7 @@ describe("keeping an opened part in view", () => {
     phone.scrollHeight += 100;
     grown();
     frames(2);
-    expect(shownAt() + 60 + 180 + 48).toBe(500);
+    expect(shownAt() + 60 + 180 + 60).toBe(500);
     act(() => (listProps.current.onScrollBeginDrag as () => void)());
     phone.scrolls = [];
     laid.part += 100;

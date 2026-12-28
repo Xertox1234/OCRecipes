@@ -14,8 +14,8 @@ import { scrollToShow } from "./keep-in-view-utils";
 
 /** The day's pill floats over the top of the chat. */
 const TOP_CLEAR = 52;
-/** Under a part, the next heading shows too: there is more to open. */
-const NEXT_HEADING = 48;
+/** Under a part, what comes next shows too: a heading, or the card's buttons. */
+const NEXT_ROW = 60;
 /** Frames with nothing moving before it stops looking: a long part takes a
  * while to be drawn before it opens. */
 const STILL_FRAMES = 60;
@@ -64,7 +64,7 @@ export function useKeepInView(list: RefObject<LegendListRef | null>) {
     const partHeight = p.pageY + p.height - h.pageY;
     const shift = scrollToShow({
       headingTop: start,
-      partBottom: start + partHeight + NEXT_HEADING,
+      partBottom: start + partHeight + NEXT_ROW,
       viewTop: 0,
       viewHeight: v.height,
       topClear: TOP_CLEAR,

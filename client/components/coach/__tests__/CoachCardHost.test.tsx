@@ -3,6 +3,8 @@ import React from "react";
 import { act, fireEvent, screen } from "@testing-library/react";
 import { renderComponent } from "../../../../test/utils/render-component";
 import { CoachCardHost } from "../CoachCardHost";
+import { MORPH_SHOWN_MS } from "@/components/kit/motion";
+import { CardPressContext } from "../card-press-context";
 import {
   buttonKey,
   messageSent,
@@ -125,6 +127,8 @@ const host = (live: boolean, places?: number[]) => (
     onWriteCardEdit={vi.fn()}
   />
 );
+
+afterEach(() => void vi.useRealTimers());
 
 describe("CoachCardHost", () => {
   it("draws every card of the newest reply in full", () => {
@@ -520,16 +524,37 @@ describe("CoachCardHost", () => {
   });
 
   it("moves the screen reader to the row of a card opened from its receipt", () => {
+    vi.useFakeTimers();
     focus.mockClear();
     renderComponent(host(false));
     expect(focus).not.toHaveBeenCalled();
     fireEvent.click(screen.getAllByRole("button", { expanded: false })[0]);
+    // Android has nothing to land on while the card fades in from nothing.
+    expect(focus).not.toHaveBeenCalled();
+    act(() => vi.advanceTimersByTime(MORPH_SHOWN_MS));
     expect(focus).toHaveBeenCalledTimes(1);
     // TalkBack can't land on a wrapper that is no control itself.
     expect(focus.mock.calls[0][0].current).toBe(screen.getByText("row 5-0"));
   });
 
+  it("holds the chat still for a card opened from its receipt", () => {
+    const onPress = vi.fn();
+    renderComponent(
+      <CardPressContext.Provider value={onPress}>
+        {host(false)}
+      </CardPressContext.Provider>,
+    );
+    fireEvent.click(screen.getAllByRole("button", { expanded: false })[0]);
+    expect(onPress).toHaveBeenCalledOnce();
+    // What is there before and after: the line itself is gone by then.
+    const [top, space] = onPress.mock.calls[0];
+    expect(top).toBe(space);
+    expect(document.contains(top)).toBe(true);
+    expect(top.contains(screen.getByText("row 5-0"))).toBe(true);
+  });
+
   it("moves it to the card itself when that has no row", () => {
+    vi.useFakeTimers();
     focus.mockClear();
     renderComponent(
       <CoachCardHost
@@ -546,6 +571,7 @@ describe("CoachCardHost", () => {
       />,
     );
     fireEvent.click(screen.getAllByRole("button", { expanded: false })[0]);
+    act(() => vi.advanceTimersByTime(MORPH_SHOWN_MS));
     const landed = focus.mock.calls[0][0].current as HTMLElement;
     expect(landed.textContent).toContain("card action_card read-only");
   });
