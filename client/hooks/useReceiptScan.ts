@@ -30,7 +30,7 @@ export interface ReceiptScanCount {
  * The page's side of reading a receipt. The reading goes on without the page;
  * while the page is in front, it says how it went, not the pill.
  */
-export function useReceiptScan(photoUris: string[]) {
+export function useReceiptScan(photoUris: readonly string[]) {
   // The list it opened with. Its pill hands the page the same pictures in a
   // new list, which must not count as another receipt.
   const [uris] = useState(photoUris);

@@ -17,7 +17,7 @@ export type JobTarget =
   | { kind: "draft" }
   | { kind: "saved" }
   | { kind: "photo"; imageUri: string; intent: PhotoIntent }
-  | { kind: "receipt"; photoUris: string[] };
+  | { kind: "receipt"; photoUris: readonly string[] };
 
 /** What the job of answering in one conversation is about. */
 export const replyTopic = (conversationId: number) => `reply:${conversationId}`;

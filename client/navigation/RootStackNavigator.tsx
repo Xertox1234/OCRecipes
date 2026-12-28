@@ -208,7 +208,7 @@ export type RootStackParamList = {
     localOCRText?: string;
   };
   ReceiptCapture: undefined;
-  ReceiptReview: { photoUris: string[]; ocrTexts?: string[] };
+  ReceiptReview: { photoUris: readonly string[]; ocrTexts?: string[] };
   CookSessionCapture: { initialPhotoUri?: string };
   CookSessionReview: {
     sessionId: string;
