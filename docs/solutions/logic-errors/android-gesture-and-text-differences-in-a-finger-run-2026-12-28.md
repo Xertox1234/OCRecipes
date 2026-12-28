@@ -23,7 +23,7 @@ In the side menu a finger can run down the words, or push the menu away to the l
 
 ## Root Cause
 
-- Gesture Handler counts the distance from the activation on Android, and from the touch down on iOS.
+- On Android, Gesture Handler counts the distance from the activation, so the way the finger came before it is missing. The same code told the two apart on iOS.
 - `Pressable`'s `onPressOut` comes on Android only when the finger lifts, although the pan has taken over.
 - Android 14 and later scale text on a curve: small numbers grow more than big ones. A `lineHeight` is bigger than its `fontSize`, so it grows less, and the line becomes too low for its letters.
 

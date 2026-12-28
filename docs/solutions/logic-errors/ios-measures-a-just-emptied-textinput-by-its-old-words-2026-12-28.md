@@ -41,7 +41,6 @@ const lines = empty && !wasEmpty ? 1 : MAX_LINES;
 ## Prevention
 
 - Check every growing field on iOS with three lines typed, then sent.
-- Don't clear by remounting with a new `key`: that closes the keyboard.
 
 ## Related Files
 

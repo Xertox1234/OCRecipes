@@ -36,7 +36,7 @@ const onLayout = reactProps(el!).onLayout as (e: object) => void;
 act(() => onLayout({ nativeEvent: { layout: { height: 56 } } }));
 ```
 
-For a spring's end, mock `withSpring` in that file, keep the callback and call it yourself. Then you can also call it late.
+For a spring's end, mock `withSpring` (`SendLift.test.tsx`) or `kitAnimate` (`PagePill.test.tsx`) in that file, keep the callback and call it yourself. Then you can also call it late.
 
 Set `marginLeft` and `marginRight` when a test must read them.
 

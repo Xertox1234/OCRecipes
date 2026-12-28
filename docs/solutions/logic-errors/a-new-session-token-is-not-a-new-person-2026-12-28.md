@@ -36,6 +36,7 @@ if (kept.get(imageUri) !== mine) return;
 
 - Isolate accounts at the event (sign-out clears), not by a comparison later.
 - If something must be compared, compare the user's id.
+- `tokenStorage.get()` never rejects: it gives `null` when there is no token **or** the read failed. Only `getOrThrow()` tells them apart. A stand-in whose `get()` rejects tests a case the app can't reach.
 - Test it by renewing the session while the work runs, not only by signing out.
 
 ## Related Files

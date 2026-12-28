@@ -20,7 +20,7 @@ When something covers a page, ask four questions before you set `accessibilityEl
 
 ## Examples
 
-- A test finds nothing by role inside a hidden part. If `getByRole` suddenly finds no button, look for a hidden parent before you change the test.
+- The test mocks turn this pair of props into `aria-hidden`, so a test finds nothing by role inside a hidden part (`accessible={false}` alone does not do that). If `getByRole` suddenly finds no button, look for a hidden parent before you change the test.
 - A lit row can't be marked by the accent colour alone. In one colour set the accent **is** the text colour, so the word also gets heavier.
 
 ## Why

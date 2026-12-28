@@ -29,7 +29,7 @@ The phone's list and the server's list are two accounts of one conversation. Eac
 
 ## Exceptions
 
-A client-made id stored with the message would replace the matching by words. The chat table has none today.
+An id would beat matching by words. The server stores a `turnKey` with each turn and accepts one from the client, but the app sends none today.
 
 ## Related Files
 

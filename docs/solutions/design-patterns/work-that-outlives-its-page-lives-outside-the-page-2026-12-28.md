@@ -15,7 +15,7 @@ A request that the person may walk away from: reading a photo or a receipt, maki
 
 ## Examples
 
-**Give the request its own deadline.** Nobody is looking at a spinner any more, and Android has no read timeout. One request that never answers would hold up every later receipt. `fetchWithTimeout` stops its clock at the headers, so `receipt-scan.ts` races the whole send, body included, against a timer.
+**Give the request its own deadline.** Nobody is looking at a spinner any more, and `fetch` has no read timeout on Android. One request that never answers would hold up every later receipt. `fetchWithTimeout` stops its clock at the headers, so `receipt-scan.ts` races the whole send, body included, against a timer. (The photo goes through `File.upload`, which has native 60-second limits on Android.)
 
 **Put it in the list before it starts.** A second receipt waits for the first. Until it had a job of its own ("Your receipt is next"), leaving its page deleted it.
 
@@ -29,7 +29,7 @@ A request that the person may walk away from: reading a photo or a receipt, maki
 
 **Stop the background read after the save succeeded, not at the tap.** The person can add the quick list while the AI still reads. Stopping at the tap lost the AI's list when the add failed. Not stopping at all offered the same food twice. Put it in the `onSuccess` of `useMutation` itself: the one passed to `mutate()` doesn't run once the page has closed.
 
-**Replace what `useMutation` did for you.** The `MutationCache` in `query-client.ts` reports every failed mutation and shows a message. A plain async function gets neither, so call `reportError` yourself, and leave out refusals (4xx), which are not faults.
+**Replace what `useMutation` did for you, if it was one.** The `MutationCache` in `query-client.ts` reports every failed mutation and shows a message. A plain async function gets neither, so call `reportError` yourself, and leave out refusals (4xx), which are not faults.
 
 **Delete files at every end.** The page closing after it showed the result, the pill put away, sign-out, and the next start when the app was closed in the middle (`left-pictures.ts`).
 
