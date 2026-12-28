@@ -48,6 +48,7 @@ const {
   cards,
   cooked,
   menu,
+  menuPage,
   lists,
   mic,
   words,
@@ -138,10 +139,12 @@ const {
       open?: boolean;
       onSelect: (area: object) => void;
       returnFocusRef?: object;
-      progress?: { set: (to: number) => void };
+      progress?: object;
       drag?: object;
     },
   },
+  /** What moves the page: the menu gets two of them, the page the third. */
+  menuPage: { progress: {}, drag: {}, pageStyle: { left: 41 } },
   lists: { value: { data: undefined as { id: number }[] | undefined } },
   /** What a tap on the stand-in card asks for. */
   cards: { action: null as Record<string, unknown> | null },
@@ -339,6 +342,9 @@ vi.mock("@/hooks/useAccessibility", () => ({
     reducedMotion: phone.reducedMotion,
     screenReaderEnabled: phone.screenReader,
   }),
+}));
+vi.mock("@/components/coach/useMenuPage", () => ({
+  useMenuPage: () => menuPage,
 }));
 vi.mock("@/components/coach/CoachDrawer", () => ({
   CoachDrawer: (props: typeof menu.props) => {
@@ -2320,12 +2326,17 @@ describe("CoachHomeScreen: the menu", () => {
     lists.value = { data: [{ id: 12 }, { id: 9 }] };
   });
 
-  it("steps the page aside, never taking it apart", () => {
+  it("moves the page by the values the menu has", () => {
+    render(<CoachHomeScreen />);
+    expect(menu.props.progress).toBe(menuPage.progress);
+    expect(menu.props.drag).toBe(menuPage.drag);
+    expect(screen.getByTestId("coach-page").style.left).toBe("41px");
+  });
+
+  it("never takes the page apart when the menu opens", () => {
     render(<CoachHomeScreen />);
     const page = screen.getByTestId("coach-page");
     const chat = screen.getByTestId("chat");
-    expect(menu.props.progress).toBeTruthy();
-    expect(menu.props.drag).toBeTruthy();
     fireEvent.click(screen.getByLabelText("Menu"));
     expect(screen.getByTestId("coach-page")).toBe(page);
     expect(screen.getByTestId("chat")).toBe(chat);

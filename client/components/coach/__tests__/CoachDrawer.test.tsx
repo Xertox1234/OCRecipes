@@ -69,8 +69,9 @@ vi.mock("@/hooks/useHaptics", () => ({
 }));
 
 // A status bar, which the words start under.
+const inset = vi.hoisted(() => ({ top: 40 }));
 vi.mock("react-native-safe-area-context", () => ({
-  useSafeAreaInsets: () => ({ top: 40, bottom: 34, left: 0, right: 0 }),
+  useSafeAreaInsets: () => ({ ...inset, bottom: 34, left: 0, right: 0 }),
 }));
 
 const { focus } = vi.hoisted(() => ({ focus: vi.fn() }));
@@ -94,6 +95,7 @@ describe("CoachDrawer", () => {
   beforeEach(() => {
     focus.mockClear();
     mockUnread.recipe = false;
+    inset.top = 40;
     values.current = { progress: held(), drag: held() };
   });
 
@@ -275,9 +277,10 @@ describe("CoachDrawer", () => {
     const show = ({ content = 700 } = {}) => {
       const onSelect = vi.fn();
       const onClose = vi.fn();
-      renderComponent(
-        <CoachDrawer open onClose={onClose} onSelect={onSelect} />,
+      const drawer = () => (
+        <CoachDrawer open onClose={onClose} onSelect={onSelect} />
       );
+      const { rerender } = renderComponent(drawer());
       act(() => {
         const list = screen.getByTestId("coach-menu-words");
         layout(list, 0, 800);
@@ -288,7 +291,7 @@ describe("CoachDrawer", () => {
           layout(screen.getByLabelText(label), middle(label) - 25 - 40, 50);
       });
       detent.mockClear();
-      return { onSelect, onClose };
+      return { onSelect, onClose, again: () => rerender(drawer()) };
     };
     const marked = () =>
       LABELS.filter(
@@ -304,6 +307,17 @@ describe("CoachDrawer", () => {
       act(() => gesture().onUpdate(at("Plan")));
       expect(marked()).toEqual(["Plan"]);
       expect(marked()).toHaveLength(1);
+    });
+
+    // Split screen: the words move up, and no row is laid out again.
+    it("finds the word when the room at the top changes", () => {
+      const { again } = show();
+      inset.top = 0;
+      again();
+      start("Today", { x: 0, y: -40 });
+      expect(marked()).toEqual(["Today"]);
+      act(() => gesture().onUpdate(at("Plan", { y: middle("Plan") - 60 })));
+      expect(marked()).toEqual(["Plan"]);
     });
 
     // Android tells a row its press ended only when the finger lifts.

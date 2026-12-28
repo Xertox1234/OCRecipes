@@ -94,7 +94,7 @@ export function CoachDrawer({
   // Where the finger came down, and what it then turned out to be doing.
   const down = useSharedValue({ x: 0, y: 0 });
   const closing = useSharedValue(false);
-  // Where the words are, in the menu's own points. True only while nothing
+  // Where the words are in their own list. True only while nothing
   // scrolls, which is the only time a run reads it.
   const places = useRef(DRAWER_AREAS.map(() => ({ top: 0, height: 0 })));
   const rows = useSharedValue<{ top: number; height: number }[]>([]);
@@ -179,7 +179,9 @@ export function CoachDrawer({
       // From the touch down: Android's own distance starts at 0 here.
       const from = down.get();
       closing.set(scrolls || Math.abs(e.x - from.x) > Math.abs(e.y - from.y));
-      const row = closing.get() ? null : markedRow(e, rows.get(), width);
+      const row = closing.get()
+        ? null
+        : markedRow(e, rows.get(), width, insets.top);
       markedAt.set(row);
       scheduleOnRN(showMark, row);
     },
@@ -188,7 +190,7 @@ export function CoachDrawer({
         drag.set(drawerOffset(e.translationX, width));
         return;
       }
-      const row = markedRow(e, rows.get(), width);
+      const row = markedRow(e, rows.get(), width, insets.top);
       if (row === markedAt.get()) return;
       markedAt.set(row);
       scheduleOnRN(showMark, row);
@@ -228,8 +230,7 @@ export function CoachDrawer({
       onPress={pick}
       onHold={(held) => setPressed(held ? index : null)}
       onPlace={(top, height) => {
-        // The words' own list starts under the status bar.
-        places.current[index] = { top: insets.top + top, height };
+        places.current[index] = { top, height };
         rows.set([...places.current]);
       }}
       news={area.key === "you" && newRecipe ? "new recipe" : undefined}

@@ -134,15 +134,20 @@ export function rowUnder(
   return i < 0 ? null : i;
 }
 
-/** The row a finger run marks: none once the finger is off the words. */
+/**
+ * The row a finger run marks: none once the finger is off the words. Their
+ * list starts `inset` down, under the status bar. A row isn't laid out again
+ * when that changes, so its own place leaves it out.
+ */
 export function markedRow(
   at: { x: number; y: number; translationX: number },
   rows: { top: number; height: number }[],
   width: number,
+  inset: number,
 ): number | null {
   "worklet";
   if (at.x < 0 || at.x > width || at.translationX < -RUN_AWAY) return null;
-  return rowUnder(at.y, rows);
+  return rowUnder(at.y - inset, rows);
 }
 
 /**
