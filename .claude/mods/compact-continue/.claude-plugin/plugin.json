@@ -1,5 +1,5 @@
 {
   "name": "compact-continue",
-  "version": "0.1.0",
-  "description": "/cc: compact the conversation, then continue"
+  "version": "0.2.0",
+  "description": "/cc [follow-up]: compact the conversation, then send the follow-up (\"please continue\" when none is typed)"
 }
