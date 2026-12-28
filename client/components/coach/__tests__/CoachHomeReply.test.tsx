@@ -539,9 +539,9 @@ describe("CoachHomeReply", () => {
 
   it("takes it away once a meal was logged from its day log", () => {
     draw();
-    act(() => keepReply(99));
+    act(() => void keepReply(99));
     expect(canRetry()).toBe(true);
-    act(() => keepReply(4));
+    act(() => void keepReply(4));
     expect(canRetry()).toBe(false);
   });
 
