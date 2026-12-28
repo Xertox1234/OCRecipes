@@ -14,6 +14,7 @@ import {
   type PhotoAnalysisResponse,
 } from "@/lib/photo-upload";
 import { ApiError } from "@/lib/api-error";
+import { clearJobs, dropJob, getJobs } from "@/lib/jobs";
 import { ErrorCode } from "@shared/constants/error-codes";
 
 const {
@@ -23,21 +24,24 @@ const {
   mockDeleteAsyncLegacy,
   mockGoBack,
   mockToastSuccess,
+  mockIsFocused,
 } = vi.hoisted(() => ({
   mockGoBack: vi.fn(),
   mockToastSuccess: vi.fn(),
+  mockIsFocused: vi.fn(() => true),
   mockImpact: vi.fn(),
   mockNotification: vi.fn(),
   mockUploadPhotoForAnalysis: vi.fn(),
   mockDeleteAsyncLegacy: vi.fn().mockResolvedValue(undefined),
 }));
 
+const navigation = {
+  navigate: vi.fn(),
+  goBack: mockGoBack,
+  isFocused: mockIsFocused,
+};
 vi.mock("@react-navigation/native", () => ({
-  useNavigation: () => ({
-    navigate: vi.fn(),
-    setParams: vi.fn(),
-    goBack: mockGoBack,
-  }),
+  useNavigation: () => navigation,
   // Actually runs the focus-effect callback (and its returned cleanup) via a
   // real useEffect, instead of no-op'ing it — a no-op mock never executes the
   // cleanup closure, hiding bugs inside it from the whole test file (see
@@ -106,7 +110,9 @@ function renderUsePhotoAnalysis(imageUri: string) {
 }
 
 beforeEach(() => {
+  clearJobs();
   vi.clearAllMocks();
+  mockIsFocused.mockReturnValue(true);
 });
 
 describe("usePhotoAnalysis — confidence-tiered completion haptic", () => {
@@ -153,7 +159,7 @@ describe("usePhotoAnalysis — confidence-tiered completion haptic", () => {
   });
 });
 
-describe("usePhotoAnalysis — temp photo cleanup on focus-effect teardown", () => {
+describe("usePhotoAnalysis — temp photo cleanup when the page closes", () => {
   // Reproduces the bug documented in
   // docs/solutions/logic-errors/expo-file-system-root-deleteasync-is-a-throwing-stub-2026-09-24.md:
   // the hook imports deleteAsync from the package root, whose export is a
@@ -164,9 +170,11 @@ describe("usePhotoAnalysis — temp photo cleanup on focus-effect teardown", () 
   it("deletes the photo via expo-file-system/legacy's deleteAsync when the screen unmounts", async () => {
     mockUploadPhotoForAnalysis.mockResolvedValue(makeResponse());
 
-    const { unmount } = renderUsePhotoAnalysis("file://cleanup-target.jpg");
+    const { result, unmount } = renderUsePhotoAnalysis(
+      "file://cleanup-target.jpg",
+    );
 
-    await waitFor(() => expect(mockUploadPhotoForAnalysis).toHaveBeenCalled());
+    await waitFor(() => expect(result.current.isAnalyzing).toBe(false));
     expect(mockDeleteAsyncLegacy).not.toHaveBeenCalled();
 
     unmount();
@@ -175,6 +183,116 @@ describe("usePhotoAnalysis — temp photo cleanup on focus-effect teardown", () 
       "file://cleanup-target.jpg",
       { idempotent: true },
     );
+  });
+});
+
+describe("usePhotoAnalysis — a reading that goes on without the page", () => {
+  const asks = { needsFollowUp: true, followUpQuestions: ["How big?"] };
+
+  async function readyOnThePill(
+    uri: string,
+    response = makeResponse(asks),
+  ): Promise<void> {
+    let land = (_: PhotoAnalysisResponse) => {};
+    mockUploadPhotoForAnalysis.mockReturnValueOnce(
+      new Promise((resolve) => (land = resolve)),
+    );
+    const { unmount } = renderUsePhotoAnalysis(uri);
+    await waitFor(() => expect(mockUploadPhotoForAnalysis).toHaveBeenCalled());
+    unmount();
+    land(response);
+    await waitFor(() => expect(getJobs()[0]?.state).toBe("ready"));
+    // The tap on the pill.
+    dropJob(getJobs()[0].id);
+  }
+
+  it("shows the result at once, without uploading again or a second haptic", async () => {
+    await readyOnThePill("file://later.jpg");
+    const { result } = renderUsePhotoAnalysis("file://later.jpg");
+    expect(result.current.isAnalyzing).toBe(false);
+    expect(result.current.analysisResult?.sessionId).toBe("s1");
+    expect(result.current.showFollowUp).toBe(true);
+    await act(async () => {});
+    expect(mockUploadPhotoForAnalysis).toHaveBeenCalledOnce();
+    expect(mockNotification).not.toHaveBeenCalled();
+  });
+
+  it("asks nothing from 30 minutes on, and still logs", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      await readyOnThePill("file://old.jpg", {
+        ...makeResponse(asks),
+        foods: [
+          {
+            name: "Toast",
+            quantity: "1",
+            confidence: 0.4,
+            needsClarification: true,
+            nutrition: null,
+          },
+        ],
+      });
+      vi.setSystemTime(Date.now() + 31 * 60_000);
+      const { result } = renderUsePhotoAnalysis("file://old.jpg");
+      expect(result.current.showFollowUp).toBe(false);
+      vi.mocked(confirmPhotoAnalysis).mockResolvedValue({
+        id: 1,
+        productName: "Toast",
+      });
+      await act(() => result.current.handleLogSelected());
+      expect(confirmPhotoAnalysis).toHaveBeenCalledOnce();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("drops a question the server could no longer use when it is answered late", async () => {
+    const { submitFollowUp } = await import("@/lib/photo-upload");
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      mockUploadPhotoForAnalysis.mockResolvedValue(makeResponse(asks));
+      const { result } = renderUsePhotoAnalysis("file://slow.jpg");
+      await waitFor(() => expect(result.current.showFollowUp).toBe(true));
+      vi.setSystemTime(Date.now() + 31 * 60_000);
+      await act(() => result.current.handleFollowUpAnswer("How big?", "Big"));
+      expect(result.current.showFollowUp).toBe(false);
+      expect(submitFollowUp).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("asks nothing about a photo the server keeps no session for", async () => {
+    mockUploadPhotoForAnalysis.mockResolvedValue(
+      makeResponse({ ...asks, sessionId: null }),
+    );
+    const { result } = renderUsePhotoAnalysis("file://calories.jpg");
+    await waitFor(() => expect(result.current.isAnalyzing).toBe(false));
+    expect(result.current.showFollowUp).toBe(false);
+  });
+
+  it("leaves the feel to the pill when it lands under another page", async () => {
+    mockIsFocused.mockReturnValue(false);
+    mockUploadPhotoForAnalysis.mockResolvedValue(makeResponse());
+    const { result } = renderUsePhotoAnalysis("file://under.jpg");
+    await waitFor(() => expect(result.current.isAnalyzing).toBe(false));
+    expect(mockNotification).not.toHaveBeenCalled();
+  });
+
+  it("tries the same picture again, and only goes back for one too large", async () => {
+    mockUploadPhotoForAnalysis.mockRejectedValueOnce(new Error("offline"));
+    const { result } = renderUsePhotoAnalysis("file://again.jpg");
+    await waitFor(() => expect(result.current.error).not.toBeNull());
+    mockUploadPhotoForAnalysis.mockRejectedValueOnce(
+      new ApiError("Upload failed: 413", ErrorCode.IMAGE_TOO_LARGE),
+    );
+    act(() => result.current.handleRetry());
+    expect(result.current.isAnalyzing).toBe(true);
+    expect(mockGoBack).not.toHaveBeenCalled();
+    await waitFor(() => expect(result.current.error).toContain("too large"));
+    act(() => result.current.handleRetry());
+    expect(mockUploadPhotoForAnalysis).toHaveBeenCalledTimes(2);
+    expect(mockGoBack).toHaveBeenCalledOnce();
   });
 });
 
@@ -616,6 +734,21 @@ describe("usePhotoAnalysis — logging the selected foods", () => {
     expect(mockGoBack).not.toHaveBeenCalled();
     // Selection survives so the user can retry.
     expect(result.current.selectedItems.size).toBe(2);
+  });
+
+  it("logs again, and keeps the meal, when that is what failed", async () => {
+    vi.mocked(confirmPhotoAnalysis)
+      .mockRejectedValueOnce(new Error("offline"))
+      .mockResolvedValueOnce({ id: 1, productName: "Toast" });
+    const { result } = await renderAnalyzed();
+    await act(() => result.current.handleLogSelected());
+    expect(result.current.error).toBe(
+      "Couldn't save this meal. Please try again.",
+    );
+    await act(async () => result.current.handleRetry());
+    expect(confirmPhotoAnalysis).toHaveBeenCalledTimes(2);
+    expect(result.current.error).toBeNull();
+    expect(mockUploadPhotoForAnalysis).toHaveBeenCalledOnce();
   });
 
   it("explains a rate limit instead of the generic failure", async () => {

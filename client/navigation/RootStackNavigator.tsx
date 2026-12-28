@@ -436,6 +436,9 @@ export default function RootStackNavigator() {
           <Stack.Screen
             name="PhotoAnalysis"
             component={PhotoAnalysisScreen}
+            // One page per picture: the pill must not put one photo's meal on
+            // the page of another.
+            getId={({ params }) => params.imageUri}
             layout={withSheetProvider}
             options={{
               headerTitle: "Meal Analysis",

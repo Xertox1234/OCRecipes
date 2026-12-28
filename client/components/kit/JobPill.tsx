@@ -23,6 +23,7 @@ const SHAPE: Record<JobKind, LineShape> = {
   reply: "flat",
   recipe: "pan",
   draft: "pan",
+  photo: "bowl",
 };
 const LINE_WIDTH = 34;
 /** Up this far, or let go this fast, and it goes. */
