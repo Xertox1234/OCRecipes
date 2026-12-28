@@ -1,11 +1,14 @@
 // @vitest-environment jsdom
 import { act, renderHook } from "@testing-library/react";
-import { useCardOpen } from "@/components/kit/card-memory";
+import { clearCardMemory, useCardOpen } from "@/components/kit/card-memory";
 import { clearJobs, getJobs, settleJob, startJob } from "@/lib/jobs";
 import { clearDurableLocalState } from "../auth-session";
 
 describe("signing out", () => {
-  beforeEach(() => clearJobs());
+  beforeEach(() => {
+    clearJobs();
+    clearCardMemory();
+  });
 
   it("stops every job and empties the pill at once, for the next person", async () => {
     const cancel = vi.fn();
@@ -30,7 +33,9 @@ describe("signing out", () => {
     const first = card();
     act(() => first.result.current.press({ type: "row" }));
     first.unmount();
-    await clearDurableLocalState();
+    expect(card().result.current.open.rowOpen).toBe(true);
+    const cleared = clearDurableLocalState();
     expect(card().result.current.open.rowOpen).toBe(false);
+    await cleared;
   });
 });
