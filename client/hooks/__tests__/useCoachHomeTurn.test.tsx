@@ -919,6 +919,7 @@ describe("useCoachHomeTurn: the question saved before the answer", () => {
       (props: { messages: typeof asked | null }) =>
         useCoachHomeTurn({
           focused: true,
+          covered: false,
           pages: props.messages ? [props.messages] : [],
           openCard: null,
           scrollToEnd: vi.fn(),
@@ -1130,6 +1131,7 @@ describe("useCoachHomeTurn: words that weren't sent", () => {
         show = setRows;
         return useCoachHomeTurn({
           focused: true,
+          covered: false,
           pages: [rows],
           openCard: null,
           scrollToEnd: vi.fn(),
