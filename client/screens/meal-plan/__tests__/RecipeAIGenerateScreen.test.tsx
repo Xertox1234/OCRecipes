@@ -53,7 +53,7 @@ beforeEach(() => {
 });
 
 // Generate hands the prompt to the background hook and returns to the plan
-// (spec §5b); the draft comes back as a toast, or as the banner here.
+// (spec §5b); the draft comes back on the pill, or as the banner here.
 describe("RecipeAIGenerateScreen — Generate lets go", () => {
   it("starts the draft with the trimmed prompt and returnToMealPlan, then goes back", () => {
     renderScreen();

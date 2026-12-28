@@ -193,7 +193,7 @@ describe("useCoachHomeTurn", () => {
     expect(stream.options?.trackText).toBe(false);
   });
 
-  // "Coach replied, tap to open", when the answer lands on another page.
+  // The pill says "Your Coach answered" when the answer lands on another page.
   it("marks the chat as seen only while it is in front", () => {
     const { client, rerender } = setup();
     expect(stream.options?.notifyWhenAway).toBe(true);

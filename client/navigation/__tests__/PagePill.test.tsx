@@ -6,6 +6,7 @@ import * as Haptics from "expo-haptics";
 import { HeaderHeightContext } from "@react-navigation/elements";
 import { SafeAreaInsetsContext } from "react-native-safe-area-context";
 
+import { reactProps } from "../../../test/utils/react-props";
 import { renderComponent } from "../../../test/utils/render-component";
 import {
   clearJobs,
@@ -205,6 +206,25 @@ describe("the pill on a page", () => {
     start();
     // The header's height moved from the page's own sum to the push.
     expect(seen).toEqual({ top: 0, header: 0, windowTop: 47, push: 91 });
+  });
+
+  it("moves the page by the pill's own height too, once that is known", () => {
+    renderComponent(placed(false, 91));
+    start();
+    let el: HTMLElement | null = screen.getByText("Making it");
+    while (el && !reactProps(el).onLayout) el = el.parentElement;
+    const onLayout = reactProps(el!).onLayout as (e: object) => void;
+    act(() => onLayout({ nativeEvent: { layout: { height: 56 } } }));
+    expect(seen.push).toBe(91 + 56);
+  });
+
+  it("opens one still running, and keeps it", () => {
+    renderComponent(page);
+    const target = { kind: "reply", conversationId: 5 } as const;
+    act(() => void startJob({ kind: "reply", words: "Answering", target }));
+    fireEvent.click(screen.getByRole("button", { name: "Answering" }));
+    expect(openJob).toHaveBeenCalledExactlyOnceWith(expect.anything(), target);
+    expect(getJobs()).toHaveLength(1);
   });
 
   it("stays when the last one's way out ends only after it came", () => {

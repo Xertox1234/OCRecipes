@@ -5,8 +5,7 @@ import * as Haptics from "expo-haptics";
 import { renderComponent } from "../../../test/utils/render-component";
 import { RecipeGenerationModal } from "../RecipeGenerationModal";
 
-// The sheet hands generation to a background hook that needs the toast
-// provider; this suite is about the tiles, so the hook is a stub.
+// The sheet hands generation to a background hook; this suite is about the tiles, so the hook is a stub.
 vi.mock("@/hooks/useGenerateRecipeInBackground", () => ({
   useGenerateRecipeInBackground: () => ({ start: vi.fn() }),
 }));
