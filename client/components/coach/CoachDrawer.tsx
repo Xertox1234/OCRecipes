@@ -34,7 +34,7 @@ import { useKitHaptics } from "@/components/kit/useKitHaptics";
 import { useHasUnreadGeneratedRecipe } from "@/hooks/useGeneratedRecipeNotices";
 import { useColumnBleed } from "@/hooks/useContentWidth";
 import { useTheme } from "@/hooks/useTheme";
-import { BorderRadius, Spacing } from "@/constants/theme";
+import { BorderRadius, FontFamily, Spacing } from "@/constants/theme";
 import {
   DRAWER_AREAS,
   type DrawerArea,
@@ -363,7 +363,12 @@ const styles = StyleSheet.create({
   word: { flexShrink: 1, paddingRight: Spacing.md },
   // The font's own line height: at large text Android grows a small number
   // more than a big one, so a set height would cut the letters' tails off.
-  label: { fontSize: 22, lineHeight: undefined, letterSpacing: -0.4 },
+  label: {
+    fontFamily: FontFamily.regular,
+    fontSize: 22,
+    lineHeight: undefined,
+    letterSpacing: -0.4,
+  },
   divider: {
     height: StyleSheet.hairlineWidth,
     marginVertical: Spacing.sm,
