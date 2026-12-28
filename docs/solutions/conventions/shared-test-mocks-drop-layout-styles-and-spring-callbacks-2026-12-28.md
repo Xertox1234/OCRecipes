@@ -20,7 +20,7 @@ Before you trust a test about motion, size or looks, check that the mock passes 
 | `measure()` | always `null` |
 | `onLayout` | never fires, so every measured height stays 0 |
 | `Pressable`'s `style` | dropped |
-| `marginHorizontal`, `paddingHorizontal` | jsdom doesn't know them, so they read as empty |
+| `marginHorizontal`, `paddingHorizontal` | missing from the `style` attribute and the computed style; only `element.style.marginHorizontal` gives the raw value back |
 | types | Vitest doesn't check them; only the push gate and CI do |
 
 ## Examples
@@ -38,7 +38,7 @@ act(() => onLayout({ nativeEvent: { layout: { height: 56 } } }));
 
 For a spring's end, mock `withSpring` (`SendLift.test.tsx`) or `kitAnimate` (`PagePill.test.tsx`) in that file, keep the callback and call it yourself. Then you can also call it late.
 
-Set `marginLeft` and `marginRight` when a test must read them.
+Set `marginLeft` and `marginRight` when a test reads the computed style.
 
 ## Why
 

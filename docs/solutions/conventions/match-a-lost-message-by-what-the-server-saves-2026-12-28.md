@@ -29,7 +29,7 @@ The phone's list and the server's list are two accounts of one conversation. Eac
 
 ## Exceptions
 
-An id would beat matching by words. The server stores a `turnKey` with each turn and accepts one from the client, but the app sends none today.
+An id would beat matching by words, and there is one: `useCoachStream` sends a new `turnKey` with each send and the server stores it. But `CoachSend` doesn't keep it and the chat's list doesn't read it back, so today the match is by words.
 
 ## Related Files
 
