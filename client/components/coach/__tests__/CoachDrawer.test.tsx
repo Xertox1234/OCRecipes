@@ -5,6 +5,7 @@ import { act, fireEvent, screen } from "@testing-library/react";
 import type { SharedValue } from "react-native-reanimated";
 import { renderComponent } from "../../../../test/utils/render-component";
 import { reactProps } from "../../../../test/utils/react-props";
+import type { AccentId } from "@/constants/accents";
 import { CoachDrawer as Drawer } from "../CoachDrawer";
 
 type DrawerProps = React.ComponentProps<typeof Drawer>;
@@ -74,6 +75,18 @@ vi.mock("react-native-safe-area-context", () => ({
   useSafeAreaInsets: () => ({ ...inset, bottom: 34, left: 0, right: 0 }),
 }));
 
+const colour = vi.hoisted(() => ({ accent: "orange" as AccentId }));
+vi.mock("@/hooks/useTheme", async () => {
+  const { themeFor } = await import("@/constants/accents");
+  return {
+    useTheme: () => ({
+      theme: themeFor("light", colour.accent),
+      isDark: false,
+      colorScheme: "light",
+    }),
+  };
+});
+
 const { focus } = vi.hoisted(() => ({ focus: vi.fn() }));
 vi.mock("@/lib/a11y-focus", () => ({ focusForScreenReader: focus }));
 // The test animation never finishes on its own; here it finishes at once,
@@ -96,6 +109,7 @@ describe("CoachDrawer", () => {
     focus.mockClear();
     mockUnread.recipe = false;
     inset.top = 40;
+    colour.accent = "orange";
     values.current = { progress: held(), drag: held() };
   });
 
@@ -210,6 +224,22 @@ describe("CoachDrawer", () => {
   });
 
   // Saved items, where a finished recipe lands, is under You.
+  // There the lit word is the colour of the others, on a patch close to the grey.
+  it.each([
+    ["black", true],
+    ["orange", false],
+  ] as const)("makes a lit word heavier in %s: %s", (accent, heavier) => {
+    colour.accent = accent;
+    renderComponent(<CoachDrawer open onClose={vi.fn()} onSelect={vi.fn()} />);
+    const word = () => screen.getByText("Today");
+    const family = () => getComputedStyle(word()).fontFamily;
+    const resting = family();
+    act(() =>
+      (reactProps(screen.getByLabelText("Today")).onMouseDown as () => void)(),
+    );
+    expect(family() !== resting).toBe(heavier);
+  });
+
   it("marks You, and says so, while a generated recipe is unopened", () => {
     const menu = <CoachDrawer open onClose={vi.fn()} onSelect={vi.fn()} />;
     const { unmount } = renderComponent(menu);
@@ -409,6 +439,14 @@ describe("CoachDrawer", () => {
       expect(
         reactProps(screen.getByTestId("coach-menu-words")).scrollEnabled,
       ).toBe(true);
+    });
+
+    it("marks and opens nothing when a slide starts on words that scroll", () => {
+      const { onSelect } = show({ content: 1200 });
+      start("Today", { x: 9, y: 11 });
+      expect(marked()).toEqual([]);
+      act(() => gesture().onDeactivate(at("Today")));
+      expect(onSelect).not.toHaveBeenCalled();
     });
 
     it("doesn't scroll when they fit, so the run has the finger", () => {
