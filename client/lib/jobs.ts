@@ -120,7 +120,10 @@ export function dropJob(id: string): void {
   dropJobs((job) => job.id === id);
 }
 
-/** Swiped off the pill. What it made stays where it is kept. */
+/**
+ * Swiped off the pill. What it made stays where it is kept; what is kept
+ * nowhere else goes (`forget`).
+ */
 export function putAway(id: string): void {
   const ended = jobs.find((job) => job.id === id && job.state !== "running");
   change(
