@@ -3,6 +3,8 @@ import { describe, expect, it } from "vitest";
 import {
   DRAWER_AREAS,
   drawerOffset,
+  pagePlace,
+  rowUnder,
   shouldCloseDrawer,
 } from "../coach-drawer-utils";
 
@@ -82,5 +84,40 @@ describe("shouldCloseDrawer", () => {
   it("closes on a quick fling even when short", () => {
     expect(shouldCloseDrawer(-30, -900, 300)).toBe(true);
     expect(shouldCloseDrawer(-30, 900, 300)).toBe(false);
+  });
+});
+
+describe("pagePlace", () => {
+  it("fills the screen while the menu is shut", () => {
+    expect(pagePlace(0, 300)).toEqual({ x: 0, scale: 1, radius: 0 });
+  });
+
+  it("stands beside the words, a little smaller, while it is open", () => {
+    expect(pagePlace(1, 300)).toEqual({ x: 300, scale: 0.92, radius: 28 });
+  });
+
+  it("is on its way in between", () => {
+    expect(pagePlace(0.5, 300)).toEqual({ x: 150, scale: 0.96, radius: 14 });
+  });
+});
+
+describe("rowUnder", () => {
+  // The divider lies between the second and the third.
+  const rows = [
+    { top: 100, height: 48 },
+    { top: 148, height: 48 },
+    { top: 213, height: 48 },
+  ];
+
+  it("gives the row a finger is on, one row at a line between two", () => {
+    expect(rowUnder(100, rows)).toBe(0);
+    expect(rowUnder(148, rows)).toBe(1);
+    expect(rowUnder(260, rows)).toBe(2);
+  });
+
+  it("gives none above, below or on the divider", () => {
+    expect(rowUnder(99, rows)).toBeNull();
+    expect(rowUnder(204, rows)).toBeNull();
+    expect(rowUnder(261, rows)).toBeNull();
   });
 });

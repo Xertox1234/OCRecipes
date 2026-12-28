@@ -48,6 +48,7 @@ const {
   cards,
   cooked,
   menu,
+  menuPage,
   lists,
   mic,
   words,
@@ -138,8 +139,12 @@ const {
       open?: boolean;
       onSelect: (area: object) => void;
       returnFocusRef?: object;
+      progress?: object;
+      drag?: object;
     },
   },
+  /** What moves the page: the menu gets two of them, the page the third. */
+  menuPage: { progress: {}, drag: {}, pageStyle: { left: 41 } },
   lists: { value: { data: undefined as { id: number }[] | undefined } },
   /** What a tap on the stand-in card asks for. */
   cards: { action: null as Record<string, unknown> | null },
@@ -337,6 +342,9 @@ vi.mock("@/hooks/useAccessibility", () => ({
     reducedMotion: phone.reducedMotion,
     screenReaderEnabled: phone.screenReader,
   }),
+}));
+vi.mock("@/components/coach/useMenuPage", () => ({
+  useMenuPage: () => menuPage,
 }));
 vi.mock("@/components/coach/CoachDrawer", () => ({
   CoachDrawer: (props: typeof menu.props) => {
@@ -2316,6 +2324,41 @@ describe("CoachHomeScreen: the menu", () => {
   beforeEach(() => {
     navigate.mockClear();
     lists.value = { data: [{ id: 12 }, { id: 9 }] };
+  });
+
+  it("moves the page by the values the menu has", () => {
+    render(<CoachHomeScreen />);
+    expect(menu.props.progress).toBe(menuPage.progress);
+    expect(menu.props.drag).toBe(menuPage.drag);
+    expect(screen.getByTestId("coach-page").style.left).toBe("41px");
+  });
+
+  it("never takes the page apart when the menu opens", () => {
+    render(<CoachHomeScreen />);
+    const page = screen.getByTestId("coach-page");
+    const chat = screen.getByTestId("chat");
+    fireEvent.click(screen.getByLabelText("Menu"));
+    expect(screen.getByTestId("coach-page")).toBe(page);
+    expect(screen.getByTestId("chat")).toBe(chat);
+  });
+
+  it("can't be read or tapped through while the menu is open: a tap closes it", () => {
+    render(<CoachHomeScreen />);
+    const page = screen.getByTestId("coach-page");
+    expect(screen.queryByLabelText("Close the menu")).toBeNull();
+    fireEvent.click(screen.getByLabelText("Menu"));
+    const close = screen.getByLabelText("Close the menu");
+    // On the page, so it goes where the page goes, but not in what is hidden.
+    expect(page.contains(close)).toBe(true);
+    expect(close.closest('[aria-hidden="true"]')).toBeNull();
+    expect(
+      screen.getByTestId("chat").closest('[aria-hidden="true"]'),
+    ).not.toBeNull();
+    // Last, so it lies over everything on the page.
+    expect(page.lastElementChild).toBe(close);
+    fireEvent.click(close);
+    expect(menu.props.open).toBe(false);
+    expect(screen.queryByLabelText("Close the menu")).toBeNull();
   });
 
   it("opens the day and the week over the chat", () => {
