@@ -147,6 +147,8 @@ frame, so the box would trail behind it.
 - [ ] **Step 6: Commit** the focus fix and the date rule as two commits: `fix(coach): an opened card takes the screen reader with it`,
       `feat(coach): a card knows when its reply's day has passed`.
 
+**As built in PR 1:** the box showed no trailing, so Step 2 was not needed. Step 5 moved to PR 4, whose cards are the first to use it.
+
 ### Task 3: The chat keeps the card in view
 
 Today the list follows its end (`maintainScrollAtEnd`), so a tall part in the newest card would push its own heading away.
@@ -178,6 +180,11 @@ keepInView: (heading: ViewInstance, partHeight: number) => void;
 - [ ] **Step 3: Implement** over today's `stay` (it does the same for an older reply's menu). `ExpandCard`'s `onOpenChange` hands over the
       heading and the part's height once it is known.
 - [ ] **Step 4: Commit** `feat(coach): the chat holds still while a card opens`.
+
+**As built in PR 1:** following from the JS thread made the heading shoot up and drift back, so `useKeepInView` measures the heading and the
+part's space in every frame on the UI thread. `keepInView(pressed, space)` takes the two views, not a height, and `scrollToShow` has
+`topClear`: the heading stops under the day's pill, and the next heading shows under the part. One frame of lag is left. Guessing the next
+frame made it worse.
 
 ### Task 4: The recipe card
 
@@ -469,7 +476,7 @@ and `OfflineSag` (stage 6). "Try another" and "Shuffle" from the mockup: they ne
 
 ## What this deletes
 
-Approving this plan approves deleting these, with their tests. Only the old Coach used them, and it is gone:
+Approving this plan approves deleting these, with their tests. Only the old Coach used them, and it is gone, except the last one:
 
 - `coach/blocks/RecipeCard.tsx`, the old Coach's recipe card. (`recipe-chat/RecipeCard.tsx` is another file and stays.)
 - The `WriteCardShell` component, the old save frame. Its `rowDivider` moves to `coach-card-style.ts`.
@@ -479,5 +486,6 @@ Approving this plan approves deleting these, with their tests. Only the old Coac
   and the heading drawn without it.
 - In `PlanWriteCard`: `home`, and the old meal row drawn without it. `PlanMealRow` stays.
 - `PortionRuler`, its entry in the kit gallery, and the two functions and one type only it uses (`rulerTicks`, `valueFromRulerDrag`, `RulerTick`).
+  The photo card still draws it (`write-cards/MealEstimateBody.tsx`). It goes in PR 2, after Task 6 has moved that portion to `StringSlider`.
 
 Nothing else is deleted.
