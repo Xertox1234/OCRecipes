@@ -1479,6 +1479,8 @@ describe("useCoachStream notifyWhenAway", () => {
     const pills = () => getJobs().map((job) => `${job.state}: ${job.words}`);
     const ANSWERING = ["running: Coach is answering"];
     const FAILED = ["failed: Your Coach couldn't answer"];
+    const LOST = ["failed: Connection lost. Open the chat"];
+    afterEach(() => void onlineManager.setOnline(true));
 
     it("runs until the reply has been shown, then opens its chat", async () => {
       const { result } = await setupNotifying(true);
@@ -1514,6 +1516,49 @@ describe("useCoachStream notifyWhenAway", () => {
       await startAndFlush(result);
       act(() => mockXhr.emit({ error: "boom" }));
       expect(pills()).toEqual(FAILED);
+      expect(getJobs()[0].target).toEqual({ kind: "reply", conversationId: 1 });
+    });
+
+    // The answer may still have been saved: the chat knows, this doesn't.
+    it.each([
+      [
+        "the phone goes offline",
+        () => void onlineManager.setOnline(false),
+        LOST,
+      ],
+      ["the network fails", () => mockXhr.fireNetworkError(), LOST],
+      ["it takes too long", () => mockXhr.fireTimeout(), LOST],
+      [
+        "nothing comes any more",
+        () => void vi.advanceTimersByTime(STREAM_INACTIVITY_MS),
+        LOST,
+      ],
+      ["it is closed half way", () => mockXhr.complete(), LOST],
+      [
+        "the server refuses it",
+        () => {
+          mockXhr.status = 429;
+          mockXhr.responseText = "{}";
+          mockXhr.readyState = 4;
+          mockXhr.onreadystatechange?.();
+          mockXhr.onload?.();
+        },
+        FAILED,
+      ],
+    ])("doesn't run on when %s", async (_name, end, expected) => {
+      const { result } = await setupNotifying(true);
+      await startAndFlush(result);
+      act(end);
+      expect(pills()).toEqual(expected);
+    });
+
+    it("isn't started twice when a second send is refused", async () => {
+      const { result } = await setupNotifying(true);
+      await startAndFlush(result);
+      await startAndFlush(result);
+      expect(pills()).toEqual(ANSWERING);
+      await finishReply();
+      expect(pills()).toEqual(["ready: Your Coach answered"]);
     });
 
     it("says so when the connection died while the phone was away", async () => {
@@ -1525,7 +1570,7 @@ describe("useCoachStream notifyWhenAway", () => {
         appStateChange()("active");
       });
       act(() => void vi.advanceTimersByTime(RESUME_DEAD_SOCKET_MS));
-      expect(pills()).toEqual(FAILED);
+      expect(pills()).toEqual(LOST);
     });
 
     it("says so when it couldn't be sent", async () => {

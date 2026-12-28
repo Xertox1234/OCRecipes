@@ -190,6 +190,14 @@ export interface UseCoachStreamReturn {
   textStore: StreamTextStore;
 }
 
+/** On the pill when a reply didn't come. */
+const REPLY_REFUSED = "Your Coach couldn't answer";
+/**
+ * It broke off on the way: the server may have saved all of it, some or none.
+ * The chat finds out, so the pill only sends you there.
+ */
+const REPLY_LOST = "Connection lost. Open the chat";
+
 export function useCoachStream({
   onDone,
   onError,
@@ -231,12 +239,11 @@ export function useCoachStream({
   // The reply on the pill. Whatever ends the stream ends this too: one that
   // is forgotten says "Coach is answering" for ever.
   const jobRef = useRef<string | null>(null);
-  const endJob = useCallback((failed: boolean) => {
+  const endJob = useCallback((words: string | null) => {
     const id = jobRef.current;
     jobRef.current = null;
     if (id === null) return;
-    if (failed)
-      settleJob(id, { state: "failed", words: "Your Coach couldn't answer" });
+    if (words) settleJob(id, { state: "failed", words });
     else dropJob(id);
   }, []);
 
@@ -392,7 +399,7 @@ export function useCoachStream({
   const abortStream = useCallback(() => {
     streamEpochRef.current += 1;
     replyTargetRef.current = null;
-    endJob(false);
+    endJob(null);
     disposeHealth();
     abortRef.current?.abort();
     abortRef.current = null;
@@ -424,7 +431,7 @@ export function useCoachStream({
   useEffect(() => {
     return () => {
       streamEpochRef.current += 1;
-      endJob(false);
+      endJob(null);
       disposeHealth();
       cancelPollRef.current?.();
       abortRef.current?.abort();
@@ -488,10 +495,10 @@ export function useCoachStream({
           // stream must not tear down or report an error against whatever
           // stream is current now — same epoch guard as the token-read
           // continuation above. The transport delivers at most one outcome.
-          const fail = (msg: string, code?: string) => {
+          const fail = (msg: string, code?: string, words = REPLY_REFUSED) => {
             if (epoch !== streamEpochRef.current) return;
             replyTargetRef.current = null;
-            endJob(true);
+            endJob(words);
             disposeHealth();
             stopDrain();
             isStreamingRef.current = false;
@@ -524,11 +531,11 @@ export function useCoachStream({
               if (epoch !== streamEpochRef.current) return;
               if (reason === "offline") {
                 controller.abort();
-                fail("Network error");
+                fail("Network error", undefined, REPLY_LOST);
                 return;
               }
               const partial = stripCoachBlocksFence(accumulatedRef.current);
-              endJob(true);
+              endJob(REPLY_LOST);
               abortStream();
               onDoneRef.current?.(partial);
               cancelPollRef.current?.();
@@ -614,11 +621,11 @@ export function useCoachStream({
                   break;
                 }
                 case "network":
-                  fail("Network error");
+                  fail("Network error", undefined, REPLY_LOST);
                   break;
                 case "timeout":
                 case "inactivity":
-                  fail("Response timeout");
+                  fail("Response timeout", undefined, REPLY_LOST);
                   break;
                 case "load":
                   // `load` fires only on a clean close. A clean 2xx close
@@ -626,7 +633,7 @@ export function useCoachStream({
                   // stream: the reply was never finished or saved, so
                   // report it rather than finalize a partial.
                   if (outcome.status >= 200 && outcome.status < 300) {
-                    fail("Response interrupted");
+                    fail("Response interrupted", undefined, REPLY_LOST);
                   }
                   break;
                 case "aborted":
@@ -639,7 +646,7 @@ export function useCoachStream({
         .catch((err: unknown) => {
           // A stale stream's failure must not tear down the current one.
           if (epoch !== streamEpochRef.current) return;
-          endJob(true);
+          endJob(REPLY_REFUSED);
           stopDrain();
           isStreamingRef.current = false;
           setIsStreaming(false);

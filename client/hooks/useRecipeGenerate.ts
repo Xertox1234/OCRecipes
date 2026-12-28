@@ -96,7 +96,6 @@ export function useRecipeGenerate(): {
       const job = startJob({
         kind: "draft",
         words: "Making your draft",
-        topic: "draft",
       });
       void runDraftGeneration({ queryClient, job }, prompt, returnToMealPlan);
     },
