@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useEffect } from "react";
 import { Pressable, StyleSheet } from "react-native";
 import { GestureDetector, usePanGesture } from "react-native-gesture-handler";
 import Animated, {
@@ -57,6 +57,8 @@ export function JobPill({
   const feel = usePressFeel({ enabled: !!onPress });
 
   const lift = useSharedValue(0);
+  // Swiped away while it ran, and over before it was gone: it is back.
+  useEffect(() => lift.set(0), [job.state, lift]);
   const pan = usePanGesture({
     // Up only: down is the page's, or closes a sheet.
     activeOffsetY: -8,

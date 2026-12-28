@@ -3,6 +3,8 @@ import { BackHandler, Platform } from "react-native";
 import { useIsFocused } from "@react-navigation/native";
 import type { BottomSheetModal } from "@gorhom/bottom-sheet";
 
+import { setSheetOpen } from "@/lib/open-sheets";
+
 /** Asks each mounted sheet whether the next Android back is its own. */
 const backClaims = new Set<() => boolean>();
 
@@ -155,15 +157,38 @@ export function useSheetBackHandler(
     }
   }, [isOpen]);
 
-  const onSheetChange = useCallback((index: number) => {
-    isOpenRef.current = index >= 0;
-  }, []);
+  // Also told to the pill at the top of the page (open-sheets). Only what the
+  // sheet itself reports: one closed before it was drawn never reports closing.
+  const shownRef = useRef(false);
+  const tellShown = useCallback(
+    (shown: boolean) => {
+      shownRef.current = shown;
+      setSheetOpen(sheetRef, shown && isFocusedRef.current);
+    },
+    [sheetRef],
+  );
+  useEffect(() => {
+    setSheetOpen(sheetRef, shownRef.current && isFocused);
+    return () => setSheetOpen(sheetRef, false);
+  }, [sheetRef, isFocused]);
 
-  const onSheetAnimate = useCallback((_fromIndex: number, toIndex: number) => {
-    if (toIndex >= 0) {
-      isOpenRef.current = true;
-    }
-  }, []);
+  const onSheetChange = useCallback(
+    (index: number) => {
+      isOpenRef.current = index >= 0;
+      tellShown(index >= 0);
+    },
+    [tellShown],
+  );
+
+  const onSheetAnimate = useCallback(
+    (_fromIndex: number, toIndex: number) => {
+      if (toIndex >= 0) {
+        isOpenRef.current = true;
+        tellShown(true);
+      }
+    },
+    [tellShown],
+  );
 
   useEffect(() => {
     if (Platform.OS !== "android") return;

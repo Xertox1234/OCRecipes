@@ -127,7 +127,7 @@ No E2E flow uses their words (searched 2026-12-27).
 - The page's row is `WithPagePill` and a sheet's is `SheetPill` (`client/navigation/PagePill.tsx`). A page under the pill is told that nothing
   is above it; what measures from the window asks `client/lib/page-place.ts`. Pages are clipped at their top edge.
 - The jobs start and end in `useCoachStream`, `useGenerateRecipeInBackground` and `useRecipeGenerate`; signing out clears them in
-  `client/lib/auth-session.ts`.
+  `client/hooks/auth-session.ts`.
 - Failure words for a reply: "Your Coach couldn't answer", and "Connection lost. Open the chat" when the answer may have been saved.
 
 ## PR 2: reading a food photo goes on

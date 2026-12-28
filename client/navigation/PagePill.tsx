@@ -27,6 +27,7 @@ import {
   useKitMotion,
 } from "@/components/kit";
 import { Spacing } from "@/constants/theme";
+import { useColumnBleed } from "@/hooks/useContentWidth";
 import { announceTogether } from "@/lib/announce-together";
 import {
   coverPages,
@@ -37,6 +38,7 @@ import {
   useJobs,
   usePagesCovered,
 } from "@/lib/jobs";
+import { useSheetOpen } from "@/lib/open-sheets";
 import { PagePlaceContext } from "@/lib/page-place";
 import { openJob } from "./openJob";
 
@@ -64,7 +66,7 @@ function usePill({ frozen, hidden }: { frozen: boolean; hidden: boolean }) {
   // React Compiler's cache is lost when a first render sets state.
   if (!frozen && !samePill(live, now)) {
     setNow(live);
-    if (live) setDrawn(live);
+    setDrawn(live ?? now);
   }
   const gone = useCallback(() => setDrawn(null), [setDrawn]);
 
@@ -75,16 +77,22 @@ function usePill({ frozen, hidden }: { frozen: boolean; hidden: boolean }) {
     const news = takeNews();
     if (news.length === 0) return;
     haptic(news.some((job) => job.state === "ready") ? "success" : "error");
-    news.forEach((job) => announceTogether(job.words));
+    news.forEach(({ state, target, words }) =>
+      announceTogether(
+        state === "ready" && target ? `${words}. Open available.` : words,
+      ),
+    );
   }, [jobs, frozen, hidden, haptic]);
 
-  return { drawn, leaving: now === null, gone };
+  // `now` first: a last one's way out can end just after a new one came.
+  return { drawn: now ?? drawn, leaving: now === null, gone };
 }
 
 /** The row the pill is in. It grows from `top`, and what is below moves with it. */
 function PillRow({
   pill,
   leaving,
+  behind = false,
   top,
   onHeight,
   onGone,
@@ -92,6 +100,8 @@ function PillRow({
 }: {
   pill: Pill;
   leaving: boolean;
+  /** A sheet lies over it: seen, but out of a screen reader's reach. */
+  behind?: boolean;
   /** Room above it: the status bar, or a header. */
   top: number;
   onHeight?: (height: number) => void;
@@ -142,8 +152,10 @@ function PillRow({
     <Animated.View
       style={[styles.row, rowStyle]}
       pointerEvents={leaving ? "none" : "box-none"}
-      accessibilityElementsHidden={leaving}
-      importantForAccessibility={leaving ? "no-hide-descendants" : "auto"}
+      accessibilityElementsHidden={leaving || behind}
+      importantForAccessibility={
+        leaving || behind ? "no-hide-descendants" : "auto"
+      }
     >
       <Animated.View
         style={[styles.pill, { top }, pillStyle]}
@@ -173,6 +185,7 @@ export function WithPagePill({
 }) {
   const focused = useIsFocused();
   const covered = usePagesCovered();
+  const behind = useSheetOpen();
   const { drawn, leaving, gone } = usePill({
     frozen: !focused,
     hidden: covered,
@@ -184,6 +197,7 @@ export function WithPagePill({
   const top = headerHeight || (card ? 0 : windowTop);
   const [height, setHeight] = useState(0);
 
+  const bleed = useColumnBleed();
   const pushed = drawn !== null;
   const pageInsets = useMemo(
     () => (pushed && insets ? { ...insets, top: 0 } : insets),
@@ -204,19 +218,33 @@ export function WithPagePill({
         <PillRow
           pill={drawn}
           leaving={leaving}
+          behind={behind}
           top={top}
           onHeight={setHeight}
           onGone={gone}
         />
       ) : null}
-      <View key="page" style={styles.page}>
-        <PagePlaceContext.Provider value={place}>
-          <SafeAreaInsetsContext.Provider value={pageInsets}>
-            <HeaderHeightContext.Provider value={pushed ? 0 : headerHeight}>
-              {children}
-            </HeaderHeightContext.Provider>
-          </SafeAreaInsetsContext.Provider>
-        </PagePlaceContext.Provider>
+      <View
+        key="page"
+        style={[
+          styles.clip,
+          {
+            marginLeft: -bleed,
+            marginRight: -bleed,
+            paddingLeft: bleed,
+            paddingRight: bleed,
+          },
+        ]}
+      >
+        <View style={styles.page}>
+          <PagePlaceContext.Provider value={place}>
+            <SafeAreaInsetsContext.Provider value={pageInsets}>
+              <HeaderHeightContext.Provider value={pushed ? 0 : headerHeight}>
+                {children}
+              </HeaderHeightContext.Provider>
+            </SafeAreaInsetsContext.Provider>
+          </PagePlaceContext.Provider>
+        </View>
       </View>
     </>
   );
@@ -253,6 +281,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.lg,
   },
   // Clipped: pages keep things out of sight just above their top edge, which is
-  // where the pill is.
-  page: { flex: 1, overflow: "hidden" },
+  // where the pill is. As wide as the window: on a tablet some bars reach past
+  // the page's column (`useColumnBleed`).
+  clip: { flex: 1, overflow: "hidden" },
+  page: { flex: 1 },
 });

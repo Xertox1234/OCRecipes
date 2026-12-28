@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import React from "react";
 import { act, fireEvent, screen } from "@testing-library/react";
-import { AccessibilityInfo } from "react-native";
+import { AccessibilityInfo, Dimensions } from "react-native";
 import * as Haptics from "expo-haptics";
 import { HeaderHeightContext } from "@react-navigation/elements";
 import { SafeAreaInsetsContext } from "react-native-safe-area-context";
@@ -15,6 +15,8 @@ import {
   type JobTarget,
 } from "@/lib/jobs";
 import { useKeyboardPush, useWindowTopInset } from "@/lib/page-place";
+import { ContentWidthContext } from "@/hooks/useContentWidth";
+import { setSheetOpen } from "@/lib/open-sheets";
 import { SheetPill, WithPagePill } from "../PagePill";
 
 const focus = vi.hoisted(() => ({ on: true }));
@@ -24,6 +26,43 @@ vi.mock("@react-navigation/native", async (original) => ({
 }));
 const openJob = vi.hoisted(() => vi.fn((..._args: unknown[]) => true));
 vi.mock("../openJob", () => ({ openJob }));
+/** The end of the row's last way out, to call when a test wants it. */
+const row = vi.hoisted(() => ({ end: null as ((ok: boolean) => void) | null }));
+vi.mock("@/components/kit", async (original) => ({
+  ...(await original<object>()),
+  kitAnimate: (
+    to: number,
+    _name: string,
+    _reduced: boolean,
+    done?: (ok: boolean) => void,
+  ) => {
+    row.end = done ?? null;
+    return to;
+  },
+}));
+
+/** What the page in it is told about where it is. */
+const seen = { top: -1, header: -1, windowTop: -1, push: -1 };
+function Place({ tell }: { tell: (told: typeof seen) => void }) {
+  tell({
+    top: React.useContext(SafeAreaInsetsContext)?.top ?? -1,
+    header: React.useContext(HeaderHeightContext) ?? -1,
+    windowTop: useWindowTopInset(),
+    push: useKeyboardPush(),
+  });
+  return null;
+}
+const placed = (card: boolean, header: number) => (
+  <SafeAreaInsetsContext.Provider
+    value={{ top: 47, bottom: 34, left: 0, right: 0 }}
+  >
+    <HeaderHeightContext.Provider value={header}>
+      <WithPagePill card={card}>
+        <Place tell={(told) => Object.assign(seen, told)} />
+      </WithPagePill>
+    </HeaderHeightContext.Provider>
+  </SafeAreaInsetsContext.Provider>
+);
 
 const page = (
   <WithPagePill card={false}>
@@ -51,7 +90,11 @@ describe("the pill on a page", () => {
     buzz.mockClear();
     say.mockClear();
   });
-  afterEach(() => vi.useRealTimers());
+  afterEach(() => {
+    // Whatever is still to be said, or it is never said in the next test.
+    act(() => void vi.runAllTimers());
+    vi.useRealTimers();
+  });
 
   it("says what is being done, then that it is ready, felt and spoken once", () => {
     renderComponent(page);
@@ -63,7 +106,7 @@ describe("the pill on a page", () => {
     act(() => void vi.runAllTimers());
     screen.getByText("It is ready");
     expect(buzz).toHaveBeenCalledExactlyOnceWith("success");
-    expect(say).toHaveBeenCalledExactlyOnceWith("It is ready");
+    expect(say).toHaveBeenCalledExactlyOnceWith("It is ready. Open available.");
   });
 
   it("is there on a page opened while something is being made", () => {
@@ -85,7 +128,9 @@ describe("the pill on a page", () => {
     act(() => void vi.runAllTimers());
     screen.getByRole("button", { name: "One" });
     expect(buzz).toHaveBeenCalledOnce();
-    expect(say).toHaveBeenCalledExactlyOnceWith("One Two");
+    expect(say).toHaveBeenCalledExactlyOnceWith(
+      "One. Open available. Two. Open available.",
+    );
   });
 
   it("opens the result and goes", () => {
@@ -155,28 +200,64 @@ describe("the pill on a page", () => {
   });
 
   it("tells the page nothing is above it, and what is measured in the window where it is", () => {
-    const seen = { top: -1, header: -1, windowTop: -1, push: -1 };
-    const Page = () => {
-      seen.top = React.useContext(SafeAreaInsetsContext)?.top ?? -1;
-      seen.header = React.useContext(HeaderHeightContext) ?? -1;
-      seen.windowTop = useWindowTopInset();
-      seen.push = useKeyboardPush();
-      return null;
-    };
-    renderComponent(
-      <SafeAreaInsetsContext.Provider
-        value={{ top: 47, bottom: 34, left: 0, right: 0 }}
-      >
-        <HeaderHeightContext.Provider value={91}>
-          <WithPagePill card={false}>
-            <Page />
-          </WithPagePill>
-        </HeaderHeightContext.Provider>
-      </SafeAreaInsetsContext.Provider>,
-    );
+    renderComponent(placed(false, 91));
     expect(seen).toEqual({ top: 47, header: 91, windowTop: 47, push: 0 });
     start();
     // The header's height moved from the page's own sum to the push.
     expect(seen).toEqual({ top: 0, header: 0, windowTop: 47, push: 91 });
+  });
+
+  it("stays when the last one's way out ends only after it came", () => {
+    renderComponent(page);
+    start();
+    act(() => clearJobs());
+    const lastOneGone = row.end;
+    start();
+    act(() => lastOneGone?.(true));
+    screen.getByText("Making it");
+  });
+
+  it("clips a page above, not what runs to the window's sides on a tablet", () => {
+    const { width } = Dimensions.get("window");
+    renderComponent(
+      <ContentWidthContext.Provider value={width - 100}>
+        {page}
+      </ContentWidthContext.Provider>,
+    );
+    const clip = screen.getByText("The page").parentElement?.parentElement;
+    expect(clip?.style).toMatchObject({
+      overflow: "hidden",
+      marginLeft: "-50px",
+      marginRight: "-50px",
+      paddingLeft: "50px",
+      paddingRight: "50px",
+    });
+  });
+
+  it("starts at the top of a card, which is itself below the status bar", () => {
+    renderComponent(placed(true, 0));
+    start();
+    // 47 and the gap above a card: only the window counts those.
+    expect(seen).toEqual({ top: 0, header: 0, windowTop: 47, push: 57 });
+  });
+
+  it("feels like an error when it failed, and offers nothing to open", () => {
+    renderComponent(page);
+    const id = start();
+    act(() => settleJob(id, { state: "failed", words: "It didn't work" }));
+    act(() => void vi.runAllTimers());
+    expect(buzz).toHaveBeenCalledExactlyOnceWith("error");
+    expect(say).toHaveBeenCalledExactlyOnceWith("It didn't work");
+  });
+
+  it("is out of a screen reader's reach behind an open sheet, in its place", () => {
+    renderComponent(page);
+    end(start(), recipe);
+    const sheet = {};
+    act(() => setSheetOpen(sheet, true));
+    screen.getByText("It is ready");
+    expect(screen.queryByRole("button")).toBeNull();
+    act(() => setSheetOpen(sheet, false));
+    screen.getByRole("button", { name: "It is ready" });
   });
 });

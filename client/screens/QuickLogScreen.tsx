@@ -18,7 +18,6 @@ import {
   shouldFloatLabel,
 } from "@/components/text-input-utils";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { useHeaderHeight } from "@react-navigation/elements";
 import { useNavigation, useRoute } from "@react-navigation/native";
 import type { RouteProp } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
@@ -32,6 +31,7 @@ import { VoiceLogButton } from "@/components/VoiceLogButton";
 import { ParsedFoodPreview } from "@/components/ParsedFoodPreview";
 import { AnimatedCheckmark } from "@/components/AnimatedCheckmark";
 import { useTheme } from "@/hooks/useTheme";
+import { useHeaderContentInset } from "@/hooks/useHeaderContentInset";
 import { useKeyboardPush } from "@/lib/page-place";
 import { useHaptics } from "@/hooks/useHaptics";
 import { useToast } from "@/context/ToastContext";
@@ -82,7 +82,7 @@ const EXAMPLE_ITEMS = [
 export default function QuickLogScreen() {
   const insets = useSafeAreaInsets();
   const { theme } = useTheme();
-  const headerHeight = useHeaderHeight();
+  const headerInset = useHeaderContentInset(Spacing.lg);
   const keyboardPush = useKeyboardPush();
   const haptics = useHaptics();
   const toast = useToast();
@@ -201,7 +201,7 @@ export default function QuickLogScreen() {
       >
         <Card
           elevation={1}
-          style={[styles.inputCard, { marginTop: headerHeight + Spacing.lg }]}
+          style={[styles.inputCard, { marginTop: headerInset }]}
         >
           <ThemedText
             type="caption"
