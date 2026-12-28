@@ -25,6 +25,7 @@ export type DrawerTarget =
 export type DrawerArea = {
   key: string;
   label: string;
+  /** Not drawn since the menu is words only. */
   icon: FeatherName;
   target: DrawerTarget;
   /** About the person, not an area: below the line. */
@@ -118,7 +119,49 @@ export const DRAWER_AREAS: readonly DrawerArea[] = [
   },
 ];
 
-/** Where the panel sits while dragged: only toward closing, never past shut. */
+/** How far the finger can slip to the left on a run before it means "none". */
+const RUN_AWAY = 64;
+const PAGE_SCALE = 0.92;
+const PAGE_RADIUS = 28;
+
+/** The row at `y`, or null above, below and on the divider. */
+export function rowUnder(
+  y: number,
+  rows: { top: number; height: number }[],
+): number | null {
+  "worklet";
+  const i = rows.findIndex((r) => y >= r.top && y < r.top + r.height);
+  return i < 0 ? null : i;
+}
+
+/** The row a finger run marks: none once the finger is off the words. */
+export function markedRow(
+  at: { x: number; y: number; translationX: number },
+  rows: { top: number; height: number }[],
+  width: number,
+): number | null {
+  "worklet";
+  if (at.x < 0 || at.x > width || at.translationX < -RUN_AWAY) return null;
+  return rowUnder(at.y, rows);
+}
+
+/**
+ * Where the page stands: over the whole screen at 0, beside the words at 1.
+ * It shrinks from its left edge, so `x` is where that edge is.
+ */
+export function pagePlace(
+  progress: number,
+  width: number,
+): { x: number; scale: number; radius: number } {
+  "worklet";
+  return {
+    x: progress * width,
+    scale: 1 - progress * (1 - PAGE_SCALE),
+    radius: progress * PAGE_RADIUS,
+  };
+}
+
+/** How far a drag has the page: only toward closing, never past shut. */
 export function drawerOffset(translationX: number, width: number): number {
   "worklet";
   return Math.max(Math.min(translationX, 0), -width);

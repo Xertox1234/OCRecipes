@@ -35,6 +35,7 @@ import { CoachChatBase } from "@/components/coach/CoachChatBase";
 import MemoryRefsTag from "@/components/coach/MemoryRefsTag";
 import { HoldToTalkMic, useHoldToTalk } from "@/components/coach/HoldToTalk";
 import { CoachDrawer } from "@/components/coach/CoachDrawer";
+import { useMenuPage } from "@/components/coach/useMenuPage";
 import { NewDot } from "@/components/NewDot";
 import { useHasUnreadGeneratedRecipe } from "@/hooks/useGeneratedRecipeNotices";
 import { CoachCardHost } from "@/components/coach/CoachCardHost";
@@ -276,6 +277,7 @@ export default function CoachHomeScreen() {
   const route = useRoute<RouteProp<ChatStackParamList, "CoachPro">>();
   const [menuOpen, setMenuOpen] = useState(false);
   const closeMenu = useCallback(() => setMenuOpen(false), []);
+  const menuPage = useMenuPage();
   const menuButtonRef = useRef<ViewInstance>(null);
   const newRecipe = useHasUnreadGeneratedRecipe();
   const [showUpgrade, setShowUpgrade] = useState(false);
@@ -1374,388 +1376,434 @@ export default function CoachHomeScreen() {
 
   return (
     <View ref={screenRef} collapsable={false} style={styles.root}>
-      {/* TalkBack has no accessibilityViewIsModal: hide the chat itself
-          while the menu, the day or the week is open so focus stays there. */}
-      <View
-        style={styles.root}
-        accessibilityElementsHidden={menuOpen || sheets.anyOpen}
-        importantForAccessibility={
-          menuOpen || sheets.anyOpen ? "no-hide-descendants" : "auto"
+      {/* Behind the page, which steps aside for it. */}
+      <CoachDrawer
+        open={menuOpen}
+        onClose={closeMenu}
+        onSelect={openArea}
+        progress={menuPage.progress}
+        drag={menuPage.drag}
+        // Not behind a view it just opened.
+        returnFocusRef={
+          sheets.searchOpen
+            ? searchFieldRef
+            : calendarOpen
+              ? calendarTitleRef
+              : sheets.anyOpen
+                ? undefined
+                : menuButtonRef
         }
+      />
+      <Animated.View
+        testID="coach-page"
+        style={[
+          styles.root,
+          styles.page,
+          { backgroundColor: theme.backgroundRoot },
+          menuPage.pageStyle,
+        ]}
       >
-        <CoachChatBase
-          containerStyle={{ backgroundColor: theme.backgroundRoot }}
-          header={header}
-          inputBar={
-            <MessageLine
-              value={inputText}
-              onChangeText={setInputText}
-              onSend={() => {
-                beginLift(inputText);
-                void send().then((sent) => {
-                  if (!sent) endLift();
-                });
-              }}
-              wordsRef={wordsRef}
-              // The call is the turn while it runs: its answers come in
-              // through the same send.
-              busy={composerBusy}
-              button={lineButton({
-                text: inputText,
-                // Typed words can go while the step listens.
-                talking:
-                  talk.mode !== "off" || (listening && !inputText.trim()),
-                micAvailable: true,
-              })}
-              leaving={lift !== null}
-              placeholder={
-                listening
-                  ? "Say “next” or “repeat”"
-                  : atStep
-                    ? "Ask about this step"
-                    : "Say or type anything"
-              }
-              onFocusChange={onFieldFocusChange}
-              scan={scanButton}
-              mic={micButton}
-              bloom={<TalkBloom on={talking} level={talk.level} />}
-            />
+        {/* TalkBack has no accessibilityViewIsModal: hide the chat itself
+          while the menu, the day or the week is open so focus stays there. */}
+        <View
+          style={styles.root}
+          accessibilityElementsHidden={menuOpen || sheets.anyOpen}
+          importantForAccessibility={
+            menuOpen || sheets.anyOpen ? "no-hide-descendants" : "auto"
           }
-          streamingError={error}
-          inlineBanner={
-            <>
-              {limitBanner}
-              {cook ? (
-                <CoachCookAlarm cook={cook} focused={isFocused} quiet={micOn} />
-              ) : null}
-              {cook && !cookOpen ? (
-                <CoachCookDock
-                  cook={cook}
-                  onOpen={() => setCookStepOpen(true)}
-                  takeFocus={dockFocus}
-                  disabled={talking}
-                />
-              ) : null}
-            </>
-          }
-          inputBarStyle={{
-            paddingHorizontal: Spacing.lg,
-            paddingTop: Spacing.sm,
-            paddingBottom: insets.bottom + Spacing.sm,
-            backgroundColor: theme.backgroundRoot,
-          }}
         >
-          <View style={styles.root}>
-            {/* The step covers this, not the call bar under it. */}
-            <View
-              style={styles.root}
-              accessibilityElementsHidden={bodyCovered}
-              importantForAccessibility={
-                bodyCovered ? "no-hide-descendants" : "auto"
-              }
-              testID="coach-body"
-            >
-              {/* Kept mounted under the step, so its place is not lost. */}
-              <View
-                ref={chatRef}
-                style={styles.root}
-                accessibilityElementsHidden={atStep || calendarOpen}
-                importantForAccessibility={
-                  atStep || calendarOpen ? "no-hide-descendants" : "auto"
+          <CoachChatBase
+            containerStyle={{ backgroundColor: theme.backgroundRoot }}
+            header={header}
+            inputBar={
+              <MessageLine
+                value={inputText}
+                onChangeText={setInputText}
+                onSend={() => {
+                  beginLift(inputText);
+                  void send().then((sent) => {
+                    if (!sent) endLift();
+                  });
+                }}
+                wordsRef={wordsRef}
+                // The call is the turn while it runs: its answers come in
+                // through the same send.
+                busy={composerBusy}
+                button={lineButton({
+                  text: inputText,
+                  // Typed words can go while the step listens.
+                  talking:
+                    talk.mode !== "off" || (listening && !inputText.trim()),
+                  micAvailable: true,
+                })}
+                leaving={lift !== null}
+                placeholder={
+                  listening
+                    ? "Say “next” or “repeat”"
+                    : atStep
+                      ? "Ask about this step"
+                      : "Say or type anything"
                 }
-                testID="coach-chat-area"
-              >
-                {body === "error" ? (
-                  <View style={styles.empty}>
-                    <EmptyState
-                      variant="temporary"
-                      icon="alert-circle"
-                      title="Your chat didn't load"
-                      description="Check your connection and try again."
-                      actionLabel="Try again"
-                      onAction={() => void timeline.refetch()}
-                    />
-                  </View>
-                ) : body === "empty" ? (
-                  <View style={styles.empty}>
-                    <KitText variant="title">
-                      What are we cooking today?
-                    </KitText>
-                    <KitText variant="secondary">
-                      Snap a meal, ask for a recipe, or plan the week.
-                    </KitText>
-                    <KitText variant="secondary">{AI_NOTICE_TEXT}</KitText>
-                  </View>
-                ) : (
-                  <ComposedOpenContext.Provider value={cardOpens}>
-                    <OpenWeekContext.Provider value={sheets.openWeek}>
-                      <ShopWeekContext.Provider value={shopping}>
-                        <CoachGroceryContext.Provider value={groceries}>
-                          <TimelineList
-                            key={listKey}
-                            ref={listRef}
-                            rows={listRows}
-                            renderMessage={renderMessage}
-                            extraData={rowContext}
-                            dayLines={dayLines}
-                            stay={olderMenuOpen}
-                            footer={past ? null : liveFooter}
-                            onLoadOlder={past ? past.loadOlder : loadOlder}
-                            past={
-                              past
-                                ? {
-                                    // A day opens at the top, a message with
-                                    // what came before it above.
-                                    startAt: {
-                                      index: startIndex,
-                                      // A message taller than the screen opens at its top.
-                                      viewPositionFallback: "start",
-                                      viewPosition:
-                                        "around" in past.anchor ? 0.3 : 0,
-                                    },
-                                    onLoadNewer: past.loadNewer,
-                                    onEnd: onPastEnd,
-                                  }
-                                : undefined
-                            }
-                            onAwayFromEndChange={setAwayFromEnd}
-                            onTopDayChange={setTopDay}
-                          />
-                        </CoachGroceryContext.Provider>
-                      </ShopWeekContext.Provider>
-                    </OpenWeekContext.Provider>
-                  </ComposedOpenContext.Provider>
-                )}
-                {past ? (
-                  <PastPageStatus
-                    end={past.older}
-                    which="Earlier"
-                    onRetry={past.loadOlder}
-                    // Under the day, which is always there with these.
-                    style={styles.olderStatus}
+                onFocusChange={onFieldFocusChange}
+                scan={scanButton}
+                mic={micButton}
+                bloom={<TalkBloom on={talking} level={talk.level} />}
+              />
+            }
+            streamingError={error}
+            inlineBanner={
+              <>
+                {limitBanner}
+                {cook ? (
+                  <CoachCookAlarm
+                    cook={cook}
+                    focused={isFocused}
+                    quiet={micOn}
                   />
                 ) : null}
-                {past ? (
-                  // No padding on this one: "100%" leaves it out.
-                  <View>
-                    {/* Loading, over the list: in the row it would move the
-                        list at every page. */}
-                    {past.newer === "loading" ? (
-                      <PastPageStatus
-                        end="loading"
-                        which="Later"
-                        onRetry={past.loadNewer}
-                        style={styles.newerLoading}
+                {cook && !cookOpen ? (
+                  <CoachCookDock
+                    cook={cook}
+                    onOpen={() => setCookStepOpen(true)}
+                    takeFocus={dockFocus}
+                    disabled={talking}
+                  />
+                ) : null}
+              </>
+            }
+            inputBarStyle={{
+              paddingHorizontal: Spacing.lg,
+              paddingTop: Spacing.sm,
+              paddingBottom: insets.bottom + Spacing.sm,
+              backgroundColor: theme.backgroundRoot,
+            }}
+          >
+            <View style={styles.root}>
+              {/* The step covers this, not the call bar under it. */}
+              <View
+                style={styles.root}
+                accessibilityElementsHidden={bodyCovered}
+                importantForAccessibility={
+                  bodyCovered ? "no-hide-descendants" : "auto"
+                }
+                testID="coach-body"
+              >
+                {/* Kept mounted under the step, so its place is not lost. */}
+                <View
+                  ref={chatRef}
+                  style={styles.root}
+                  accessibilityElementsHidden={atStep || calendarOpen}
+                  importantForAccessibility={
+                    atStep || calendarOpen ? "no-hide-descendants" : "auto"
+                  }
+                  testID="coach-chat-area"
+                >
+                  {body === "error" ? (
+                    <View style={styles.empty}>
+                      <EmptyState
+                        variant="temporary"
+                        icon="alert-circle"
+                        title="Your chat didn't load"
+                        description="Check your connection and try again."
+                        actionLabel="Try again"
+                        onAction={() => void timeline.refetch()}
                       />
-                    ) : null}
-                    <View style={styles.backRow}>
-                      {past.newer === "failed" ? (
+                    </View>
+                  ) : body === "empty" ? (
+                    <View style={styles.empty}>
+                      <KitText variant="title">
+                        What are we cooking today?
+                      </KitText>
+                      <KitText variant="secondary">
+                        Snap a meal, ask for a recipe, or plan the week.
+                      </KitText>
+                      <KitText variant="secondary">{AI_NOTICE_TEXT}</KitText>
+                    </View>
+                  ) : (
+                    <ComposedOpenContext.Provider value={cardOpens}>
+                      <OpenWeekContext.Provider value={sheets.openWeek}>
+                        <ShopWeekContext.Provider value={shopping}>
+                          <CoachGroceryContext.Provider value={groceries}>
+                            <TimelineList
+                              key={listKey}
+                              ref={listRef}
+                              rows={listRows}
+                              renderMessage={renderMessage}
+                              extraData={rowContext}
+                              dayLines={dayLines}
+                              stay={olderMenuOpen}
+                              footer={past ? null : liveFooter}
+                              onLoadOlder={past ? past.loadOlder : loadOlder}
+                              past={
+                                past
+                                  ? {
+                                      // A day opens at the top, a message with
+                                      // what came before it above.
+                                      startAt: {
+                                        index: startIndex,
+                                        // A message taller than the screen opens at its top.
+                                        viewPositionFallback: "start",
+                                        viewPosition:
+                                          "around" in past.anchor ? 0.3 : 0,
+                                      },
+                                      onLoadNewer: past.loadNewer,
+                                      onEnd: onPastEnd,
+                                    }
+                                  : undefined
+                              }
+                              onAwayFromEndChange={setAwayFromEnd}
+                              onTopDayChange={setTopDay}
+                            />
+                          </CoachGroceryContext.Provider>
+                        </ShopWeekContext.Provider>
+                      </OpenWeekContext.Provider>
+                    </ComposedOpenContext.Provider>
+                  )}
+                  {past ? (
+                    <PastPageStatus
+                      end={past.older}
+                      which="Earlier"
+                      onRetry={past.loadOlder}
+                      // Under the day, which is always there with these.
+                      style={styles.olderStatus}
+                    />
+                  ) : null}
+                  {past ? (
+                    // No padding on this one: "100%" leaves it out.
+                    <View>
+                      {/* Loading, over the list: in the row it would move the
+                        list at every page. */}
+                      {past.newer === "loading" ? (
                         <PastPageStatus
-                          end="failed"
+                          end="loading"
                           which="Later"
                           onRetry={past.loadNewer}
+                          style={styles.newerLoading}
                         />
                       ) : null}
-                      {dueInPast ? <AiNotice /> : null}
-                      <Pressable
-                        onPress={() => {
-                          closePast();
-                          endSearch();
-                          AccessibilityInfo.announceForAccessibility(
-                            "Back to today",
-                          );
-                        }}
-                        accessibilityRole="button"
-                        accessibilityLabel="Back to today"
-                        style={[
-                          styles.back,
-                          {
-                            backgroundColor: theme.surface,
-                            borderColor: theme.border,
-                          },
-                        ]}
-                      >
-                        <Feather
-                          name="chevron-down"
-                          size={16}
-                          color={theme.text}
-                          accessible={false}
-                          importantForAccessibility="no-hide-descendants"
-                        />
-                        <ThemedText
-                          type="small"
-                          maxScale={MAX_FONT_SCALE_CONSTRAINED}
-                          style={styles.dayText}
+                      <View style={styles.backRow}>
+                        {past.newer === "failed" ? (
+                          <PastPageStatus
+                            end="failed"
+                            which="Later"
+                            onRetry={past.loadNewer}
+                          />
+                        ) : null}
+                        {dueInPast ? <AiNotice /> : null}
+                        <Pressable
+                          onPress={() => {
+                            closePast();
+                            endSearch();
+                            AccessibilityInfo.announceForAccessibility(
+                              "Back to today",
+                            );
+                          }}
+                          accessibilityRole="button"
+                          accessibilityLabel="Back to today"
+                          style={[
+                            styles.back,
+                            {
+                              backgroundColor: theme.surface,
+                              borderColor: theme.border,
+                            },
+                          ]}
                         >
-                          Back to today
-                        </ThemedText>
-                      </Pressable>
+                          <Feather
+                            name="chevron-down"
+                            size={16}
+                            color={theme.text}
+                            accessible={false}
+                            importantForAccessibility="no-hide-descendants"
+                          />
+                          <ThemedText
+                            type="small"
+                            maxScale={MAX_FONT_SCALE_CONSTRAINED}
+                            style={styles.dayText}
+                          >
+                            Back to today
+                          </ThemedText>
+                        </Pressable>
+                      </View>
                     </View>
-                  </View>
-                ) : awayFromEnd ? (
-                  <Pressable
-                    onPress={() => listRef.current?.scrollToEnd()}
-                    accessibilityRole="button"
-                    accessibilityLabel="Latest"
-                    accessibilityHint="Goes to the newest message"
-                    style={[
-                      styles.toNow,
-                      Shadows.medium,
-                      { backgroundColor: theme.surface },
-                    ]}
-                  >
-                    <Feather
-                      name="chevron-down"
-                      size={16}
-                      color={theme.text}
-                      accessible={false}
-                      importantForAccessibility="no-hide-descendants"
-                    />
-                    <ThemedText
-                      type="small"
-                      maxScale={MAX_FONT_SCALE_CONSTRAINED}
-                      style={styles.dayText}
-                    >
-                      Latest
-                    </ThemedText>
-                  </Pressable>
-                ) : null}
-                {search.at !== null ? (
-                  <CoachSearchBar
-                    typed={search.typed.trim()}
-                    count={foundCount}
-                    newer={search.place?.newer ?? false}
-                    older={search.place?.older ?? false}
-                    busy={stepping}
-                    onStep={(way) => void stepResult(way)}
-                    onEnd={endSearch}
-                  />
-                ) : null}
-                {/* In here, so an open step or calendar covers it. Lower than
-                    the calendar by the difference in their corners, or this
-                    one's would show past it. */}
-                <SavedToNotebookPopup
-                  saves={saves}
-                  onUndo={undoSaves}
-                  top={
-                    (dayPill ? DAY_ROOM : Spacing.xs) +
-                    BorderRadius.card -
-                    BorderRadius.sm
-                  }
-                />
-              </View>
-              {calendarOpen ? (
-                <CoachCalendar
-                  titleRef={calendarTitleRef}
-                  top={DAY_ROOM}
-                  startDay={shownDate === today ? null : shownDate}
-                  today={today}
-                  tz={tz}
-                  active={!showUpgrade && !voice.noticeOpen}
-                  onGo={goToDay}
-                  onCancel={cancelJump}
-                  onOpenLog={(day) => {
-                    setCalendarOpen(false);
-                    sheets.openDay(
-                      calendarOpener.current ?? menuButtonRef,
-                      day,
-                    );
-                  }}
-                  onClose={() => closeCalendar()}
-                />
-              ) : null}
-              {dayPill ? (
-                <Animated.View
-                  entering={dayMotion.entering}
-                  exiting={dayMotion.exiting}
-                  style={styles.dayRow}
-                  pointerEvents="box-none"
-                >
-                  <Pressable
-                    ref={dayPillRef}
-                    onPress={() =>
-                      calendarOpen ? closeCalendar() : openCalendar(dayPillRef)
-                    }
-                    disabled={talking}
-                    accessibilityRole="button"
-                    accessibilityLabel={shownDay}
-                    accessibilityHint={
-                      calendarOpen
-                        ? "Closes the calendar"
-                        : "Opens the calendar"
-                    }
-                    accessibilityState={{
-                      expanded: calendarOpen,
-                      disabled: talking,
-                    }}
-                    style={styles.dayButton}
-                    testID="coach-day"
-                  >
-                    <View
+                  ) : awayFromEnd ? (
+                    <Pressable
+                      onPress={() => listRef.current?.scrollToEnd()}
+                      accessibilityRole="button"
+                      accessibilityLabel="Latest"
+                      accessibilityHint="Goes to the newest message"
                       style={[
-                        styles.dayPill,
+                        styles.toNow,
                         Shadows.medium,
                         { backgroundColor: theme.surface },
                       ]}
                     >
+                      <Feather
+                        name="chevron-down"
+                        size={16}
+                        color={theme.text}
+                        accessible={false}
+                        importantForAccessibility="no-hide-descendants"
+                      />
                       <ThemedText
                         type="small"
                         maxScale={MAX_FONT_SCALE_CONSTRAINED}
                         style={styles.dayText}
                       >
-                        {shownDay}
+                        Latest
                       </ThemedText>
-                      <Feather
-                        name={calendarOpen ? "chevron-up" : "chevron-down"}
-                        size={14}
-                        color={theme.text}
-                        accessible={false}
-                        importantForAccessibility="no-hide-descendants"
-                      />
-                    </View>
-                  </Pressable>
-                </Animated.View>
-              ) : null}
-              {cook && cookOpen ? (
-                <CoachCookPanel
-                  cook={cook}
-                  onDock={() => {
-                    setCookStepOpen(false);
-                    setDockFocus(true);
+                    </Pressable>
+                  ) : null}
+                  {search.at !== null ? (
+                    <CoachSearchBar
+                      typed={search.typed.trim()}
+                      count={foundCount}
+                      newer={search.place?.newer ?? false}
+                      older={search.place?.older ?? false}
+                      busy={stepping}
+                      onStep={(way) => void stepResult(way)}
+                      onEnd={endSearch}
+                    />
+                  ) : null}
+                  {/* In here, so an open step or calendar covers it. Lower than
+                    the calendar by the difference in their corners, or this
+                    one's would show past it. */}
+                  <SavedToNotebookPopup
+                    saves={saves}
+                    onUndo={undoSaves}
+                    top={
+                      (dayPill ? DAY_ROOM : Spacing.xs) +
+                      BorderRadius.card -
+                      BorderRadius.sm
+                    }
+                  />
+                </View>
+                {calendarOpen ? (
+                  <CoachCalendar
+                    titleRef={calendarTitleRef}
+                    top={DAY_ROOM}
+                    startDay={shownDate === today ? null : shownDate}
+                    today={today}
+                    tz={tz}
+                    active={!showUpgrade && !voice.noticeOpen}
+                    onGo={goToDay}
+                    onCancel={cancelJump}
+                    onOpenLog={(day) => {
+                      setCalendarOpen(false);
+                      sheets.openDay(
+                        calendarOpener.current ?? menuButtonRef,
+                        day,
+                      );
+                    }}
+                    onClose={() => closeCalendar()}
+                  />
+                ) : null}
+                {dayPill ? (
+                  <Animated.View
+                    entering={dayMotion.entering}
+                    exiting={dayMotion.exiting}
+                    style={styles.dayRow}
+                    pointerEvents="box-none"
+                  >
+                    <Pressable
+                      ref={dayPillRef}
+                      onPress={() =>
+                        calendarOpen
+                          ? closeCalendar()
+                          : openCalendar(dayPillRef)
+                      }
+                      disabled={talking}
+                      accessibilityRole="button"
+                      accessibilityLabel={shownDay}
+                      accessibilityHint={
+                        calendarOpen
+                          ? "Closes the calendar"
+                          : "Opens the calendar"
+                      }
+                      accessibilityState={{
+                        expanded: calendarOpen,
+                        disabled: talking,
+                      }}
+                      style={styles.dayButton}
+                      testID="coach-day"
+                    >
+                      <View
+                        style={[
+                          styles.dayPill,
+                          Shadows.medium,
+                          { backgroundColor: theme.surface },
+                        ]}
+                      >
+                        <ThemedText
+                          type="small"
+                          maxScale={MAX_FONT_SCALE_CONSTRAINED}
+                          style={styles.dayText}
+                        >
+                          {shownDay}
+                        </ThemedText>
+                        <Feather
+                          name={calendarOpen ? "chevron-up" : "chevron-down"}
+                          size={14}
+                          color={theme.text}
+                          accessible={false}
+                          importantForAccessibility="no-hide-descendants"
+                        />
+                      </View>
+                    </Pressable>
+                  </Animated.View>
+                ) : null}
+                {cook && cookOpen ? (
+                  <CoachCookPanel
+                    cook={cook}
+                    onDock={() => {
+                      setCookStepOpen(false);
+                      setDockFocus(true);
+                    }}
+                    focused={isFocused}
+                    active={
+                      isFocused &&
+                      !menuOpen &&
+                      !plusMenu.open &&
+                      !sheets.anyOpen
+                    }
+                    quiet={micOn}
+                    heard={cookHeard}
+                  />
+                ) : null}
+              </View>
+              {isCoachPro ? (
+                <CoachPlusMenu
+                  open={plusMenu.open}
+                  items={plusItems}
+                  onSelect={(item) => {
+                    if (item === "voice-call") {
+                      if (talk.mode === "off") voice.begin();
+                    } else void sendFrom(item);
                   }}
-                  focused={isFocused}
-                  active={
-                    isFocused && !menuOpen && !plusMenu.open && !sheets.anyOpen
-                  }
-                  quiet={micOn}
-                  heard={cookHeard}
+                  onClose={plusMenu.close}
                 />
               ) : null}
-            </View>
-            {isCoachPro ? (
-              <CoachPlusMenu
-                open={plusMenu.open}
-                items={plusItems}
-                onSelect={(item) => {
-                  if (item === "voice-call") {
-                    if (talk.mode === "off") voice.begin();
-                  } else void sendFrom(item);
-                }}
-                onClose={plusMenu.close}
+              <TalkWords talk={talk} />
+              <CoachVoiceCallBar
+                status={voice.status}
+                minutesLeft={voice.minutesLeft}
+                onStop={voice.stop}
+                importantForAccessibility={
+                  plusMenu.open ? "no-hide-descendants" : "auto"
+                }
               />
-            ) : null}
-            <TalkWords talk={talk} />
-            <CoachVoiceCallBar
-              status={voice.status}
-              minutesLeft={voice.minutesLeft}
-              onStop={voice.stop}
-              importantForAccessibility={
-                plusMenu.open ? "no-hide-descendants" : "auto"
-              }
-            />
-          </View>
-        </CoachChatBase>
-      </View>
+            </View>
+          </CoachChatBase>
+        </View>
+        {/* On the page, but not in what is hidden with it. */}
+        {menuOpen ? (
+          <Pressable
+            style={StyleSheet.absoluteFill}
+            onPress={closeMenu}
+            accessibilityRole="button"
+            accessibilityLabel="Close the menu"
+          />
+        ) : null}
+      </Animated.View>
       <CoachDaySheet
         open={sheets.dayOpen}
         date={sheets.logDay}
@@ -1791,21 +1839,6 @@ export default function CoachHomeScreen() {
           }}
         />
       ) : null}
-      <CoachDrawer
-        open={menuOpen}
-        onClose={closeMenu}
-        onSelect={openArea}
-        // Not behind a view it just opened.
-        returnFocusRef={
-          sheets.searchOpen
-            ? searchFieldRef
-            : calendarOpen
-              ? calendarTitleRef
-              : sheets.anyOpen
-                ? undefined
-                : menuButtonRef
-        }
-      />
       {/* Always mounted, as every confirmation host: an open sheet that
           unmounted would never report its dismissal. */}
       <VoiceNoticeModal />
@@ -1821,6 +1854,8 @@ export default function CoachHomeScreen() {
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
+  // It shrinks from the edge the menu is at.
+  page: { transformOrigin: "left center" },
   header: {
     flexDirection: "row",
     alignItems: "center",
