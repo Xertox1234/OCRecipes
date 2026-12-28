@@ -88,8 +88,9 @@ export default function ProfileScreen() {
   // The collapsed bar slides in from above instead of cross-fading: a fade left
   // it translucent mid-scroll so the widget cards showed through it (QA #63).
   // It stays fully opaque, so content passes cleanly underneath.
+  // A point more than its height: rounded to pixels, its line could stay.
   const barHeight =
-    insets.top + PROFILE_HEADER_COLLAPSED + StyleSheet.hairlineWidth;
+    insets.top + PROFILE_HEADER_COLLAPSED + StyleSheet.hairlineWidth + 1;
   const collapsedBarSlideStyle = useAnimatedStyle(() => {
     if (reducedMotion) return { transform: [{ translateY: -barHeight }] };
     return {
