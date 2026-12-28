@@ -190,7 +190,7 @@ tags:
 
 # Landed in the app, on the Coach
 - extendedWaitUntil:
-    visible: "Search the chat"
+    visible: "Menu(, new recipe)?"
     timeout: 30000
 
 # Leave the suite logged out: without this, the fresh e2etest_* session leaks

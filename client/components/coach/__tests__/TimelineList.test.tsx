@@ -175,6 +175,42 @@ describe("TimelineList", () => {
     expect(onAway.mock.calls).toEqual([[true], [false]]);
   });
 
+  // Its screen says "at the newest" when a scroll there starts. One that is
+  // stopped on the way has to take that back.
+  it("says where it is each time a scroll stops", () => {
+    const onAway = vi.fn();
+    renderComponent(
+      <TimelineList
+        rows={rows}
+        renderMessage={() => null}
+        onLoadOlder={vi.fn()}
+        onAwayFromEndChange={onAway}
+        onTopDayChange={vi.fn()}
+      />,
+    );
+    const at = (y: number) => ({
+      nativeEvent: {
+        contentOffset: { y },
+        contentSize: { height: 2000 },
+        layoutMeasurement: { height: 800 },
+      },
+    });
+    const { onScroll, onScrollEndDrag, onMomentumScrollEnd } =
+      listProps.current as Record<string, (e: unknown) => void>;
+    onScroll(at(100));
+    onAway.mockClear();
+    onScroll(at(300));
+    expect(onAway).not.toHaveBeenCalled();
+    onScrollEndDrag(at(300));
+    expect(onAway).toHaveBeenLastCalledWith(true);
+    onAway.mockClear();
+    onMomentumScrollEnd(at(300));
+    expect(onAway).toHaveBeenLastCalledWith(true);
+    onScroll(at(1200));
+    onMomentumScrollEnd(at(1200));
+    expect(onAway).toHaveBeenLastCalledWith(false);
+  });
+
   // The reply above loses its buttons when a newer one comes: the chat gets
   // shorter with no scroll to report it.
   it("is back at the newest once the chat shrank to it, and never leaves by growing", () => {

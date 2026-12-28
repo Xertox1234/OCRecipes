@@ -35,7 +35,11 @@ env:
 - eraseText:
     charactersToErase: 30
 
-# Search opens over the chat from its header.
+# Search opens over the chat from the menu.
+- tapOn: "Menu(, new recipe)?"
+- extendedWaitUntil:
+    visible: "Search the chat"
+    timeout: 10000
 - tapOn: "Search the chat"
 - extendedWaitUntil:
     visible: "Search your chat.*"

@@ -1,10 +1,16 @@
 /**
- * Coach v2: the calendar that drops over the chat from the day at its top
- * (Phase 5, step 3). A dot marks food or chat; a picked day says what was
+ * Coach v2: the calendar that drops over the top of the chat
+ * (Phase 5, step 3). A dot marks food or chat, bigger for more food; a picked day says what was
  * done and goes there. No AI and no calories, so every plan has it.
  * Spec: docs/superpowers/specs/2026-12-24-coach-v2-phase5-compose-remember-design.md
  */
-import React, { useEffect, useEffectEvent, useRef, useState } from "react";
+import React, {
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+  type RefObject,
+} from "react";
 import {
   AccessibilityInfo,
   BackHandler,
@@ -39,7 +45,7 @@ import {
   dayLine,
   daySpoken,
   fullDay,
-  hasDot,
+  dotSize,
   monthGrid,
   monthOf,
   monthTitle,
@@ -105,6 +111,7 @@ function DayCell({
 }) {
   const { theme } = useTheme();
   const toCome = date > today;
+  const dot = dotSize(day);
   return (
     <Pressable
       onPress={() => onPick(date)}
@@ -139,14 +146,26 @@ function DayCell({
           {Number(date.slice(8))}
         </ThemedText>
       </View>
-      <View
-        style={[styles.dot, hasDot(day) && { backgroundColor: theme.success }]}
-      />
+      {/* As tall with any dot as with none: the days stay in line. */}
+      <View style={styles.dot}>
+        {dot ? (
+          <View
+            style={{
+              width: dot,
+              height: dot,
+              borderRadius: dot / 2,
+              backgroundColor: theme.control,
+            }}
+          />
+        ) : null}
+      </View>
     </Pressable>
   );
 }
 
 export default function CoachCalendar({
+  titleRef,
+  top,
   startDay,
   today,
   tz,
@@ -156,6 +175,10 @@ export default function CoachCalendar({
   onOpenLog,
   onClose,
 }: {
+  /** The month's name, where a screen reader starts. */
+  titleRef: RefObject<ViewInstance | null>;
+  /** Room above it for the day it hangs from. */
+  top: number;
   /** The day the chat is at, or null at its newest messages. */
   startDay: string | null;
   today: string;
@@ -184,8 +207,7 @@ export default function CoachCalendar({
   useEffect(() => onCancel, [onCancel]);
 
   const scrollRef = useRef<ScrollViewInstance>(null);
-  const titleRef = useRef<ViewInstance>(null);
-  useEffect(() => focusForScreenReader(titleRef), []);
+  useEffect(() => focusForScreenReader(titleRef), [titleRef]);
   const close = useEffectEvent(() => onClose());
   useEffect(() => {
     if (!active) return;
@@ -290,6 +312,7 @@ export default function CoachCalendar({
         style={[
           styles.panel,
           Shadows.medium,
+          { marginTop: top },
           { backgroundColor: theme.surface, borderColor: theme.border },
         ]}
         onAccessibilityEscape={onClose}
@@ -416,7 +439,6 @@ const styles = StyleSheet.create({
   outside: { opacity: 0.65 },
   panel: {
     marginHorizontal: Spacing.md,
-    marginTop: Spacing.xs,
     marginBottom: Spacing.sm,
     flexShrink: 1,
     borderWidth: 1,
@@ -449,7 +471,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  dot: { width: 5, height: 5, borderRadius: 3 },
+  dot: { height: 9, justifyContent: "center" },
   off: { opacity: 0.55 },
   // As tall with a day picked as without: the calendar doesn't jump.
   peek: {

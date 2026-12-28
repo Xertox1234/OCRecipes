@@ -1,11 +1,16 @@
 // @vitest-environment jsdom
 import React from "react";
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
-import { AccessibilityInfo, BackHandler } from "react-native";
+import {
+  AccessibilityInfo,
+  BackHandler,
+  type ViewInstance,
+} from "react-native";
 import type { CoachDay } from "@shared/schemas/coach-days";
 import type { CoachMonth } from "@/hooks/useCoachDays";
 import type { PastOutcome } from "@/hooks/useCoachPast";
 import { renderComponent } from "../../../../test/utils/render-component";
+import { Colors } from "@/constants/theme";
 import CoachCalendar from "../CoachCalendar";
 
 const { month } = vi.hoisted(() => ({
@@ -39,8 +44,11 @@ const handlers = {
   onOpenLog: vi.fn(),
   onClose: vi.fn(),
 };
+const titleRef = React.createRef<ViewInstance>();
 const calendar = (startDay: string | null, active = true) => (
   <CoachCalendar
+    titleRef={titleRef}
+    top={48}
     startDay={startDay}
     today="2026-12-24"
     tz="America/Edmonton"
@@ -63,6 +71,25 @@ beforeEach(() => {
 });
 
 describe("CoachCalendar", () => {
+  it("draws a bigger dot for more food, in the accent, in line", () => {
+    open();
+    const dot = (label: string) =>
+      screen.getByLabelText(label).lastElementChild as HTMLElement;
+    const drawn = (label: string) =>
+      (dot(label).firstElementChild as HTMLElement | null)?.style;
+    expect(drawn("Saturday, December 5, food")?.width).toBe("7px");
+    expect(drawn("Sunday, December 6, chat")?.width).toBe("5px");
+    expect(drawn("Monday, December 7")).toBeUndefined();
+    const ink = document.createElement("i");
+    ink.style.backgroundColor = Colors.light.control;
+    expect(drawn("Sunday, December 6, chat")?.backgroundColor).toBe(
+      ink.style.backgroundColor,
+    );
+    expect(dot("Monday, December 7").getAttribute("style")).toBe(
+      dot("Saturday, December 5, food").getAttribute("style"),
+    );
+  });
+
   it("opens on this month, with nothing picked", () => {
     open();
     expect(screen.getByText("December 2026")).toBeTruthy();

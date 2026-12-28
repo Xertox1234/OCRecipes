@@ -50,8 +50,8 @@ export function useCoachHomeSheets() {
     setLogDay(null);
   }, [hide]);
   /**
-   * Today's, or a day picked in the calendar. From the Today line, the menu or
-   * the day at the top: whichever it was gets the focus back.
+   * Today's, or a day picked in the calendar. From the calories at the top, the
+   * menu or the day: whichever it was gets the focus back.
    */
   const openDay = useCallback(
     (button: RefObject<ViewInstance | null>, date?: string) => {

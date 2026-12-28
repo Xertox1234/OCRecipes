@@ -11,7 +11,7 @@ import type { Feather } from "@expo/vector-icons";
 type FeatherName = ComponentProps<typeof Feather>["name"];
 
 export type DrawerTarget =
-  | { kind: "view"; view: "day" | "week" | "grocery" | "search" }
+  | { kind: "view"; view: "day" | "week" | "grocery" | "search" | "calendar" }
   | { kind: "chat"; screen: "RecipeBrowser" | "Pantry" }
   | { kind: "root"; screen: "AllConversations" }
   | { kind: "tab"; tab: "HomeTab"; screen: "Home" }
@@ -37,6 +37,13 @@ export const DRAWER_AREAS: readonly DrawerArea[] = [
     label: "Search the chat",
     icon: "search",
     target: { kind: "view", view: "search" },
+  },
+  {
+    // The month, to go back to a day. Not Plan's icon, which is the week.
+    key: "calendar",
+    label: "Calendar",
+    icon: "grid",
+    target: { kind: "view", view: "calendar" },
   },
   {
     key: "sideChats",

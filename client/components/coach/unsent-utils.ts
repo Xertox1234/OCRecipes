@@ -120,6 +120,8 @@ export function placeUnsent<
       (r) =>
         r.kind === "message" &&
         r.message.role === "user" &&
+        // No slack for the clocks here: a message sent just before would be
+        // taken for one from after.
         (u.loaded
           ? u.after === null || r.message.id > u.after
           : Date.parse(r.message.createdAt) > u.sentAt),
