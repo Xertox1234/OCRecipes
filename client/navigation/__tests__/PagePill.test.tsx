@@ -66,6 +66,13 @@ describe("the pill on a page", () => {
     expect(say).toHaveBeenCalledExactlyOnceWith("It is ready");
   });
 
+  it("is there on a page opened while something is being made", () => {
+    start();
+    renderComponent(page);
+    screen.getByText("Making it");
+    screen.getByText("The page");
+  });
+
   it("is told of two at once, not again when the first is opened", () => {
     renderComponent(page);
     const [a, b] = [start(), start()];

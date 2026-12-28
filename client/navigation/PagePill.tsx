@@ -52,10 +52,13 @@ const CARD_GAP = 10;
  */
 function usePill({ frozen, hidden }: { frozen: boolean; hidden: boolean }) {
   const jobs = useJobs();
-  const live = useMemo(() => (hidden ? null : pillFor(jobs)), [jobs, hidden]);
+  const live = hidden ? null : pillFor(jobs);
   const [now, setNow] = useState<Pill | null>(null);
   const [drawn, setDrawn] = useState<Pill | null>(null);
-  if (!frozen && live !== now) {
+  // By its parts: `live` is a new object each time, and a memo does not help: the
+  // React Compiler's cache is lost when a first render sets state.
+  const changed = live?.job !== now?.job || live?.more !== now?.more;
+  if (!frozen && changed) {
     setNow(live);
     if (live) setDrawn(live);
   }
