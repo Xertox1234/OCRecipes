@@ -248,5 +248,7 @@ const styles = StyleSheet.create({
     paddingBottom: Spacing.sm,
     paddingHorizontal: Spacing.lg,
   },
-  page: { flex: 1 },
+  // Clipped: pages keep things out of sight just above their top edge, which is
+  // where the pill is.
+  page: { flex: 1, overflow: "hidden" },
 });

@@ -104,6 +104,12 @@ vi.mock("@/hooks/useQuickLogSession", () => ({
   })),
 }));
 
+const headerHolder = vi.hoisted(() => ({ height: 64 }));
+
+vi.mock("@react-navigation/elements", () => ({
+  useHeaderHeight: () => headerHolder.height,
+}));
+
 const routeHolder = vi.hoisted(() => ({
   params: undefined as { initialText?: string } | undefined,
 }));
@@ -755,5 +761,26 @@ describe("QuickLogScreen — camera tip", () => {
     withInput("");
     renderComponent(<QuickLogScreen />);
     expect(screen.queryByText("Snap it instead.")).toBeNull();
+  });
+});
+
+describe("QuickLogScreen under the title bar", () => {
+  it("starts below the bar's real height, which is 0 while the pill is above the page", () => {
+    premiumHolder.textFoodParsing = true;
+    headerHolder.height = 0;
+    const { unmount } = renderComponent(<QuickLogScreen />);
+    const topOf = () => {
+      let el: HTMLElement | null = screen.getByText(
+        "Type or speak what you ate",
+      );
+      while (el && !el.style.marginTop) el = el.parentElement;
+      return el?.style.marginTop;
+    };
+    expect(topOf()).toBe("16px");
+    unmount();
+
+    headerHolder.height = 64;
+    renderComponent(<QuickLogScreen />);
+    expect(topOf()).toBe("80px");
   });
 });

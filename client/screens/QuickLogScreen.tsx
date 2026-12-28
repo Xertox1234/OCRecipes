@@ -18,6 +18,7 @@ import {
   shouldFloatLabel,
 } from "@/components/text-input-utils";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useHeaderHeight } from "@react-navigation/elements";
 import { useNavigation, useRoute } from "@react-navigation/native";
 import type { RouteProp } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
@@ -81,6 +82,7 @@ const EXAMPLE_ITEMS = [
 export default function QuickLogScreen() {
   const insets = useSafeAreaInsets();
   const { theme } = useTheme();
+  const headerHeight = useHeaderHeight();
   const keyboardPush = useKeyboardPush();
   const haptics = useHaptics();
   const toast = useToast();
@@ -197,7 +199,10 @@ export default function QuickLogScreen() {
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
       >
-        <Card elevation={1} style={styles.inputCard}>
+        <Card
+          elevation={1}
+          style={[styles.inputCard, { marginTop: headerHeight + Spacing.lg }]}
+        >
           <ThemedText
             type="caption"
             style={[styles.hint, { color: theme.textSecondary }]}
@@ -443,7 +448,7 @@ export default function QuickLogScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
-  inputCard: { margin: Spacing.lg, marginTop: 80, marginBottom: Spacing.sm },
+  inputCard: { margin: Spacing.lg, marginBottom: Spacing.sm },
   hint: { marginBottom: Spacing.md },
   inputRow: { marginBottom: Spacing.md },
   inputBox: {
