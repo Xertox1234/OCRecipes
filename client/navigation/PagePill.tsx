@@ -62,8 +62,8 @@ function usePill({ frozen, hidden }: { frozen: boolean; hidden: boolean }) {
   const live = hidden ? null : pillFor(jobs);
   const [now, setNow] = useState<Pill | null>(null);
   const [drawn, setDrawn] = useState<Pill | null>(null);
-  // By its parts: `live` is a new object each time, and a memo does not help: the
-  // React Compiler's cache is lost when a first render sets state.
+  // By its parts: `live` is a new object on every render, so comparing the
+  // objects would set state again and again.
   if (!frozen && !samePill(live, now)) {
     setNow(live);
     setDrawn(live ?? now);

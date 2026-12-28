@@ -3,7 +3,7 @@ title: "Telling a pushed-down page that its insets are 0 also reaches the modals
 track: bug
 category: logic-errors
 module: client
-tags: [react-native, design-system, accessibility, safe-area, navigation]
+tags: [react-native, design-system, accessibility, client-state, safe-area, navigation]
 applies_to: ["client/navigation/PagePill.tsx", "client/lib/page-place.ts", "client/screens/**/*.tsx", "client/components/**/*Modal*.tsx", "client/components/**/*Sheet*.tsx"]
 symptoms: ["A modal opened from a page with a pill sits under the status bar", "The keyboard covers the field while a pill shows", "Double gap at the top of a page while a pill shows"]
 severity: medium
