@@ -30,6 +30,7 @@ import { useHeaderContentInset } from "@/hooks/useHeaderContentInset";
 import { getInputBarBottomPadding } from "@/components/bottom-budget-utils";
 import * as Haptics from "expo-haptics";
 import { useTheme } from "@/hooks/useTheme";
+import { useKeyboardPush } from "@/lib/page-place";
 import { useHaptics } from "@/hooks/useHaptics";
 import { useToast } from "@/context/ToastContext";
 import { useImportTeachingToast } from "@/hooks/useImportTeachingToast";
@@ -89,6 +90,7 @@ export default function WizardShell({
   onSavingChange,
 }: WizardShellProps) {
   const { theme } = useTheme();
+  const keyboardPush = useKeyboardPush();
   const { reducedMotion } = useAccessibility();
   const haptics = useHaptics();
   const toast = useToast();
@@ -400,6 +402,7 @@ export default function WizardShell({
     <KeyboardAvoidingView
       style={[styles.container, { backgroundColor: theme.backgroundDefault }]}
       behavior={Platform.OS === "ios" ? "padding" : "height"}
+      keyboardVerticalOffset={keyboardPush}
     >
       {/* Progress Bar */}
       <View

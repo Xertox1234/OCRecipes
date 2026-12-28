@@ -31,6 +31,8 @@ import { VoiceLogButton } from "@/components/VoiceLogButton";
 import { ParsedFoodPreview } from "@/components/ParsedFoodPreview";
 import { AnimatedCheckmark } from "@/components/AnimatedCheckmark";
 import { useTheme } from "@/hooks/useTheme";
+import { useHeaderContentInset } from "@/hooks/useHeaderContentInset";
+import { useKeyboardPush } from "@/lib/page-place";
 import { useHaptics } from "@/hooks/useHaptics";
 import { useToast } from "@/context/ToastContext";
 import {
@@ -80,6 +82,8 @@ const EXAMPLE_ITEMS = [
 export default function QuickLogScreen() {
   const insets = useSafeAreaInsets();
   const { theme } = useTheme();
+  const headerInset = useHeaderContentInset(Spacing.lg);
+  const keyboardPush = useKeyboardPush();
   const haptics = useHaptics();
   const toast = useToast();
   const navigation =
@@ -186,6 +190,7 @@ export default function QuickLogScreen() {
     <KeyboardAvoidingView
       style={{ flex: 1 }}
       behavior={Platform.OS === "ios" ? "padding" : "height"}
+      keyboardVerticalOffset={keyboardPush}
       accessibilityViewIsModal
     >
       <ScrollView
@@ -194,7 +199,10 @@ export default function QuickLogScreen() {
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
       >
-        <Card elevation={1} style={styles.inputCard}>
+        <Card
+          elevation={1}
+          style={[styles.inputCard, { marginTop: headerInset }]}
+        >
           <ThemedText
             type="caption"
             style={[styles.hint, { color: theme.textSecondary }]}
@@ -440,7 +448,7 @@ export default function QuickLogScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
-  inputCard: { margin: Spacing.lg, marginTop: 80, marginBottom: Spacing.sm },
+  inputCard: { margin: Spacing.lg, marginBottom: Spacing.sm },
   hint: { marginBottom: Spacing.md },
   inputRow: { marginBottom: Spacing.md },
   inputBox: {

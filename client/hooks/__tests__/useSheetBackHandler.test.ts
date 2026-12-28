@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
-import { renderHook } from "@testing-library/react";
+import { act, renderHook } from "@testing-library/react";
 import { createRef } from "react";
 import * as RN from "react-native";
 import type { BottomSheetModal } from "@gorhom/bottom-sheet";
 
+import { useSheetOpen } from "@/lib/open-sheets";
 import { useSheetBackHandler } from "../useSheetBackHandler";
 
 const { useIsFocusedMock } = vi.hoisted(() => ({
@@ -366,5 +367,27 @@ describe("useSheetBackHandler", () => {
     unmount();
 
     expect(remove).toHaveBeenCalledTimes(1);
+  });
+
+  it("says that a sheet is open, on the page in front, until it closed or went", () => {
+    const open = renderHook(() => useSheetOpen()).result;
+    const sheet = makeSheetRef();
+    const { result, rerender, unmount } = renderHook(() =>
+      useSheetBackHandler(sheet),
+    );
+    act(() => result.current.onSheetAnimate(-1, 0));
+    expect(open.current).toBe(true);
+    // Its page is no longer in front: another page's pill is not behind it.
+    useIsFocusedMock.mockReturnValue(false);
+    rerender();
+    expect(open.current).toBe(false);
+    useIsFocusedMock.mockReturnValue(true);
+    rerender();
+    expect(open.current).toBe(true);
+    act(() => result.current.onSheetChange(-1));
+    expect(open.current).toBe(false);
+    act(() => result.current.onSheetChange(0));
+    unmount();
+    expect(open.current).toBe(false);
   });
 });

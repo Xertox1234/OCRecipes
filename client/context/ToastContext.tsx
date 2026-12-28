@@ -16,6 +16,7 @@ import { NotificationFeedbackType } from "expo-haptics";
 
 import { Toast } from "@/components/Toast";
 import { useTheme } from "@/hooks/useTheme";
+import { useWindowTopInset } from "@/lib/page-place";
 import { useHaptics } from "@/hooks/useHaptics";
 import type { ToastVariant, ToastAction } from "@/components/toast-utils";
 import { AbsoluteFill } from "@/constants/theme";
@@ -199,6 +200,7 @@ export function ModalToastHost() {
   const register = channel?.register;
   const { theme } = useTheme();
   const hostId = useId();
+  const windowTop = useWindowTopInset();
 
   useEffect(() => register?.(hostId), [register, hostId]);
 
@@ -216,7 +218,7 @@ export function ModalToastHost() {
           onDismiss={dismiss}
           action={toast.action}
           createdAt={toast.createdAt}
-          topInset={Platform.OS === "android" ? undefined : 0}
+          topInset={Platform.OS === "android" ? windowTop : 0}
         />
       </View>
     </GestureHandlerRootView>

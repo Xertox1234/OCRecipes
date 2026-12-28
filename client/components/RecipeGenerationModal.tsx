@@ -18,6 +18,7 @@ import { Card } from "@/components/Card";
 import { SelectableTile } from "@/components/SelectableTile";
 import { ModalToastHost } from "@/context/ToastContext";
 import { useTheme } from "@/hooks/useTheme";
+import { useWindowTopInset } from "@/lib/page-place";
 import { useHaptics } from "@/hooks/useHaptics";
 import { useGenerateRecipeInBackground } from "@/hooks/useGenerateRecipeInBackground";
 import { usePendingGeneration } from "@/hooks/useGeneratedRecipeNotices";
@@ -52,6 +53,7 @@ export function RecipeGenerationModal({
 }: RecipeGenerationModalProps) {
   const { theme } = useTheme();
   const insets = useSafeAreaInsets();
+  const windowTop = useWindowTopInset();
   const haptics = useHaptics();
 
   const [servings, setServings] = useState(2);
@@ -66,7 +68,7 @@ export function RecipeGenerationModal({
   const accentBg = useMemo(() => withOpacity(accentColor, 0.12), [accentColor]);
 
   // Generation runs in the background: `start` returns at once and the
-  // result arrives as a toast + a dot on You (useGenerateRecipeInBackground).
+  // result arrives as the pill + a dot on You (useGenerateRecipeInBackground).
   const { start } = useGenerateRecipeInBackground();
   const isPending = usePendingGeneration("photo");
   // Same-frame double-tap guard: `isPending` only flips after the cache write
@@ -140,7 +142,7 @@ export function RecipeGenerationModal({
             styles.header,
             {
               borderBottomColor: theme.border,
-              paddingTop: pageSheetHeaderPaddingTop(insets.top),
+              paddingTop: pageSheetHeaderPaddingTop(windowTop),
             },
           ]}
         >

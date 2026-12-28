@@ -1,33 +1,27 @@
 import { useCallback } from "react";
-import { useQueryClient, type QueryClient } from "@tanstack/react-query";
-import * as Haptics from "expo-haptics";
+import { useQueryClient } from "@tanstack/react-query";
 
 import { apiRequest } from "@/lib/query-client";
 import { tokenStorage } from "@/lib/token-storage";
-import { useToast } from "@/context/ToastContext";
-import { useHaptics } from "@/hooks/useHaptics";
+import { settleJob, startJob } from "@/lib/jobs";
 import type { ImportedRecipeData } from "@shared/types/recipe-import";
 import {
+  dropIfRunning,
   generationErrorCopy,
   isClientRejection,
   sessionMatch,
   withDeadline,
+  type GenerationDeps,
   type SessionMatch,
 } from "./useGenerateRecipeInBackground";
 import {
   isPendingGeneration,
-  noteRecipeDraftReady,
+  setHeldRecipeDraft,
   setPendingGeneration,
   type HeldRecipeDraft,
 } from "./useGeneratedRecipeNotices";
 
 type ReturnToMealPlan = NonNullable<HeldRecipeDraft["returnToMealPlan"]>;
-
-interface DraftDeps {
-  queryClient: QueryClient;
-  toast: Pick<ReturnType<typeof useToast>, "error">;
-  haptics: Pick<ReturnType<typeof useHaptics>, "notification">;
-}
 
 /**
  * The request itself, as a plain module function (React Compiler cannot lower
@@ -35,12 +29,12 @@ interface DraftDeps {
  * already flagged "mealPlan" as pending.
  *
  * Unlike the photo sheet, this route returns an UNSAVED draft (spec §5b): on
- * success the draft is held on the device and the toast offers "Review"; on
+ * success the draft is held on the device and the pill opens it; on
  * ANY failure nothing exists server-side, so the copy is a plain error — never
  * "check Saved items".
  */
 export async function runDraftGeneration(
-  { queryClient, toast, haptics }: DraftDeps,
+  { queryClient, job }: GenerationDeps,
   prompt: string,
   returnToMealPlan: ReturnToMealPlan | undefined,
 ): Promise<void> {
@@ -60,17 +54,23 @@ export async function runDraftGeneration(
     const prefill = (await res.json()) as ImportedRecipeData;
     session = await sessionMatch(token);
     if (session !== "same") return;
-    noteRecipeDraftReady(queryClient, { prefill, returnToMealPlan });
-    haptics.notification(Haptics.NotificationFeedbackType.Success);
+    setHeldRecipeDraft(queryClient, { prefill, returnToMealPlan });
+    settleJob(job, {
+      state: "ready",
+      words: "Your draft is ready",
+      target: { kind: "draft" },
+    });
   } catch (err) {
     session = await sessionMatch(token);
     if (session !== "same") return;
-    toast.error(
-      isClientRejection(err)
+    settleJob(job, {
+      state: "failed",
+      words: isClientRejection(err)
         ? generationErrorCopy(err)
         : "Couldn't generate the recipe",
-    );
+    });
   } finally {
+    dropIfRunning(job);
     if (session !== "different") {
       setPendingGeneration(queryClient, "mealPlan", false);
     }
@@ -80,28 +80,26 @@ export async function runDraftGeneration(
 /**
  * Generate a meal-plan recipe draft WITHOUT holding the screen: `start`
  * returns at once and the screen goes back to the plan; the draft arrives as
- * a toast ("Recipe draft ready — tap to review") and, if the toast is missed,
- * as a banner on the generate screen. One at a time for this entry point
+ * the pill ("Your draft is ready") and, if that is put away, as a banner on
+ * the generate screen. One at a time for this entry point
  * (owner ruling 2026-10-17); independent of the photo sheet's flag.
  */
 export function useRecipeGenerate(): {
   start: (prompt: string, returnToMealPlan?: ReturnToMealPlan) => void;
 } {
   const queryClient = useQueryClient();
-  const toast = useToast();
-  const haptics = useHaptics();
 
   const start = useCallback(
     (prompt: string, returnToMealPlan?: ReturnToMealPlan) => {
       if (isPendingGeneration(queryClient, "mealPlan")) return;
       setPendingGeneration(queryClient, "mealPlan", true);
-      void runDraftGeneration(
-        { queryClient, toast, haptics },
-        prompt,
-        returnToMealPlan,
-      );
+      const job = startJob({
+        kind: "draft",
+        words: "Making your draft",
+      });
+      void runDraftGeneration({ queryClient, job }, prompt, returnToMealPlan);
     },
-    [queryClient, toast, haptics],
+    [queryClient],
   );
 
   return { start };

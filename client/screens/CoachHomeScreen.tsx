@@ -499,6 +499,7 @@ export default function CoachHomeScreen() {
     conversationId,
   } = useCoachHomeTurn({
     focused: isFocused,
+    covered: sheets.anyOpen,
     pages,
     openCard,
     scrollToEnd: showNewest,

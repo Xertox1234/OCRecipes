@@ -37,6 +37,7 @@ import { useNetworkStatus } from "@/hooks/useNetworkStatus";
 import { useReplySpeech } from "@/hooks/useReplySpeech";
 import { useCoachStream } from "@/hooks/useCoachStream";
 import { viewCoachConversation } from "@/hooks/useCoachUnreadReplies";
+import { replyTopic, watchTopic } from "@/lib/jobs";
 import { takeCardTaps } from "@/lib/coach-card-tap-store";
 import {
   COACH_TIMELINE_KEY,
@@ -109,6 +110,7 @@ function timelineHasQuestion(client: QueryClient, messageId: number): boolean {
 
 export function useCoachHomeTurn({
   focused,
+  covered,
   pages,
   openCard,
   scrollToEnd,
@@ -119,6 +121,8 @@ export function useCoachHomeTurn({
 }: {
   /** The chat is the page in front: a reply that ends there needs no notice. */
   focused: boolean;
+  /** Something is open over it, so an answer there isn't seen. */
+  covered: boolean;
   /** The loaded timeline, newest page and newest message first. */
   pages: readonly (readonly TimelineMessage[])[];
   /** The live write card, sent along so the Coach knows how it stands. */
@@ -141,6 +145,14 @@ export function useCoachHomeTurn({
     () =>
       focused ? viewCoachConversation(queryClient, conversationId) : undefined,
     [focused, queryClient, conversationId],
+  );
+  const seen = focused && !covered;
+  useEffect(
+    () =>
+      seen && conversationId !== null
+        ? watchTopic(replyTopic(conversationId))
+        : undefined,
+    [seen, conversationId],
   );
   const haptic = useKitHaptics();
   const [inputText, setInputText] = useState("");
@@ -381,7 +393,7 @@ export function useCoachHomeTurn({
     // The footer subscribes to the text itself, so a token redraws only
     // the bubble, not the screen and its list (audit M10).
     trackText: false,
-    // "Coach replied, tap to open", for someone who went to another page.
+    // The pill, for someone who went to another page.
     notifyWhenAway: true,
     onDone: finishReply,
     onError: (_message, code) => {

@@ -41,6 +41,7 @@ import {
 import { coachRevealPacing, coachStepPacing } from "@/constants/animations";
 import type { CoachBlock } from "@shared/schemas/coach-blocks";
 import { SSE_TIMEOUT_MS } from "@shared/constants/sse";
+import { dropJob, replyTopic, settleJob, startJob } from "@/lib/jobs";
 import { noteCoachReplyFinished } from "@/hooks/useCoachUnreadReplies";
 
 // Exported so tests can import and verify against them. How much text each
@@ -159,8 +160,8 @@ interface UseCoachStreamOptions {
    */
   trackText?: boolean;
   /**
-   * Mark a reply that finished while the user was elsewhere (the Coach tab's
-   * unread dot and the "Coach replied" toast) — the Coach chat screen. Off
+   * Follow the reply for someone who is elsewhere (the pill, and the unread
+   * dot when it finished) — the Coach chat screen. Off
    * by default: the Ask Coach overlay's reply is watched where it is asked.
    * Only a real finish marks; a dead-socket partial, an abort, an error, or
    * a reply that outlived its session (a different token) never does.
@@ -188,6 +189,14 @@ export interface UseCoachStreamReturn {
   /** The live text, for a component that subscribes with `useStreamText`. */
   textStore: StreamTextStore;
 }
+
+/** On the pill when a reply didn't come. */
+const REPLY_REFUSED = "Your Coach couldn't answer";
+/**
+ * It broke off on the way: the server may have saved all of it, some or none.
+ * The chat finds out, so the pill only sends you there.
+ */
+const REPLY_LOST = "Connection lost. Open the chat";
 
 export function useCoachStream({
   onDone,
@@ -226,6 +235,17 @@ export function useCoachStream({
     conversationId: number;
     token: string | null;
   } | null>(null);
+
+  // The reply on the pill. Whatever ends the stream ends this too: one that
+  // is forgotten says "Coach is answering" for ever.
+  const jobRef = useRef<string | null>(null);
+  const endJob = useCallback((words: string | null) => {
+    const id = jobRef.current;
+    jobRef.current = null;
+    if (id === null) return;
+    if (words) settleJob(id, { state: "failed", words });
+    else dropJob(id);
+  }, []);
 
   // Mutable refs — no re-renders needed for these internal values
   const bufferRef = useRef(""); // chars waiting to be drained to screen
@@ -340,16 +360,25 @@ export function useCoachStream({
           // quiet (useSendMessage's rule, useChat.ts).
           const target = replyTargetRef.current;
           replyTargetRef.current = null;
-          if (target && notifyWhenAwayRef.current) {
+          const job = jobRef.current;
+          jobRef.current = null;
+          if (target && job !== null) {
             void tokenStorage.get().then(
               (current) => {
-                if (current === target.token) {
-                  noteCoachReplyFinished(queryClient, target.conversationId);
+                if (current !== target.token) {
+                  dropJob(job);
+                  return;
                 }
+                noteCoachReplyFinished(queryClient, target.conversationId);
+                settleJob(job, {
+                  state: "ready",
+                  words: "Your Coach answered",
+                });
               },
               () => {
                 // Unreadable token: the session can't be told apart, so
                 // stay quiet rather than risk a mark for someone else.
+                dropJob(job);
               },
             );
           }
@@ -370,6 +399,7 @@ export function useCoachStream({
   const abortStream = useCallback(() => {
     streamEpochRef.current += 1;
     replyTargetRef.current = null;
+    endJob(null);
     disposeHealth();
     abortRef.current?.abort();
     abortRef.current = null;
@@ -391,6 +421,7 @@ export function useCoachStream({
   }, [
     stopDrain,
     disposeHealth,
+    endJob,
     setStatusText,
     setStreamingContent,
     setPendingSlots,
@@ -400,12 +431,13 @@ export function useCoachStream({
   useEffect(() => {
     return () => {
       streamEpochRef.current += 1;
+      endJob(null);
       disposeHealth();
       cancelPollRef.current?.();
       abortRef.current?.abort();
       stopDrain();
     };
-  }, [stopDrain, disposeHealth]);
+  }, [stopDrain, disposeHealth, endJob]);
 
   const startStream = useCallback(
     (
@@ -443,6 +475,14 @@ export function useCoachStream({
       setPendingSlots(NO_PENDING_SLOTS);
       setStatusText(THINKING_STATUS);
       setIsStreaming(true);
+      if (notifyWhenAwayRef.current) {
+        jobRef.current = startJob({
+          kind: "reply",
+          words: "Coach is answering",
+          topic: replyTopic(conversationId),
+          target: { kind: "reply", conversationId },
+        });
+      }
 
       tokenStorage
         .get()
@@ -455,9 +495,10 @@ export function useCoachStream({
           // stream must not tear down or report an error against whatever
           // stream is current now — same epoch guard as the token-read
           // continuation above. The transport delivers at most one outcome.
-          const fail = (msg: string, code?: string) => {
+          const fail = (msg: string, code?: string, words = REPLY_REFUSED) => {
             if (epoch !== streamEpochRef.current) return;
             replyTargetRef.current = null;
+            endJob(words);
             disposeHealth();
             stopDrain();
             isStreamingRef.current = false;
@@ -490,10 +531,11 @@ export function useCoachStream({
               if (epoch !== streamEpochRef.current) return;
               if (reason === "offline") {
                 controller.abort();
-                fail("Network error");
+                fail("Network error", undefined, REPLY_LOST);
                 return;
               }
               const partial = stripCoachBlocksFence(accumulatedRef.current);
+              endJob(REPLY_LOST);
               abortStream();
               onDoneRef.current?.(partial);
               cancelPollRef.current?.();
@@ -579,11 +621,11 @@ export function useCoachStream({
                   break;
                 }
                 case "network":
-                  fail("Network error");
+                  fail("Network error", undefined, REPLY_LOST);
                   break;
                 case "timeout":
                 case "inactivity":
-                  fail("Response timeout");
+                  fail("Response timeout", undefined, REPLY_LOST);
                   break;
                 case "load":
                   // `load` fires only on a clean close. A clean 2xx close
@@ -591,7 +633,7 @@ export function useCoachStream({
                   // stream: the reply was never finished or saved, so
                   // report it rather than finalize a partial.
                   if (outcome.status >= 200 && outcome.status < 300) {
-                    fail("Response interrupted");
+                    fail("Response interrupted", undefined, REPLY_LOST);
                   }
                   break;
                 case "aborted":
@@ -604,6 +646,7 @@ export function useCoachStream({
         .catch((err: unknown) => {
           // A stale stream's failure must not tear down the current one.
           if (epoch !== streamEpochRef.current) return;
+          endJob(REPLY_REFUSED);
           stopDrain();
           isStreamingRef.current = false;
           setIsStreaming(false);
@@ -618,6 +661,7 @@ export function useCoachStream({
       startDrain,
       stopDrain,
       disposeHealth,
+      endJob,
       abortStream,
       setStatusText,
       setStreamingContent,

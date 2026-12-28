@@ -270,14 +270,16 @@ const Stack = createNativeStackNavigator<RootStackParamList>();
  */
 function withSheetProvider({
   route,
+  options,
   children,
 }: {
   route: { name: string };
+  options: { presentation?: string };
   children: React.ReactElement;
 }) {
   return (
     <BottomSheetModalProvider>
-      {contentWidthScreenLayout({ route, children })}
+      {contentWidthScreenLayout({ route, options, children })}
     </BottomSheetModalProvider>
   );
 }

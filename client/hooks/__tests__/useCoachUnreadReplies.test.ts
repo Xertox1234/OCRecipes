@@ -1,18 +1,20 @@
 // @vitest-environment jsdom
 import { renderHook, act, waitFor } from "@testing-library/react";
+import type { QueryClient } from "@tanstack/react-query";
 
 import {
   UNREAD_COACH_REPLIES_KEY,
   VIEWED_COACH_CONVERSATION_KEY,
+  clearAllCoachRepliesUnread,
   clearCoachReplyUnread,
   getUnreadCoachReplyIds,
   getViewedCoachConversation,
   markCoachReplyUnread,
   noteCoachReplyFinished,
-  subscribeToCoachReplyReady,
   useHasUnreadCoachReply,
   viewCoachConversation,
 } from "../useCoachUnreadReplies";
+import { clearJobs, getJobs, settleJob, startJob } from "@/lib/jobs";
 import { createQueryWrapper } from "../../../test/utils/query-wrapper";
 
 describe("unread marks", () => {
@@ -117,68 +119,58 @@ describe("viewing a conversation", () => {
 });
 
 describe("noteCoachReplyFinished", () => {
-  it("records nothing and tells no one while the user is on that conversation", () => {
+  it("records nothing while the user is on that conversation", () => {
     const { queryClient } = createQueryWrapper();
-    const listener = vi.fn();
-    const unsubscribe = subscribeToCoachReplyReady(listener);
     viewCoachConversation(queryClient, 5);
 
     noteCoachReplyFinished(queryClient, 5);
 
     expect(getUnreadCoachReplyIds(queryClient)).toEqual([]);
-    expect(listener).not.toHaveBeenCalled();
-    unsubscribe();
   });
 
-  it("marks the conversation and tells subscribers when nothing is on screen", () => {
+  it("marks the conversation when nothing is on screen", () => {
     const { queryClient } = createQueryWrapper();
-    const listener = vi.fn();
-    const unsubscribe = subscribeToCoachReplyReady(listener);
 
     noteCoachReplyFinished(queryClient, 5);
 
     expect(getUnreadCoachReplyIds(queryClient)).toEqual([5]);
-    expect(listener).toHaveBeenCalledOnce();
-    expect(listener).toHaveBeenCalledWith(5);
-    unsubscribe();
   });
 
-  it("marks and tells subscribers when the user is on a DIFFERENT conversation", () => {
+  it("marks it when the user is on a DIFFERENT conversation", () => {
     const { queryClient } = createQueryWrapper();
-    const listener = vi.fn();
-    const unsubscribe = subscribeToCoachReplyReady(listener);
     viewCoachConversation(queryClient, 8);
 
     noteCoachReplyFinished(queryClient, 5);
 
     expect(getUnreadCoachReplyIds(queryClient)).toEqual([5]);
-    expect(listener).toHaveBeenCalledWith(5);
-    unsubscribe();
   });
 
-  it("tells subscribers about every reply it records but keeps a single mark", () => {
+  it("keeps a single mark for two replies", () => {
     const { queryClient } = createQueryWrapper();
-    const listener = vi.fn();
-    const unsubscribe = subscribeToCoachReplyReady(listener);
 
     noteCoachReplyFinished(queryClient, 5);
     noteCoachReplyFinished(queryClient, 5);
 
     expect(getUnreadCoachReplyIds(queryClient)).toEqual([5]);
-    expect(listener).toHaveBeenCalledTimes(2);
-    unsubscribe();
   });
 
-  it("stops telling a subscriber once it unsubscribes", () => {
+  it.each([
+    ["opened", (client: QueryClient) => void viewCoachConversation(client, 5)],
+    ["deleted", (client: QueryClient) => clearCoachReplyUnread(client, 5)],
+    ["deleted with all", clearAllCoachRepliesUnread],
+  ])("takes the answer off the pill when its chat is %s", (_how, see) => {
+    clearJobs();
     const { queryClient } = createQueryWrapper();
-    const listener = vi.fn();
-    subscribeToCoachReplyReady(listener)();
-
-    noteCoachReplyFinished(queryClient, 5);
-
-    expect(listener).not.toHaveBeenCalled();
-    // The mark is recorded whether or not anyone is listening for the toast.
-    expect(getUnreadCoachReplyIds(queryClient)).toEqual([5]);
+    const answered = (conversationId: number) =>
+      settleJob(startJob({ kind: "reply", words: "Answering" }), {
+        state: "ready",
+        words: "Answered",
+        target: { kind: "reply", conversationId },
+      });
+    answered(5);
+    startJob({ kind: "reply", words: "Answering" });
+    see(queryClient);
+    expect(getJobs().map((job) => job.words)).toEqual(["Answering"]);
   });
 });
 

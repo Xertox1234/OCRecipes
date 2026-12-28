@@ -26,6 +26,7 @@ import { useNavigation, useRoute, RouteProp } from "@react-navigation/native";
 import { ThemedText } from "@/components/ThemedText";
 import { SwipeableRow } from "@/components/SwipeableRow";
 import { useTheme } from "@/hooks/useTheme";
+import { useKeyboardPush } from "@/lib/page-place";
 import { useHaptics } from "@/hooks/useHaptics";
 import { useSuccessPop } from "@/hooks/useSuccessAnimation";
 import { useDelayedLoadingAnnouncement } from "@/hooks/useDelayedLoadingAnnouncement";
@@ -84,6 +85,7 @@ function ItemSeparator({ color }: { color: string }) {
 export default function ReceiptReviewScreen() {
   const insets = useSafeAreaInsets();
   const headerHeight = useHeaderHeight();
+  const keyboardPush = useKeyboardPush();
   const { theme } = useTheme();
   const haptics = useHaptics();
   const { trigger: triggerCheckPop, animatedStyle: checkPopStyle } =
@@ -541,7 +543,7 @@ export default function ReceiptReviewScreen() {
     <KeyboardAvoidingView
       style={[styles.container, { backgroundColor: theme.backgroundDefault }]}
       behavior={Platform.OS === "ios" ? "padding" : "height"}
-      keyboardVerticalOffset={headerHeight}
+      keyboardVerticalOffset={headerHeight + keyboardPush}
       accessibilityViewIsModal
     >
       {/* Partial extraction warning */}

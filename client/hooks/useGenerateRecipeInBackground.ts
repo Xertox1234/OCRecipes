@@ -1,18 +1,16 @@
 import { useCallback } from "react";
 import { useQueryClient, type QueryClient } from "@tanstack/react-query";
-import * as Haptics from "expo-haptics";
 
 import { apiRequest } from "@/lib/query-client";
 import { RECIPE_SEARCH_KEYS } from "@/lib/query-keys";
 import { ApiError } from "@/lib/api-error";
 import { tokenStorage } from "@/lib/token-storage";
-import { useToast } from "@/context/ToastContext";
-import { useHaptics } from "@/hooks/useHaptics";
+import { dropJobs, settleJob, startJob } from "@/lib/jobs";
 import { ErrorCode } from "@shared/constants/error-codes";
 import type { CommunityRecipe } from "@shared/schema";
 import {
   isPendingGeneration,
-  noteGeneratedRecipeReady,
+  markGeneratedRecipeUnread,
   setPendingGeneration,
 } from "./useGeneratedRecipeNotices";
 
@@ -101,7 +99,7 @@ export type SessionMatch = "same" | "different" | "unknown";
 /**
  * Whether the session that submitted (`token`) is still the one signed in.
  * "unknown" (the token could not be read) is treated like "different" for
- * anything user-visible — stay quiet rather than risk a mark, a toast or a
+ * anything user-visible — stay quiet rather than risk a mark, a pill or a
  * haptic for someone else (same guard as useChat.ts) — but like "same" for
  * releasing the pending flag, or an unreadable store would leave the current
  * user's Generate button stuck.
@@ -116,10 +114,15 @@ export async function sessionMatch(
   }
 }
 
-interface GenerationDeps {
+export interface GenerationDeps {
   queryClient: QueryClient;
-  toast: Pick<ReturnType<typeof useToast>, "error">;
-  haptics: Pick<ReturnType<typeof useHaptics>, "notification">;
+  /** Its id in the list of jobs: how it ended is said there. */
+  job: string;
+}
+
+/** Whatever way out the request took, it is no longer running. */
+export function dropIfRunning(id: string): void {
+  dropJobs((job) => job.id === id && job.state === "running");
 }
 
 /**
@@ -129,7 +132,7 @@ interface GenerationDeps {
  * The caller has already flagged "photo" as pending.
  */
 export async function runPhotoGeneration(
-  { queryClient, toast, haptics }: GenerationDeps,
+  { queryClient, job }: GenerationDeps,
   input: GenerateRecipeInput,
 ): Promise<void> {
   let token: string | null = null;
@@ -143,18 +146,27 @@ export async function runPhotoGeneration(
     session = await sessionMatch(token);
     if (session !== "same") return;
     invalidateRecipeLists(queryClient, input.shareToPublic);
-    noteGeneratedRecipeReady(queryClient, recipe.id);
-    haptics.notification(Haptics.NotificationFeedbackType.Success);
+    markGeneratedRecipeUnread(queryClient, recipe.id);
+    settleJob(job, {
+      state: "ready",
+      words: "Your recipe is ready",
+      target: { kind: "recipe", recipeId: recipe.id },
+    });
   } catch (err) {
     session = await sessionMatch(token);
     if (session !== "same") return;
     if (isClientRejection(err)) {
-      toast.error(generationErrorCopy(err));
+      settleJob(job, { state: "failed", words: generationErrorCopy(err) });
       return;
     }
     invalidateRecipeLists(queryClient, input.shareToPublic);
-    toast.error(SOFT_FAILURE_COPY);
+    settleJob(job, {
+      state: "failed",
+      words: SOFT_FAILURE_COPY,
+      target: { kind: "saved" },
+    });
   } finally {
+    dropIfRunning(job);
     if (session !== "different") {
       setPendingGeneration(queryClient, "photo", false);
     }
@@ -166,13 +178,13 @@ export async function runPhotoGeneration(
  * open. `start` returns at once; the request runs to completion on its own
  * (the closure outlives the sheet's unmount), then:
  *
- *  - success → Saved items refetch, unread mark + "recipe ready" event (toast
- *    via the bridge in MainTabNavigator, dot on You in the menu), success haptic;
- *  - 4xx (limit, premium, validation) → error toast with static copy, nothing
+ *  - success → Saved items refetch, unread mark (dot on You in the menu) and
+ *    the pill opens the recipe;
+ *  - 4xx (limit, premium, validation) → the pill says why, static copy, nothing
  *    saved, nothing to refetch;
  *  - anything else (5xx, network, 90 s deadline) → the server may well have
  *    saved the recipe before the reply was lost, so Saved items refetch and
- *    the toast says to look there.
+ *    the pill says to look there, and opens it.
  *
  * One generation at a time for this entry point (owner ruling 2026-10-17):
  * `start` is a no-op while "photo" is pending. The flag belongs to the
@@ -186,16 +198,15 @@ export function useGenerateRecipeInBackground(): {
   start: (input: GenerateRecipeInput) => void;
 } {
   const queryClient = useQueryClient();
-  const toast = useToast();
-  const haptics = useHaptics();
 
   const start = useCallback(
     (input: GenerateRecipeInput) => {
       if (isPendingGeneration(queryClient, "photo")) return;
       setPendingGeneration(queryClient, "photo", true);
-      void runPhotoGeneration({ queryClient, toast, haptics }, input);
+      const job = startJob({ kind: "recipe", words: "Making your recipe" });
+      void runPhotoGeneration({ queryClient, job }, input);
     },
-    [queryClient, toast, haptics],
+    [queryClient],
   );
 
   return { start };

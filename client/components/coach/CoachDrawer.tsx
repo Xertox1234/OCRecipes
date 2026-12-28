@@ -322,8 +322,8 @@ function DrawerRow({
       }
       accessibilityRole="button"
       accessibilityLabel={news ? `${area.label}, ${news}` : area.label}
-      // The patch as well as the colour: in some colour choices a link is
-      // the colour of the text.
+      // The patch as well as the colour, for eyes that can't tell the two
+      // colours apart.
       style={[
         styles.row,
         marked ? { backgroundColor: theme.accentWash } : null,
@@ -335,7 +335,11 @@ function DrawerRow({
       >
         <ThemedText
           maxScale={MAX_WORD_SCALE}
-          style={[styles.label, marked ? { color: theme.link } : null]}
+          style={[
+            styles.label,
+            marked ? { color: theme.link } : null,
+            marked && theme.linkLooksLikeText ? styles.lit : null,
+          ]}
         >
           {area.label}
         </ThemedText>
@@ -369,6 +373,8 @@ const styles = StyleSheet.create({
     lineHeight: undefined,
     letterSpacing: -0.4,
   },
+  // Where the accent is the colour of the text, the patch alone is too faint.
+  lit: { fontFamily: FontFamily.semiBold },
   divider: {
     height: StyleSheet.hairlineWidth,
     marginVertical: Spacing.sm,

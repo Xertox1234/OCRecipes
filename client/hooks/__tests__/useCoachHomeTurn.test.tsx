@@ -9,6 +9,7 @@ import { useCoachHomeTurn } from "../useCoachHomeTurn";
 import { createStreamTextStore, type StreamTextStore } from "../useCoachStream";
 import { refreshCoachTimeline } from "@/hooks/useCoachTimeline";
 import { getViewedCoachConversation } from "@/hooks/useCoachUnreadReplies";
+import { clearJobs, getJobs, replyTopic, startJob } from "@/lib/jobs";
 import { clearCardTaps, recordCardTap } from "@/lib/coach-card-tap-store";
 import { QUERY_KEYS } from "@/lib/query-keys";
 
@@ -94,9 +95,10 @@ function setup(
   const scrollToEnd = vi.fn();
   const onHandoffResend = vi.fn();
   const hook = renderHook(
-    ({ focused }: { focused: boolean }) =>
+    ({ focused, covered = false }: { focused: boolean; covered?: boolean }) =>
       useCoachHomeTurn({
         focused,
+        covered,
         pages,
         openCard,
         scrollToEnd,
@@ -106,7 +108,10 @@ function setup(
         screenContext,
       }),
     {
-      initialProps: { focused: true },
+      initialProps: { focused: true } as {
+        focused: boolean;
+        covered?: boolean;
+      },
       wrapper: ({ children }) => (
         <QueryClientProvider client={client}>{children}</QueryClientProvider>
       ),
@@ -197,6 +202,19 @@ describe("useCoachHomeTurn", () => {
     expect(getViewedCoachConversation(client)).toBeNull();
     rerender({ focused: true });
     expect(getViewedCoachConversation(client)).toBe(7);
+  });
+
+  it("shows the reply on the pill only while the chat can't be seen", () => {
+    const { rerender } = setup();
+    startJob({ kind: "reply", words: "Answering", topic: replyTopic(7) });
+    expect(getJobs()).toEqual([]);
+    rerender({ focused: true, covered: true });
+    expect(getJobs()).toHaveLength(1);
+    rerender({ focused: true, covered: false });
+    expect(getJobs()).toEqual([]);
+    rerender({ focused: false });
+    expect(getJobs()).toHaveLength(1);
+    act(() => clearJobs());
   });
 
   it("tells the Coach what was tapped on its cards, once", async () => {
@@ -901,6 +919,7 @@ describe("useCoachHomeTurn: the question saved before the answer", () => {
       (props: { messages: typeof asked | null }) =>
         useCoachHomeTurn({
           focused: true,
+          covered: false,
           pages: props.messages ? [props.messages] : [],
           openCard: null,
           scrollToEnd: vi.fn(),
@@ -1112,6 +1131,7 @@ describe("useCoachHomeTurn: words that weren't sent", () => {
         show = setRows;
         return useCoachHomeTurn({
           focused: true,
+          covered: false,
           pages: [rows],
           openCard: null,
           scrollToEnd: vi.fn(),

@@ -1,5 +1,7 @@
 import { skipToken, useQuery, type QueryClient } from "@tanstack/react-query";
 
+import { dropJobs } from "@/lib/jobs";
+
 // ---- Coach "reply ready" state ----
 //
 // A Coach reply can finish while the user is looking at something else: they
@@ -71,13 +73,20 @@ export function markCoachReplyUnread(
 }
 
 /**
- * Drop `conversationId`'s unread mark (the user opened it, or deleted it).
+ * Drop `conversationId`'s unread mark, and its answer on the pill (the user
+ * opened it, or deleted it).
  * The last mark clearing writes `[]`, never `undefined`.
  */
 export function clearCoachReplyUnread(
   queryClient: QueryClient,
   conversationId: number,
 ): void {
+  dropJobs(
+    ({ state, target }) =>
+      state !== "running" &&
+      target?.kind === "reply" &&
+      target.conversationId === conversationId,
+  );
   const ids = getUnreadCoachReplyIds(queryClient);
   if (!ids.includes(conversationId)) return;
   queryClient.setQueryData<number[]>(
@@ -88,6 +97,7 @@ export function clearCoachReplyUnread(
 
 /** Drop every unread mark: the whole Coach chat was deleted. */
 export function clearAllCoachRepliesUnread(queryClient: QueryClient): void {
+  dropJobs((job) => job.kind === "reply" && job.state !== "running");
   if (getUnreadCoachReplyIds(queryClient).length === 0) return;
   queryClient.setQueryData<number[]>(UNREAD_COACH_REPLIES_KEY, []);
 }
@@ -124,32 +134,13 @@ export function viewCoachConversation(
   };
 }
 
-type CoachReplyReadyListener = (conversationId: number) => void;
-
-const coachReplyReadyListeners = new Set<CoachReplyReadyListener>();
-
-/**
- * Subscribe to "a Coach reply landed unseen" events. A module-level emitter
- * (same shape as `subscribeToQueryErrors` in `@/lib/query-client`) because the
- * reply finishes inside a streaming XHR callback outside the React tree, where
- * the hook-based toast cannot be called. Returns an unsubscribe function.
- */
-export function subscribeToCoachReplyReady(
-  listener: CoachReplyReadyListener,
-): () => void {
-  coachReplyReadyListeners.add(listener);
-  return () => {
-    coachReplyReadyListeners.delete(listener);
-  };
-}
-
 /**
  * A Coach reply finished streaming. If the user is NOT on that conversation's
- * chat screen, record the unread mark (red dot) and tell subscribers (toast).
+ * chat screen, record the unread mark (red dot).
  * Call only from a reply that actually completed — never for an aborted,
  * errored or cut-off stream, which is not a reply the user is waiting on —
  * and only for a reply that belongs to the CURRENT session: this has no notion
- * of sessions, so `useSendMessage` checks the token the send went out with
+ * of sessions, so `useCoachStream` checks the token the send went out with
  * before calling it.
  */
 export function noteCoachReplyFinished(
@@ -158,7 +149,6 @@ export function noteCoachReplyFinished(
 ): void {
   if (getViewedCoachConversation(queryClient) === conversationId) return;
   markCoachReplyUnread(queryClient, conversationId);
-  coachReplyReadyListeners.forEach((listener) => listener(conversationId));
 }
 
 // Module-level so `useQuery` keeps one `select` identity across renders.

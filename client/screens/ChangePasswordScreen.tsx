@@ -20,6 +20,7 @@ import { ApiError } from "@/lib/api-error";
 import { useAuthContext } from "@/context/AuthContext";
 import { useSignedInEmailCode } from "@/hooks/useSignInMethods";
 import { useTheme } from "@/hooks/useTheme";
+import { useKeyboardPush } from "@/lib/page-place";
 import { useHaptics } from "@/hooks/useHaptics";
 import { useFieldValidation } from "@/hooks/useFieldValidation";
 import { focusFirstInvalid } from "@/lib/field-validation";
@@ -70,6 +71,7 @@ function fieldFor(err: unknown): ErrorField | null {
 export default function ChangePasswordScreen({ route, navigation }: Props) {
   const { hasPassword, providers, mfaEnabled } = route.params;
   const { theme } = useTheme();
+  const keyboardPush = useKeyboardPush();
   const haptics = useHaptics();
   const { changePassword, requestPasswordChangeCode } = useAuthContext();
   const twoStepEmail = useSignedInEmailCode();
@@ -225,6 +227,7 @@ export default function ChangePasswordScreen({ route, navigation }: Props) {
     <KeyboardAvoidingView
       style={{ flex: 1, backgroundColor: theme.backgroundRoot }}
       behavior={Platform.OS === "ios" ? "padding" : "height"}
+      keyboardVerticalOffset={keyboardPush}
     >
       <ScreenScrollView
         contentContainerStyle={styles.content}

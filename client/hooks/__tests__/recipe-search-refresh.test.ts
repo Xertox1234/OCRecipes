@@ -244,14 +244,7 @@ describe("a new recipe refreshes every search", () => {
       const run = async () => {
         const { queryClient } = createQueryWrapper();
         seedSearches(queryClient);
-        await runPhotoGeneration(
-          {
-            queryClient,
-            toast: { error: vi.fn() },
-            haptics: { notification: vi.fn() },
-          },
-          input,
-        );
+        await runPhotoGeneration({ queryClient, job: "job" }, input);
         return staleSearches(queryClient);
       };
       mockApiRequest.mockResolvedValue({ json: async () => ({ id: 1 }) });

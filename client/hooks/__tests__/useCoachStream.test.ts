@@ -14,6 +14,7 @@ import { coachRevealPacing } from "@/constants/animations";
 import { AppState } from "react-native";
 import { onlineManager } from "@tanstack/react-query";
 import { RESUME_DEAD_SOCKET_MS } from "@/lib/sse-xhr";
+import { clearJobs, getJobs } from "@/lib/jobs";
 
 // A lone word with nothing after it ("Hello", stream not done) may be half
 // of a token-split word, so the reveal holds it up to tailFlushMs before
@@ -1330,6 +1331,7 @@ describe("useCoachStream notifyWhenAway", () => {
 
   beforeEach(() => {
     mockNoteCoachReplyFinished.mockClear();
+    clearJobs();
   });
 
   // The session check re-reads the token (a promise): flush it the same way
@@ -1344,14 +1346,14 @@ describe("useCoachStream notifyWhenAway", () => {
     const onDone = vi.fn();
     const onError = vi.fn();
     const { useCoachStream } = await import("../useCoachStream");
-    const { result } = renderHook(() =>
+    const { result, unmount } = renderHook(() =>
       useCoachStream({
         onDone,
         onError,
         ...(notifyWhenAway !== undefined && { notifyWhenAway }),
       }),
     );
-    return { result, onDone, onError };
+    return { result, unmount, onDone, onError };
   }
 
   async function finishReply() {
@@ -1469,5 +1471,127 @@ describe("useCoachStream notifyWhenAway", () => {
     await finishReply();
     expect(onDone).toHaveBeenCalledTimes(1);
     expect(mockNoteCoachReplyFinished).not.toHaveBeenCalled();
+  });
+
+  // The pill. A reply left "answering" for ever is the worst it could do, so
+  // there is a test for each way a reply ends.
+  describe("the reply as a job", () => {
+    const pills = () => getJobs().map((job) => `${job.state}: ${job.words}`);
+    const ANSWERING = ["running: Coach is answering"];
+    const FAILED = ["failed: Your Coach couldn't answer"];
+    const LOST = ["failed: Connection lost. Open the chat"];
+    afterEach(() => void onlineManager.setOnline(true));
+
+    it("runs until the reply has been shown, then opens its chat", async () => {
+      const { result } = await setupNotifying(true);
+      await startAndFlush(result);
+      expect(pills()).toEqual(ANSWERING);
+      await finishReply();
+      expect(pills()).toEqual(["ready: Your Coach answered"]);
+      expect(getJobs()[0].target).toEqual({ kind: "reply", conversationId: 1 });
+    });
+
+    it("isn't one where the reply is watched as it comes", async () => {
+      const { result } = await setupNotifying();
+      await startAndFlush(result);
+      expect(pills()).toEqual([]);
+    });
+
+    it("goes without a word when the person stops it", async () => {
+      const { result } = await setupNotifying(true);
+      await startAndFlush(result);
+      act(() => result.current.abortStream());
+      expect(pills()).toEqual([]);
+    });
+
+    it("goes without a word when its screen is gone", async () => {
+      const { result, unmount } = await setupNotifying(true);
+      await startAndFlush(result);
+      unmount();
+      expect(pills()).toEqual([]);
+    });
+
+    it("says so when the server reports an error", async () => {
+      const { result } = await setupNotifying(true);
+      await startAndFlush(result);
+      act(() => mockXhr.emit({ error: "boom" }));
+      expect(pills()).toEqual(FAILED);
+      expect(getJobs()[0].target).toEqual({ kind: "reply", conversationId: 1 });
+    });
+
+    // The answer may still have been saved: the chat knows, this doesn't.
+    it.each([
+      [
+        "the phone goes offline",
+        () => void onlineManager.setOnline(false),
+        LOST,
+      ],
+      ["the network fails", () => mockXhr.fireNetworkError(), LOST],
+      ["it takes too long", () => mockXhr.fireTimeout(), LOST],
+      [
+        "nothing comes any more",
+        () => void vi.advanceTimersByTime(STREAM_INACTIVITY_MS),
+        LOST,
+      ],
+      ["it is closed half way", () => mockXhr.complete(), LOST],
+      [
+        "the server refuses it",
+        () => {
+          mockXhr.status = 429;
+          mockXhr.responseText = "{}";
+          mockXhr.readyState = 4;
+          mockXhr.onreadystatechange?.();
+          mockXhr.onload?.();
+        },
+        FAILED,
+      ],
+    ])("doesn't run on when %s", async (_name, end, expected) => {
+      const { result } = await setupNotifying(true);
+      await startAndFlush(result);
+      act(end);
+      expect(pills()).toEqual(expected);
+    });
+
+    it("isn't started twice when a second send is refused", async () => {
+      const { result } = await setupNotifying(true);
+      await startAndFlush(result);
+      await startAndFlush(result);
+      expect(pills()).toEqual(ANSWERING);
+      await finishReply();
+      expect(pills()).toEqual(["ready: Your Coach answered"]);
+    });
+
+    it("says so when the connection died while the phone was away", async () => {
+      const { result } = await setupNotifying(true);
+      await startAndFlush(result);
+      act(() => {
+        mockXhr.emit({ content: "Half a" });
+        appStateChange()("background");
+        appStateChange()("active");
+      });
+      act(() => void vi.advanceTimersByTime(RESUME_DEAD_SOCKET_MS));
+      expect(pills()).toEqual(LOST);
+    });
+
+    it("says so when it couldn't be sent", async () => {
+      mockTokenStorage.get.mockRejectedValueOnce(new Error("keychain locked"));
+      const { result } = await setupNotifying(true);
+      act(() => result.current.startStream(1, "Hello"));
+      await flushTokenReads();
+      expect(pills()).toEqual(FAILED);
+    });
+
+    it.each([
+      ["someone else is signed in", () => Promise.resolve("other-token")],
+      ["the token can't be read", () => Promise.reject(new Error("locked"))],
+    ])("goes without a word when %s by the finish", async (_name, second) => {
+      mockTokenStorage.get
+        .mockResolvedValueOnce("test-token")
+        .mockImplementationOnce(second);
+      const { result } = await setupNotifying(true);
+      await startAndFlush(result);
+      await finishReply();
+      expect(pills()).toEqual([]);
+    });
   });
 });

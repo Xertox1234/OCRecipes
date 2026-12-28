@@ -1,18 +1,18 @@
 import { skipToken, useQuery, type QueryClient } from "@tanstack/react-query";
+import { dropJobs } from "@/lib/jobs";
 import type { ImportedRecipeData } from "@shared/types/recipe-import";
 
-// ---- Background recipe generation: unread / pending / ready ----
+// ---- Background recipe generation: unread / pending / held ----
 //
 // Generating a recipe takes 11–13 s. The sheet that started it closes at
 // once (spec 2026-10-17 recipe-generate-argon-background-completion §5); the
-// request keeps running and, when it lands, the user is told by a toast and a
-// dot on the Coach's menu (its You row). Three pieces of session state make that work:
+// request keeps running and, when it lands, the user is told by the pill
+// (`@/lib/jobs`) and a dot on the Coach's menu (its You row). Kept here:
 //
 //  - which generated recipes the user has not opened yet (the menu dot),
 //  - whether a generation is in flight per entry point ("photo" sheet,
 //    "mealPlan" screen) — one at a time each (owner ruling 2026-10-17),
-//  - a "recipe ready" emitter the toast bridge subscribes to, because the
-//    request completes in a hook that may already be unmounted.
+//  - the plan's draft, which is saved nowhere else.
 //
 // Same design as `useCoachUnreadReplies.ts` (#1216): state lives in the
 // TanStack Query cache under sentinel keys so `queryClient.clear()` on every
@@ -76,11 +76,14 @@ export function markGeneratedRecipeUnread(
   ]);
 }
 
-/** Drop one recipe's unread mark. The last mark clearing writes `[]`. */
+/** The recipe was opened: its unread mark and its pill go. The last mark clearing writes `[]`. */
 export function clearGeneratedRecipeUnread(
   queryClient: QueryClient,
   recipeId: number,
 ): void {
+  dropJobs(
+    ({ target }) => target?.kind === "recipe" && target.recipeId === recipeId,
+  );
   const ids = getUnreadGeneratedRecipeIds(queryClient);
   if (!ids.includes(recipeId)) return;
   queryClient.setQueryData<number[]>(
@@ -91,6 +94,7 @@ export function clearGeneratedRecipeUnread(
 
 /** Drop every unread mark (the user opened Saved items). */
 export function clearAllGeneratedRecipesUnread(queryClient: QueryClient): void {
+  dropJobs((job) => job.kind === "recipe" && job.state !== "running");
   if (getUnreadGeneratedRecipeIds(queryClient).length === 0) return;
   queryClient.setQueryData<number[]>(UNREAD_GENERATED_RECIPES_KEY, []);
 }
@@ -137,70 +141,14 @@ export function setHeldRecipeDraft(
   queryClient: QueryClient,
   draft: HeldRecipeDraft | null,
 ): void {
+  // Opened, from the pill or from the banner: the pill has nothing to open.
+  if (!draft)
+    dropJobs((job) => job.kind === "draft" && job.state !== "running");
   pinSentinelKeys(queryClient);
   queryClient.setQueryData<HeldRecipeDraft | null>(
     HELD_RECIPE_DRAFT_KEY,
     draft,
   );
-}
-
-type GeneratedRecipeReadyListener = (recipeId: number) => void;
-
-const generatedRecipeReadyListeners = new Set<GeneratedRecipeReadyListener>();
-
-/**
- * Subscribe to "a generated recipe landed" events. A module-level emitter
- * (same shape as `subscribeToCoachReplyReady`) because the request completes
- * after the sheet that started it has unmounted. Returns an unsubscribe
- * function.
- */
-export function subscribeToGeneratedRecipeReady(
-  listener: GeneratedRecipeReadyListener,
-): () => void {
-  generatedRecipeReadyListeners.add(listener);
-  return () => {
-    generatedRecipeReadyListeners.delete(listener);
-  };
-}
-
-/**
- * A generation finished and the server saved the recipe: record the unread
- * mark (menu dot) and tell subscribers (toast). Call only for a confirmed
- * save, and only for a request that belongs to the CURRENT session — the
- * caller compares the token it submitted with before calling this.
- */
-export function noteGeneratedRecipeReady(
-  queryClient: QueryClient,
-  recipeId: number,
-): void {
-  markGeneratedRecipeUnread(queryClient, recipeId);
-  generatedRecipeReadyListeners.forEach((listener) => listener(recipeId));
-}
-
-type RecipeDraftReadyListener = (draft: HeldRecipeDraft) => void;
-
-const recipeDraftReadyListeners = new Set<RecipeDraftReadyListener>();
-
-/** Subscribe to "a meal-plan draft landed" events (same shape as above). */
-export function subscribeToRecipeDraftReady(
-  listener: RecipeDraftReadyListener,
-): () => void {
-  recipeDraftReadyListeners.add(listener);
-  return () => {
-    recipeDraftReadyListeners.delete(listener);
-  };
-}
-
-/**
- * A meal-plan draft arrived: hold it on the device and tell subscribers
- * (toast with "Review"). Same session caveat as `noteGeneratedRecipeReady`.
- */
-export function noteRecipeDraftReady(
-  queryClient: QueryClient,
-  draft: HeldRecipeDraft,
-): void {
-  setHeldRecipeDraft(queryClient, draft);
-  recipeDraftReadyListeners.forEach((listener) => listener(draft));
 }
 
 // Module-level so `useQuery` keeps one `select` identity across renders.

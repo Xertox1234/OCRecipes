@@ -19,6 +19,7 @@ import Animated, { ZoomIn } from "react-native-reanimated";
 import { FontFamily, Shadows, Spacing } from "@/constants/theme";
 import { sendButtonEntrySpring } from "@/constants/animations";
 import { useTheme } from "@/hooks/useTheme";
+import { useKeyboardPush } from "@/lib/page-place";
 import { useAccessibility } from "@/hooks/useAccessibility";
 import { useColumnBleed } from "@/hooks/useContentWidth";
 import { InlineError } from "@/components/InlineError";
@@ -134,6 +135,7 @@ export function CoachChatBase({
   accessibilityViewIsModal,
 }: CoachChatBaseProps) {
   const { theme } = useTheme();
+  const keyboardPush = useKeyboardPush();
   const { reducedMotion } = useAccessibility();
   const bleed = useColumnBleed();
   // Tablet: the bar's tint and top line run to the window edges while the input
@@ -188,7 +190,7 @@ export function CoachChatBase({
     <KeyboardAvoidingView
       style={[styles.container, containerStyle]}
       behavior={Platform.OS === "ios" ? "padding" : "height"}
-      keyboardVerticalOffset={keyboardVerticalOffset}
+      keyboardVerticalOffset={keyboardVerticalOffset + keyboardPush}
       accessibilityViewIsModal={accessibilityViewIsModal}
     >
       {header}

@@ -4,4 +4,7 @@
 // "Unknown file extension .png" from Node's raw ESM loader. Matches the
 // value already used by client/hooks/__tests__/useHeaderContentInset.test.ts's
 // local vi.mock for the same export.
+import { createContext } from "react";
+
+export const HeaderHeightContext = createContext<number | undefined>(undefined);
 export const useHeaderHeight = () => 88;

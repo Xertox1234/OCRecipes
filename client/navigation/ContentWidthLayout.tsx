@@ -1,9 +1,15 @@
 import React, { useCallback, useState } from "react";
-import { StyleSheet, View, type LayoutChangeEvent } from "react-native";
+import {
+  Platform,
+  StyleSheet,
+  View,
+  type LayoutChangeEvent,
+} from "react-native";
 
 import { MAX_CONTENT_WIDTH } from "@/constants/theme";
 import { ContentWidthContext } from "@/hooks/useContentWidth";
 import { isFullBleedRoute } from "./content-width-utils";
+import { WithPagePill } from "./PagePill";
 
 /**
  * Centres a screen in a column no wider than MAX_CONTENT_WIDTH. On a phone the column
@@ -28,16 +34,29 @@ function ContentWidthColumn({ children }: { children: React.ReactElement }) {
   );
 }
 
-/** `screenLayout` for every stack navigator; camera screens and nested navigators stay full width. */
+/**
+ * `screenLayout` for every stack navigator: the column, and the pill at its top.
+ * Camera screens and nested navigators have neither.
+ */
 export function contentWidthScreenLayout({
   route,
+  options,
   children,
 }: {
   route: { name: string };
+  options?: { presentation?: string };
   children: React.ReactElement;
 }): React.ReactElement {
   if (isFullBleedRoute(route.name)) return children;
-  return <ContentWidthColumn>{children}</ContentWidthColumn>;
+  return (
+    <ContentWidthColumn>
+      <WithPagePill
+        card={Platform.OS === "ios" && options?.presentation === "modal"}
+      >
+        {children}
+      </WithPagePill>
+    </ContentWidthColumn>
+  );
 }
 
 const styles = StyleSheet.create({

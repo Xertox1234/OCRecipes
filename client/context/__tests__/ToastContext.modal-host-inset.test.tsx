@@ -5,6 +5,7 @@ import React, { useEffect } from "react";
 import { act } from "@testing-library/react";
 import * as RN from "react-native";
 import { renderComponent } from "../../../test/utils/render-component";
+import { PagePlaceContext } from "@/lib/page-place";
 import { ToastProvider, useToast, ModalToastHost } from "../ToastContext";
 
 const toastProps = vi.hoisted(() => [] as Record<string, unknown>[]);
@@ -66,11 +67,14 @@ describe("toast top inset by host", () => {
     renderComponent(
       <ToastProvider>
         <Capture />
-        <ModalToastHost />
+        {/* A page the pill has pushed down: its own top inset is 0. */}
+        <PagePlaceContext.Provider value={{ windowTop: 47, pushed: 91 }}>
+          <ModalToastHost />
+        </PagePlaceContext.Provider>
       </ToastProvider>,
     );
     act(() => api.info("Recipe ready"));
     expect(toastProps.length).toBeGreaterThan(0);
-    expect(toastProps[toastProps.length - 1].topInset).toBeUndefined();
+    expect(toastProps[toastProps.length - 1]).toMatchObject({ topInset: 47 });
   });
 });

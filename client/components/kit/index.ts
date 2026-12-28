@@ -22,6 +22,7 @@ export { kitAnimate, useKitMotion } from "./motion";
 export { Slider } from "./Slider";
 export { StringSlider } from "./StringSlider";
 export { LineDrawing } from "./LineDrawing";
+export { JobPill } from "./JobPill";
 export { SlideToLog, type SlideToLogState } from "./SlideToLog";
 export { WaitingLine } from "./WaitingLine";
 export type { LineShape } from "./line-shapes";

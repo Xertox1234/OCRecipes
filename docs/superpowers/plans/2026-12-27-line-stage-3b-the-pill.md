@@ -119,6 +119,17 @@ No E2E flow uses their words (searched 2026-12-27).
 - [ ] The reply, recipe and draft use it. The three `…ToastBridge` parts go. The dot on the menu stays.
 - [ ] Look on both, light and dark, largest text, Reduce Motion. Review, open the PR.
 
+**As built** (where it differs from the interface above; `client/lib/jobs.ts` is the truth):
+
+- A job carries a typed `target` (what a tap opens, `client/navigation/openJob.ts`), an optional `cancel` that `clearJobs` calls, and an
+  optional `topic`. A page watches a topic (`watchTopic(replyTopic(id))`), not a job, because it can open before its job exists.
+- `startJob` takes one object; `settleJob(id, { state, words, target })` keeps the starting target when none is given.
+- The page's row is `WithPagePill` and a sheet's is `SheetPill` (`client/navigation/PagePill.tsx`). A page under the pill is told that nothing
+  is above it; what measures from the window asks `client/lib/page-place.ts`. Pages are clipped at their top edge.
+- The jobs start and end in `useCoachStream`, `useGenerateRecipeInBackground` and `useRecipeGenerate`; signing out clears them in
+  `client/hooks/auth-session.ts`.
+- Failure words for a reply: "Your Coach couldn't answer", and "Connection lost. Open the chat" when the answer may have been saved.
+
 ## PR 2: reading a food photo goes on
 
 **Files:** create `client/lib/photo-job.ts`; modify `client/hooks/usePhotoAnalysis.ts`, `client/screens/PhotoAnalysisScreen.tsx`.

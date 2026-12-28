@@ -49,6 +49,7 @@ import {
 } from "@/components/SkeletonLoader";
 import { EmptyState } from "@/components/EmptyState";
 import { useTheme } from "@/hooks/useTheme";
+import { useWindowTopInset } from "@/lib/page-place";
 import { useBottomBudget } from "@/hooks/useBottomBudget";
 import { useHaptics } from "@/hooks/useHaptics";
 import { useToast } from "@/context/ToastContext";
@@ -176,6 +177,7 @@ export default function RecipeBrowserScreen() {
   const [showUpgradeModal, setShowUpgradeModal] = useState(false);
   const filterSheetRef = React.useRef<BottomSheetModal>(null);
   const insets = useSafeAreaInsets();
+  const windowTop = useWindowTopInset();
 
   // Host prop bundle (backdrop, themed background, handle indicator, and the
   // accessible={false} iOS a11y fix — see useSheetHostProps' own JSDoc). No
@@ -952,7 +954,7 @@ export default function RecipeBrowserScreen() {
       <BottomSheetModal
         ref={filterSheetRef}
         snapPoints={["70%"]}
-        topInset={insets.top}
+        topInset={windowTop}
         onChange={handleFilterSheetChange}
         onAnimate={handleFilterSheetAnimate}
         onDismiss={handleFilterSheetClosed}

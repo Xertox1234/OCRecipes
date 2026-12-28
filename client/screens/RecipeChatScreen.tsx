@@ -30,6 +30,7 @@ import * as Haptics from "expo-haptics";
 import { useQuery } from "@tanstack/react-query";
 
 import { useTheme } from "@/hooks/useTheme";
+import { useKeyboardPush } from "@/lib/page-place";
 import { useHaptics } from "@/hooks/useHaptics";
 import { useToast } from "@/context/ToastContext";
 import { SAVED_ITEMS_FULL_MESSAGE } from "@/lib/saved-items-full";
@@ -221,6 +222,7 @@ export default function RecipeChatScreen() {
   const navigation = useNavigation<RecipeChatScreenNavigationProp>();
   const insets = useSafeAreaInsets();
   const { theme } = useTheme();
+  const keyboardPush = useKeyboardPush();
   const haptics = useHaptics();
   const toast = useToast();
   const flatListRef = useRef<FlatList>(null);
@@ -883,7 +885,7 @@ export default function RecipeChatScreen() {
     <KeyboardAvoidingView
       style={[styles.container, { backgroundColor: theme.backgroundRoot }]}
       behavior={Platform.OS === "ios" ? "padding" : "height"}
-      keyboardVerticalOffset={0}
+      keyboardVerticalOffset={keyboardPush}
       accessibilityViewIsModal
     >
       {/* Header */}

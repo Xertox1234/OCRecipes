@@ -8,6 +8,13 @@ export const useSafeAreaInsets = () => ({
   right: 0,
 });
 
+export const SafeAreaInsetsContext = React.createContext<{
+  top: number;
+  bottom: number;
+  left: number;
+  right: number;
+} | null>(null);
+
 export const SafeAreaProvider = ({ children }: { children: React.ReactNode }) =>
   React.createElement("div", null, children);
 
