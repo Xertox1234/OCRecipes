@@ -45,6 +45,13 @@ limit: a fourth photo gets today's "Too many scans in progress". It reads one re
 
 ## PR 1: the pill, with the jobs that already go on
 
+### Task 0: Two leftovers from the side menu (#2615)
+
+- [ ] In "All black" (light) a lit word in the menu is hard to see: its colour is the text's, and the patch is almost the grey behind it. Give it a
+      cue that shows, such as a heavier font, in the colour choices where a link looks like text (`linkLooksLikeText`). Look at all seven, light and dark.
+- [ ] Failing-first check of the `scrolls ||` part of `CoachDrawer`'s `onActivate`: with 1200 of words, a touch that moves 9 across and 11 down
+      marks nothing and opens nothing. Take the part out once to see the test fail.
+
 ### Task 1: Try the place first (nothing is merged from this)
 
 - [ ] Draw a plain pill row at the top of `contentWidthScreenLayout`, only on the page in front. Where a page has no header the row takes
