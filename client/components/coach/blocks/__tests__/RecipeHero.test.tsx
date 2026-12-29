@@ -18,6 +18,7 @@ const { query, seen } = vi.hoisted(() => ({
     queryKey: unknown[];
     enabled?: boolean;
     queryFn?: () => Promise<unknown>;
+    meta?: Record<string, unknown>;
   }[],
 }));
 const { apiRequest } = vi.hoisted(() => ({ apiRequest: vi.fn() }));

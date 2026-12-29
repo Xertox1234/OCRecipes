@@ -234,6 +234,8 @@ describe("a card with a button", () => {
   it("saves an allergy only once its severity is chosen", async () => {
     renderComponent(<Home block={block("allergy", { allergen: "milk" })} />);
     expect(isOpen(/^How severe is it/)).toBe("true");
+    // The part's own title asks it: not a second time above the choices.
+    expect(screen.getAllByText("How severe is it?")).toHaveLength(1);
     const save = "Add to allergies";
     expect(button(save)?.getAttribute("aria-disabled")).toBe("true");
     fireEvent.click(screen.getByText("Severe"));
