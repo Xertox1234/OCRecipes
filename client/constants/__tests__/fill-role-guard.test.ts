@@ -19,7 +19,6 @@ const WHITE_TOKEN_ALLOWED = new Set([
   "components/SwipeableRow.tsx", // as `SwipeAction`
   "components/profile/ProfileCard.tsx", // spinner over the photo's scrim
   "components/save-button-utils.ts", // names the token for a success fill
-  "components/coach/blocks/WeekPlan.tsx", // over a food photo's scrim
   "components/meal-plan/WeekGridCell.tsx", // over a food photo's scrim
   "screens/FeaturedRecipeDetailScreen.tsx", // sheet handle over the photo
   "screens/meal-plan/RecipeEntryHubScreen.tsx", // on the fixed per-card hues

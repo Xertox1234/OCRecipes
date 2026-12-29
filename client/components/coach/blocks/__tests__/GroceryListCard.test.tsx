@@ -66,12 +66,14 @@ vi.mock("@/components/SwipeableRow", () => ({
     children,
     leftAction,
     rightAction,
+    pops,
   }: {
     children: React.ReactNode;
+    pops?: boolean;
     leftAction?: { label: string; onAction: () => void };
     rightAction?: { label: string; onAction: () => void };
   }) => (
-    <div>
+    <div data-testid="swipe-row" data-pops={`${!!pops}`}>
       {children}
       {leftAction ? (
         <button onClick={leftAction.onAction}>{leftAction.label}</button>
@@ -203,10 +205,19 @@ describe("GroceryListCard", () => {
     expect(row("Beans, 2 cans")).toBeTruthy();
   });
 
+  it("swipes rows that pop where letting go counts", async () => {
+    show();
+    await openPart();
+    const rows = screen.getAllByTestId("swipe-row");
+    expect(rows.map((r) => r.dataset.pops)).toEqual(rows.map(() => "true"));
+  });
+
   it("says whose numbers they are once the reply's day has passed", async () => {
-    api.mockReturnValue(new Promise(() => {}));
     show(snapshot, { saidOn: "2020-01-01" });
     expect(screen.getByText("As of the Coach's reply")).toBeTruthy();
+    // Live by now, however old the reply.
+    expect(await screen.findByText("This week")).toBeTruthy();
+    expect(screen.queryByText("As of the Coach's reply")).toBeNull();
   });
 
   it("does not say so on the reply's own day, unless the read failed", async () => {

@@ -147,7 +147,7 @@ describe("WeekPlan", () => {
   });
 
   it("shows the plan as it is now, not as the reply saved it", async () => {
-    show({ meals: [meal({ name: "Old soup" })] });
+    show({ meals: [meal({ name: "Old soup" })] }, { saidOn: "2026-12-21" });
     expect(await top(/^Coming up, 1 meal over 1 day$/)).toBeTruthy();
     await openDay(/^Today, 1$/);
     expect(await top(/^Coming up, 3 meals over 3 days$/)).toBeTruthy();
