@@ -11,7 +11,7 @@ import type {
   WriteCardBlock,
 } from "@shared/schemas/coach-write-cards";
 
-/** A food card read from a meal photo: drawn as an estimate in the new home. */
+/** A food card read from a meal photo: drawn as an estimate. */
 export function isMealEstimateCard(block: WriteCardBlock): boolean {
   return (
     block.kind === "food" &&

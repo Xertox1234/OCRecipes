@@ -359,19 +359,19 @@ describe("the other parts", () => {
 
 describe("in the chat", () => {
   const place = { messageId: 77, blockIndex: 0, blockKey: "77-0" };
-  it("is drawn by the new home only", () => {
+  it("needs its place in a saved reply", () => {
     const { unmount } = renderComponent(
-      <BlockRenderer block={TONIGHT} {...place} heroCards isActive />,
+      <BlockRenderer block={TONIGHT} {...place} isActive />,
     );
     expect(screen.getByText("Use these first")).toBeDefined();
     unmount();
-    renderComponent(<BlockRenderer block={TONIGHT} {...place} isActive />);
+    renderComponent(<BlockRenderer block={TONIGHT} isActive />);
     expect(screen.queryByText("Use these first")).toBeNull();
   });
 
   it("keeps its counter when the row comes back, and is read-only when old", () => {
     const row = () =>
-      renderComponent(<BlockRenderer block={CHILI} {...place} heroCards />);
+      renderComponent(<BlockRenderer block={CHILI} {...place} />);
     const { unmount } = row();
     fireEvent.click(screen.getByLabelText("More People eating"));
     unmount();

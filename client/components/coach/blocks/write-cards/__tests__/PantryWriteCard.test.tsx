@@ -68,6 +68,9 @@ function Harness({ b = block }: { b?: WriteCardBlock }) {
   return <WriteCard block={b} edits={edits} onEdit={setEdits} />;
 }
 
+/** A save shows its tick, then green, then the line: over a second. */
+const FOLDED = { timeout: 5000 };
+
 describe("PantryWriteCard", () => {
   beforeEach(() => mockApiRequest.mockReset());
 
@@ -104,11 +107,13 @@ describe("PantryWriteCard", () => {
     expect(mockApiRequest.mock.calls[0][2]).toEqual({
       edits: { ticked: [true, false, true] },
     });
-    await waitFor(() =>
-      expect(
-        screen.getByText("Pantry updated · 1 added, 1 removed"),
-      ).toBeDefined(),
-    );
+    expect(
+      await screen.findByText(
+        "Pantry updated · 1 added, 1 removed",
+        {},
+        FOLDED,
+      ),
+    ).toBeDefined();
   });
 
   it("cannot save with every row unticked", () => {

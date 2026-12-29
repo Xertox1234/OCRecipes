@@ -4,8 +4,7 @@
  * the slide for food, under it once everything it saves was seen. A save
  * folds it to one line: green for a second, then what was done, with Undo or
  * "Add again". A card that ran out is one line too. It folds with the kit's
- * `Morph`, which only cross-fades under Reduce Motion. (The old Coach's
- * frame is `WriteCardShell`.) Plan:
+ * `Morph`, which only cross-fades under Reduce Motion. Plan:
  * docs/superpowers/plans/2026-12-28-line-stage-4-the-cards.md, Tasks 5 and 6.
  */
 import React, { useContext, useEffect, useRef, useState } from "react";

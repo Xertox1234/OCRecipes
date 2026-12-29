@@ -90,7 +90,7 @@ export function groceryParts(props: Props): ExpandCardPart[] {
   ];
 }
 
-/** The old Coach's grocery card: the same controls, all at once. */
+/** The same controls all at once. Nothing draws it: the card uses `groceryParts`. */
 export function GroceryWriteCard(props: Props) {
   const { theme } = useTheme();
   return (

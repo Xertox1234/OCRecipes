@@ -39,6 +39,9 @@ function Harness({ b = block }: { b?: WriteCardBlock }) {
   return <WriteCard block={b} edits={edits} onEdit={setEdits} />;
 }
 
+/** A save shows its tick, then green, then the line: over a second. */
+const FOLDED = { timeout: 5000 };
+
 describe("GoalsWriteCard", () => {
   beforeEach(() => mockApiRequest.mockReset());
 
@@ -69,11 +72,13 @@ describe("GoalsWriteCard", () => {
     expect(mockApiRequest.mock.calls[0][2]).toEqual({
       edits: { values: [2050, 145] },
     });
-    await waitFor(() =>
-      expect(
-        screen.getByText("Goals updated · 2,050 cal · 145 g protein"),
-      ).toBeDefined(),
-    );
+    expect(
+      await screen.findByText(
+        "Goals updated · 2,050 cal · 145 g protein",
+        {},
+        FOLDED,
+      ),
+    ).toBeDefined();
   });
 
   it("stops calories at the 1,200 floor", () => {
@@ -93,6 +98,8 @@ describe("GoalsWriteCard", () => {
 
   it("names the goals on a replaced card", () => {
     renderComponent(<Harness b={{ ...block, status: "replaced" }} />);
-    expect(screen.getByLabelText("Replaced card: 2 daily goals")).toBeDefined();
+    expect(
+      screen.getByLabelText("2 daily goals. Replaced by a newer card"),
+    ).toBeDefined();
   });
 });

@@ -7,7 +7,7 @@
  *
  * Plan and grocery adds are writes: they ask the Coach, which answers with
  * its plan or grocery card for the user to confirm. No allergen label, as the
- * block carries no ingredient data (see RecipeCard.tsx). Draws a community
+ * block carries no ingredient data. Draws a community
  * recipe (`recipe_card`) and one of the user's own (`my_recipe`), which are
  * read and opened by different ids.
  * Spec: docs/superpowers/specs/2026-12-24-line-redesign-design.md, section 6
@@ -111,7 +111,7 @@ export default function RecipeHero({
   const [tapped, setTapped] = useState<ReadonlySet<RecipeAsk>>(new Set());
   const asked = (which: RecipeAsk) =>
     tapped.has(which) || (sentAsks?.has(which) ?? false);
-  // Every `recipe_card` source is a community recipe id (as in RecipeCard).
+  // Every `recipe_card` source is a community recipe id.
   const own = block.type === "my_recipe";
   // A card with no real id has no recipe to read, save or open.
   const readable = recipe.recipeId > 0;

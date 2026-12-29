@@ -194,7 +194,6 @@ function CoachCardHostInner({
               }
             : undefined
         }
-        heroCards
       />
     );
   };

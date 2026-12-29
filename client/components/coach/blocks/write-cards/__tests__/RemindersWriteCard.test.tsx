@@ -42,6 +42,9 @@ function Harness({ b = block }: { b?: WriteCardBlock }) {
 const switchOf = (name: string) =>
   screen.getByRole("switch", { name }) as HTMLInputElement;
 
+/** A save shows its tick, then green, then the line: over a second. */
+const FOLDED = { timeout: 5000 };
+
 describe("RemindersWriteCard", () => {
   beforeEach(() => mockApiRequest.mockReset());
 
@@ -98,18 +101,20 @@ describe("RemindersWriteCard", () => {
     expect(mockApiRequest.mock.calls[0][2]).toEqual({
       edits: { on: [true, true] },
     });
-    await waitFor(() =>
-      expect(
-        screen.getByText("Reminders updated · Daily check-in on"),
-      ).toBeDefined(),
-    );
+    expect(
+      await screen.findByText(
+        "Reminders updated · Daily check-in on",
+        {},
+        FOLDED,
+      ),
+    ).toBeDefined();
   });
 
   it("names the reminders on a replaced card", () => {
     renderComponent(<Harness b={{ ...block, status: "replaced" }} />);
     expect(
       screen.getByLabelText(
-        "Replaced card: Meal logging nudges, Daily check-in",
+        "Meal logging nudges, Daily check-in. Replaced by a newer card",
       ),
     ).toBeDefined();
   });

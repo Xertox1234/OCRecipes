@@ -1,5 +1,5 @@
 /**
- * Coach v2 Phase 4: what a save card says in the new home, before and after
+ * Coach v2 Phase 4: what a save card says, before and after
  * Save. Pure, so Vitest covers it. Spec:
  * docs/superpowers/specs/2026-12-22-coach-v2-phase4-mini-apps-design.md, 4.
  */

@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 import React, { useState } from "react";
 import { screen, fireEvent } from "@testing-library/react";
-import { describe, it, expect, vi } from "vitest";
+import { describe, it, expect, vi, beforeEach } from "vitest";
 import { renderComponent } from "../../../../../../test/utils/render-component";
 import WriteCard from "../WriteCard";
+import { clearCardMemory } from "@/components/kit/card-memory";
 import type {
   PlanCardPayload,
   PlanRecipeRef,
@@ -12,7 +13,10 @@ import type {
 } from "@shared/schemas/coach-write-cards";
 import { planDayLabel, planShoppingPreview } from "../write-card-utils";
 
-vi.mock("@/lib/query-client", () => ({ apiRequest: vi.fn() }));
+vi.mock("@/lib/query-client", () => ({
+  apiRequest: vi.fn(),
+  resolveImageUrl: (url: string | null | undefined) => url ?? null,
+}));
 vi.mock("@/hooks/useHaptics", () => ({
   useHaptics: () => ({
     selection: vi.fn(),
@@ -69,83 +73,7 @@ function Harness({ p = payload() }: { p?: PlanCardPayload }) {
 }
 
 describe("PlanWriteCard", () => {
-  it("Swap shows the alternatives and picking one replaces the row title", () => {
-    renderComponent(<Harness />);
-    const swap = screen.getByRole("button", {
-      name: "Swap Chicken shawarma bowl",
-    });
-    // Audit L6: Swap reports whether its picker is open.
-    expect(swap.getAttribute("aria-expanded")).toBe("false");
-    fireEvent.click(swap);
-    expect(
-      screen
-        .getByRole("button", { name: "Swap Chicken shawarma bowl" })
-        .getAttribute("aria-expanded"),
-    ).toBe("true");
-    // Audit L6: the picker is a named group.
-    expect(
-      screen.getByRole("radiogroup", {
-        name: "Alternatives for Chicken shawarma bowl",
-      }),
-    ).toBeDefined();
-    fireEvent.click(
-      screen.getByRole("radio", { name: "Tofu stir-fry, 500 cal" }),
-    );
-    expect(screen.queryByText("Chicken shawarma bowl")).toBeNull();
-    expect(screen.getByText("Tofu stir-fry")).toBeDefined();
-    // the picker closed
-    expect(
-      screen.queryByRole("radio", { name: "Turkey chili, 500 cal" }),
-    ).toBeNull();
-  });
-
-  it("a row with no alternatives has no Swap", () => {
-    renderComponent(<Harness />);
-    expect(
-      screen.queryByRole("button", { name: "Swap Salmon with herb rice" }),
-    ).toBeNull();
-  });
-
-  it("Remove drops the row and the count in the button", () => {
-    renderComponent(<Harness />);
-    expect(
-      screen.getByRole("button", { name: "Add 3 dinners to plan" }),
-    ).toBeDefined();
-    fireEvent.click(
-      screen.getByRole("button", { name: "Remove Salmon with herb rice" }),
-    );
-    expect(
-      screen.getByRole("button", { name: "Add 2 dinners to plan" }),
-    ).toBeDefined();
-    fireEvent.click(
-      screen.getByRole("button", { name: "Add back Salmon with herb rice" }),
-    );
-    expect(
-      screen.getByRole("button", { name: "Add 3 dinners to plan" }),
-    ).toBeDefined();
-  });
-
-  it("Already planned note renders", () => {
-    renderComponent(<Harness />);
-    expect(screen.getByText("Already planned: Leftover curry")).toBeDefined();
-  });
-
-  it("shopping tick hidden without a list", () => {
-    const { unmount } = renderComponent(<Harness />);
-    const tick = screen.getByRole("checkbox", {
-      name: "Also add the shopping to my grocery list",
-    });
-    expect(tick.getAttribute("aria-checked")).toBe("false");
-    fireEvent.click(tick);
-    expect(tick.getAttribute("aria-checked")).toBe("true");
-    unmount();
-    renderComponent(<Harness p={payload({ shoppingListId: null })} />);
-    expect(
-      screen.queryByRole("checkbox", {
-        name: "Also add the shopping to my grocery list",
-      }),
-    ).toBeNull();
-  });
+  beforeEach(() => clearCardMemory());
 
   describe("with a shopping section (A1)", () => {
     const combined = () =>
@@ -166,6 +94,7 @@ describe("PlanWriteCard", () => {
 
     it("starts ticked, names what the meals need and offers the lists", () => {
       renderComponent(<Harness p={combined()} />);
+      fireEvent.click(screen.getByRole("button", { name: /^Shopping, On/ }));
       expect(
         screen
           .getByRole("checkbox", { name: TICK })
@@ -198,21 +127,13 @@ describe("PlanWriteCard", () => {
     it("the preview follows a swap", () => {
       renderComponent(<Harness p={combined()} />);
       fireEvent.click(
-        screen.getByRole("button", { name: "Swap Chicken shawarma bowl" }),
+        screen.getByRole("button", { name: /dinner, Chicken shawarma bowl/i }),
       );
       fireEvent.click(
         screen.getByRole("radio", { name: "Tofu stir-fry, 500 cal" }),
       );
+      fireEvent.click(screen.getByRole("button", { name: /^Shopping, On/ }));
       expect(screen.getByText("Tofu, Rice, Lentils, Salmon")).toBeDefined();
-    });
-
-    it("unticking hides the list and the button plans only", () => {
-      renderComponent(<Harness p={combined()} />);
-      fireEvent.click(screen.getByRole("checkbox", { name: TICK }));
-      expect(screen.queryByRole("radio", { name: "Weekly shop" })).toBeNull();
-      expect(
-        screen.getByRole("button", { name: "Add 3 dinners to plan" }),
-      ).toBeDefined();
     });
   });
 

@@ -8,7 +8,14 @@
  * `error` are under AA here in light mode. Chip needs nothing: its selected
  * fill is the opaque `linkTintSolid` on every surface.
  */
-import { BorderRadius, Colors, FontFamily, Spacing } from "@/constants/theme";
+import { StyleSheet } from "react-native";
+import {
+  BorderRadius,
+  Colors,
+  FontFamily,
+  Spacing,
+  withOpacity,
+} from "@/constants/theme";
 
 type Theme = (typeof Colors)[keyof typeof Colors];
 
@@ -35,3 +42,9 @@ export const coachCardButton = {
     fontWeight: "600",
   },
 } as const;
+
+/** A line between a card's rows. */
+export const rowDivider = (color: string) => ({
+  borderBottomWidth: StyleSheet.hairlineWidth,
+  borderBottomColor: withOpacity(color, 0.6),
+});

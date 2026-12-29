@@ -34,6 +34,9 @@ function Harness({ b = block }: { b?: WriteCardBlock }) {
   return <WriteCard block={b} edits={edits} onEdit={setEdits} />;
 }
 
+/** A save shows its tick, then green, then the line: over a second. */
+const FOLDED = { timeout: 5000 };
+
 describe("AllergyWriteCard", () => {
   beforeEach(() => mockApiRequest.mockReset());
 
@@ -66,17 +69,19 @@ describe("AllergyWriteCard", () => {
     expect(mockApiRequest.mock.calls[0][2]).toEqual({
       edits: { severity: "severe" },
     });
-    await waitFor(() =>
-      expect(
-        screen.getByText("Tree nuts added to your allergies · severe"),
-      ).toBeDefined(),
-    );
+    expect(
+      await screen.findByText(
+        "Tree nuts added to your allergies · severe",
+        {},
+        FOLDED,
+      ),
+    ).toBeDefined();
   });
 
   it("names the allergy on a replaced card", () => {
     renderComponent(<Harness b={{ ...block, status: "replaced" }} />);
     expect(
-      screen.getByLabelText("Replaced card: Tree nuts allergy"),
+      screen.getByLabelText("Tree nuts allergy. Replaced by a newer card"),
     ).toBeDefined();
   });
 });

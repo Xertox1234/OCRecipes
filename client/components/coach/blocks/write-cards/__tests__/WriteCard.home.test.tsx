@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// Coach v2 Phase 4: the save card in the new home. Every kind shares these
+// Coach v2 Phase 4: the save card. Every kind shares these
 // states; food, which slides, stands for all of them. SaveCardFrame.test.tsx
 // has the kinds with a button.
 import React, { useState } from "react";
@@ -94,7 +94,6 @@ function Home({ block, askAgain }: { block: WriteCardBlock; askAgain?: Ask }) {
       block={block}
       edits={edits}
       onEdit={setEdits}
-      home
       askAgain={askAgain}
     />
   );
@@ -137,7 +136,7 @@ async function save() {
   await press(LOG);
 }
 
-describe("a save card in the new home", () => {
+describe("a save card", () => {
   beforeEach(() => {
     vi.useFakeTimers();
     api.mockReset();
@@ -625,7 +624,7 @@ describe("a save card in the new home", () => {
   });
 });
 
-describe("the plan card in the new home", () => {
+describe("the plan card", () => {
   const dish = (id: number, title: string, calories: number) => ({
     source: "mine" as const,
     id,
@@ -778,7 +777,7 @@ describe("the plan card in the new home", () => {
   });
 });
 
-describe("the grocery card in the new home", () => {
+describe("the grocery card", () => {
   const names = ["Red lentils", "Canned tomatoes", "Coconut milk", "Spinach"];
   const groceries = card({
     kind: "grocery",
@@ -830,7 +829,7 @@ describe("the grocery card in the new home", () => {
   });
 });
 
-describe("the other save cards in the new home", () => {
+describe("the other save cards", () => {
   const row = (name: RegExp | string) => screen.getByRole("button", { name });
   beforeEach(() => {
     api.mockReset();
