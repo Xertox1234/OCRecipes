@@ -250,8 +250,8 @@ const styles = StyleSheet.create({
   receipt: { minHeight: 44, justifyContent: "center" },
   photo: { width: 60, height: 60, borderRadius: 30 },
   share: { flex: 1 },
-  // The tags bring their own space below.
-  tags: { paddingTop: Spacing.sm },
+  // The tags bring more space below than a part needs.
+  tags: { paddingTop: Spacing.sm, marginBottom: -Spacing.md },
   warning: {
     flexDirection: "row",
     alignItems: "center",

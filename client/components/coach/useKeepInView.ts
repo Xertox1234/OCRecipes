@@ -36,7 +36,6 @@ export function useKeepInView(list: RefObject<LegendListRef | null>) {
   const content = useAnimatedRef<ViewInstance>();
   /** Where in the chat's window the heading was pressed. */
   const pressedAt = useSharedValue(0);
-  const sent = useSharedValue<number | null>(null);
   /** The frame before, to tell when nothing moves any more. */
   const before = useSharedValue({ place: 0, height: 0 });
   const still = useSharedValue(0);
@@ -96,10 +95,9 @@ export function useKeepInView(list: RefObject<LegendListRef | null>) {
     });
     const end = Math.max(0, c.height - v.height);
     const to = Math.min(end, Math.max(0, place - (start - shift)));
-    if (Math.abs(to - (sent.get() ?? v.pageY - c.pageY)) >= 0.5) {
-      sent.set(to);
-      scrollTo(view, 0, to, false);
-    }
+    // Against where the chat is, not what was sent last: the list scrolls by
+    // itself too, to make room for a row that grew.
+    if (Math.abs(to - (v.pageY - c.pageY)) >= 0.5) scrollTo(view, 0, to, false);
     const last = before.get();
     const rests =
       Math.abs(place - last.place) < 0.5 &&
@@ -135,11 +133,10 @@ export function useKeepInView(list: RefObject<LegendListRef | null>) {
         pressed.getBoundingClientRect().top -
           scroller.getBoundingClientRect().top,
       );
-      sent.set(null);
       kept.current = true;
       start();
     },
-    [content, heading, list, part, pressedAt, sent, start, view],
+    [content, heading, list, part, pressedAt, start, view],
   );
 
   return { keep, resume, stop };

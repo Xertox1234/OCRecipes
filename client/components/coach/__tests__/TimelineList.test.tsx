@@ -507,6 +507,23 @@ describe("keeping an opened part in view", () => {
     expect(shownAt()).toBe(200);
   });
 
+  it("puts the heading back when the list moves the chat by itself", () => {
+    laid.top = 1700;
+    renderComponent(list());
+    press();
+    // The part opens while one above it closes: the hook has scrolled.
+    laid.top -= 30;
+    laid.part += 30;
+    frames(2);
+    expect(phone.scrolls.length).toBeGreaterThan(0);
+    // Then the list makes room for the row that grew.
+    laid.part += 100;
+    phone.scrollHeight += 100;
+    phone.scrollTop += 100;
+    frames(2);
+    expect(shownAt()).toBe(200);
+  });
+
   it("goes on when the part loads later, and leaves the chat alone once it is scrolled", () => {
     renderComponent(list());
     press();

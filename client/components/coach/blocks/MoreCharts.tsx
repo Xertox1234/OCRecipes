@@ -298,7 +298,13 @@ const styles = StyleSheet.create({
   },
   edgeLabel: { fontFamily: FontFamily.regular, fontSize: 10 },
   // Seven to a row: a cell is a little under a seventh of the width.
-  grid: { flexDirection: "row", flexWrap: "wrap", gap: 4 },
+  // Not stretched to the row's height, or the cells lose their square shape.
+  grid: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    alignItems: "flex-start",
+    gap: 4,
+  },
   cell: {
     width: "12.5%",
     aspectRatio: 1,
@@ -306,5 +312,10 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  cellMark: { fontFamily: FontFamily.bold, fontSize: 12, fontWeight: "700" },
+  cellMark: {
+    fontFamily: FontFamily.bold,
+    fontSize: 12,
+    lineHeight: 16,
+    fontWeight: "700",
+  },
 });
