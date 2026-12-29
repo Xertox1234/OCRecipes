@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import React from "react";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { AccessibilityInfo } from "react-native";
+import { AccessibilityInfo, type ViewInstance } from "react-native";
 import { onlineManager } from "@tanstack/react-query";
 import { createQueryWrapper } from "../../../../../test/utils/query-wrapper";
 import WeekPlan from "../WeekPlan";
@@ -97,6 +97,30 @@ describe("WeekPlan", () => {
     expect(screen.getByRole("button", { name: "Tomorrow, 1" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Thursday, 2" })).toBeTruthy();
     expect(screen.queryByText("Lemon salmon")).toBeNull();
+  });
+
+  it("is as it was left when the chat draws it again", async () => {
+    const first = show(undefined, { cardKey: "4-0" });
+    await openDay(/^Today, 1$/);
+    first.unmount();
+    show(undefined, { cardKey: "4-0" });
+    const day = await top(/^Today, 1$/);
+    expect(day.getAttribute("aria-expanded")).toBe("true");
+  });
+
+  it("gives the chat its row, and says when it changes size", async () => {
+    const rowRef = React.createRef<ViewInstance>();
+    const pressed = vi.fn();
+    render(
+      <CardPressContext.Provider value={pressed}>
+        <WeekPlan rowRef={rowRef} />
+      </CardPressContext.Provider>,
+      { wrapper: createQueryWrapper().wrapper },
+    );
+    const row = await loaded();
+    expect(rowRef.current).toBe(row);
+    fireEvent.click(row);
+    expect(pressed).toHaveBeenCalledTimes(1);
   });
 
   it("has a day's meals inside it, each read as one", async () => {
@@ -380,6 +404,31 @@ describe("WeekPlan", () => {
         line.contains(screen.getAllByText("Grocery list made · 12 items")[1]),
       ).toBe(true);
       expect(asked.there).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ["above", -40],
+      ["below", 844],
+    ])("leaves the chat alone once it was scrolled %s", async (_, top) => {
+      const asked = vi.fn();
+      const at = (value: WeekShopping) => (
+        <ShopWeekContext.Provider value={value}>
+          <CardPressContext.Provider value={asked}>
+            <WeekPlan />
+          </CardPressContext.Provider>
+        </ShopWeekContext.Provider>
+      );
+      const { rerender } = render(at(shopping()), {
+        wrapper: createQueryWrapper().wrapper,
+      });
+      fireEvent.click(await screen.findByText("Shop for it"));
+      const place = vi
+        .spyOn(Element.prototype, "getBoundingClientRect")
+        .mockReturnValue(new DOMRect(0, top, 300, 20));
+      rerender(at(shopping({ list })));
+      place.mockRestore();
+      expect(screen.getByText("Grocery list made · 12 items")).toBeTruthy();
+      expect(asked).not.toHaveBeenCalled();
     });
 
     it("offers it again once a meal was added", async () => {

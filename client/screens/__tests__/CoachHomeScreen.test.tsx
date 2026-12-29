@@ -19,7 +19,6 @@ import { ComposedOpenContext } from "@/components/coach/composed-open-context";
 import { CardPressContext } from "@/components/coach/card-press-context";
 import { ShopWeekContext } from "@/components/coach/shop-week-context";
 import CoachHomeScreen from "../CoachHomeScreen";
-import { toLocalDateString } from "@shared/lib/date";
 import type { MessageLine } from "@/components/coach/MessageLine";
 import { DRAWER_AREAS } from "@/components/coach/coach-drawer-utils";
 import { runCoachBlockAction } from "@/components/coach/coach-block-actions";
@@ -279,6 +278,15 @@ const {
 }));
 
 const mockUnread = vi.hoisted(() => ({ recipe: false }));
+/** Null: the test machine's own. */
+const clock = vi.hoisted(() => ({ zone: null as string | null }));
+vi.mock("@/lib/timezone", async (importOriginal) => {
+  const real = await importOriginal<typeof import("@/lib/timezone")>();
+  return {
+    ...real,
+    getDeviceTimezone: () => clock.zone ?? real.getDeviceTimezone(),
+  };
+});
 vi.mock("@/hooks/useGeneratedRecipeNotices", () => ({
   useHasUnreadGeneratedRecipe: () => mockUnread.recipe,
 }));
@@ -3385,11 +3393,12 @@ describe("a composed card's buttons", () => {
   });
 
   it("know the day of their reply, on this phone's clock", () => {
+    // Where noon in UTC is already the next day.
+    clock.zone = "Pacific/Kiritimati";
     render(<CoachHomeScreen />);
     render(<>{list.props.renderMessage({ message: reply })}</>);
-    expect(screen.getByTestId("cards").dataset.said).toBe(
-      toLocalDateString(new Date(reply.createdAt)),
-    );
+    expect(screen.getByTestId("cards").dataset.said).toBe("2026-12-23");
+    clock.zone = null;
   });
 });
 

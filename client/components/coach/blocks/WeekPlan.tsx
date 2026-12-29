@@ -6,7 +6,7 @@
  * an old card opened again shows the meals coming up now. Plan:
  * docs/superpowers/plans/2026-12-28-line-stage-4-the-cards.md, Task 9.
  */
-import React, { useContext, useEffect, useRef } from "react";
+import React, { useContext, useEffect, useEffectEvent, useRef } from "react";
 import {
   StyleSheet,
   useWindowDimensions,
@@ -75,19 +75,27 @@ export default function WeekPlan({
   const onPressed = useContext(CardPressContext);
 
   // The list's line comes up above the buttons, and could push them behind
-  // the message line: only the card that made the list asks to be shown.
+  // the message line: only the card that made the list asks to be shown, and
+  // not once the user has scrolled it away.
   const lineRef = useRef<ViewInstance>(null);
   /** The list there was when "Shop for it" was pressed here. */
   const pressedAt = useRef<{ list: number | null } | null>(null);
   const listId = shopping?.list?.id ?? null;
   const making = !!shopping?.making;
+  const { height } = useWindowDimensions();
+  const showLine = useEffectEvent(() => {
+    const line = lineRef.current;
+    if (!line) return;
+    const { top } = line.getBoundingClientRect();
+    if (top >= 0 && top < height) onPressed?.(line, line);
+  });
   useEffect(() => {
     if (!pressedAt.current) return;
     if (listId !== null && listId !== pressedAt.current.list) {
-      if (lineRef.current) onPressed?.(lineRef.current, lineRef.current);
+      showLine();
     } else if (making) return;
     pressedAt.current = null;
-  }, [listId, making, onPressed]);
+  }, [listId, making]);
 
   const tryAgain = failed ? (
     <Button variant="outline" size="compact" onPress={retry}>
