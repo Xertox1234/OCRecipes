@@ -37,10 +37,18 @@ vi.mock("../SuggestionList", () => ({
 vi.mock("../InlineChart", () => ({
   default: () => <div data-testid="r-chart" />,
 }));
-vi.mock("../DayLog", () => ({
-  default: (p: { date: string; canAct?: boolean; onLog?: () => void }) => (
+vi.mock("../DayCard", () => ({
+  default: (p: {
+    date: string;
+    canAct?: boolean;
+    onLog?: () => void;
+    cardKey?: string;
+    saidOn?: string;
+  }) => (
     <button
       data-testid="r-daylog"
+      data-key={p.cardKey ?? "none"}
+      data-said={p.saidOn}
       data-date={p.date}
       data-act={`${p.canAct}`}
       onClick={p.onLog}
@@ -594,10 +602,20 @@ describe("BlockRenderer — in the card sheet (Coach roadmap M1)", () => {
     };
 
     it("is the day log in the new home, acting only on the live card", () => {
-      renderComponent(<BlockRenderer block={dayLog} heroCards isActive />);
+      renderComponent(
+        <BlockRenderer
+          block={dayLog}
+          heroCards
+          isActive
+          blockKey="4-0"
+          saidOn="2026-12-22"
+        />,
+      );
       expect(screen.getByTestId("r-daylog").dataset).toMatchObject({
         date: "2026-12-22",
         act: "true",
+        key: "4-0",
+        said: "2026-12-22",
       });
     });
 

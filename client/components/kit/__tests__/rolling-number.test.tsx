@@ -1,8 +1,11 @@
 // @vitest-environment jsdom
 import React from "react";
+import { StyleSheet, type TextStyle } from "react-native";
 import { screen } from "@testing-library/react";
 
 import { renderComponent } from "../../../../test/utils/render-component";
+import { reactProps } from "../../../../test/utils/react-props";
+import { FontFamily } from "@/constants/theme";
 import { RollingNumber } from "../RollingNumber";
 
 /** What is on screen for anyone who can't see it: the names, not the digits. */
@@ -47,6 +50,23 @@ describe("RollingNumber", () => {
     for (const part of parts) {
       expect(part.getAttribute("maxFontSizeMultiplier")).toBe("1.3");
     }
+  });
+
+  // A digit measured in another weight would be cut or loose in its column.
+  it("draws and measures every part in semibold when it is strong", () => {
+    const face = (e: Element) =>
+      StyleSheet.flatten(reactProps(e as HTMLElement).style as TextStyle)
+        ?.fontFamily;
+    const { container, rerender } = renderComponent(
+      <RollingNumber value={1170.5} decimals={1} strong />,
+    );
+    const parts = [...container.querySelectorAll("*")].filter(
+      (e) => e.children.length === 0 && e.textContent,
+    );
+    expect(parts.length).toBeGreaterThan(8);
+    for (const part of parts) expect(face(part)).toBe(FontFamily.semiBold);
+    rerender(<RollingNumber value={Number.NaN} strong />);
+    expect(face(screen.getByText("–"))).toBe(FontFamily.semiBold);
   });
 
   it("says the words it is given", () => {

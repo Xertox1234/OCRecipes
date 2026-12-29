@@ -74,6 +74,38 @@ describe("picturesOf", () => {
     expect(picture.note).toMatch(/no meals coming up/);
   });
 
+  const dinner = {
+    id: 1,
+    plannedDate: "2027-02-10",
+    mealType: "dinner",
+    name: "Salmon",
+    servings: 1,
+    calories: 500,
+    recipeId: null,
+    imageUrl: null,
+    minutes: null,
+    audience: "self" as const,
+    familyProfileId: null,
+    eaten: false,
+  };
+  it.each([
+    ["was eaten", { eaten: true }, true],
+    ["is one family member's", { audience: "profile" as const }, true],
+    ["was the day before", { plannedDate: "2027-02-09" }, true],
+    ["is still to come", {}, false],
+  ])("counts a week plan's meal that %s", (_, over, none) => {
+    const week = {
+      type: "week_plan" as const,
+      startDate: "2027-02-10",
+      snapshot: { meals: [{ ...dinner, ...over }] },
+    };
+    const [picture] = picturesOf(
+      run([{ ...row, id: "week", asked: ["week_plan"], blocks: [week] }]),
+      String,
+    );
+    expect(picture.note !== null).toBe(none);
+  });
+
   it("shows a refused card and why, and a message with no reply", () => {
     const pictures = picturesOf(
       run(

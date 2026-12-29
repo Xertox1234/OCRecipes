@@ -17,6 +17,8 @@ interface RingProps {
   unit: string;
   spokenUnit?: string;
   size?: number;
+  /** The ring alone, a picture for a row that says the numbers itself. */
+  bare?: boolean;
 }
 
 /**
@@ -31,6 +33,7 @@ export function Ring({
   unit,
   spokenUnit,
   size = 96,
+  bare,
 }: RingProps) {
   const { theme } = useTheme();
   const s = ringState(value, goal);
@@ -43,6 +46,14 @@ export function Ring({
       ? formatStat(value - goal)
       : formatStat(s.remaining);
   const caption = !hasGoal ? "no goal" : `${unit} ${s.over ? "over" : "left"}`;
+  const ring = {
+    size,
+    strokeWidth: Math.max(6, Math.round(size / 12)),
+    progress: s.fraction,
+    trackColor: theme.backgroundTertiary,
+  };
+  // The same colour over the goal: nothing beside it says why it changed.
+  if (bare) return <ProgressRing {...ring} strokeColor={theme.link} />;
   return (
     <View
       accessible
@@ -61,10 +72,7 @@ export function Ring({
       style={styles.wrap}
     >
       <ProgressRing
-        size={size}
-        strokeWidth={Math.max(6, Math.round(size / 12))}
-        progress={s.fraction}
-        trackColor={theme.backgroundTertiary}
+        {...ring}
         strokeColor={s.over ? theme.badgeWarningText : theme.link}
       >
         <View style={styles.centre}>

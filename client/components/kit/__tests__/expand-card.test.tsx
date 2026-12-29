@@ -161,6 +161,12 @@ describe("ExpandCard", () => {
     expect(button("Lemon dal, 340 calories")).toBeDefined();
   });
 
+  it("takes a title of its own making, with words to read for it", () => {
+    draw({ title: <Text>1,170 left</Text>, spoken: "1,170 calories left" });
+    expect(screen.getByText("1,170 left")).toBeTruthy();
+    expect(button("1,170 calories left")).toBeTruthy();
+  });
+
   it("doesn't count a part as seen until it has loaded", () => {
     const parts = (state: ExpandCardPart["state"]) => [{ ...PARTS[0], state }];
     const { all, rerender } = draw({

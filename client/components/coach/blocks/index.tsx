@@ -6,7 +6,7 @@ import type { CardTapControl } from "@shared/schemas/coach-card-taps";
 import ActionCard from "./ActionCard";
 import SuggestionList from "./SuggestionList";
 import InlineChart from "./InlineChart";
-import DayLog from "./DayLog";
+import DayCard from "./DayCard";
 import DayProgress from "./DayProgress";
 import GroceryListCard from "./GroceryListCard";
 import WeekPlan from "./WeekPlan";
@@ -196,11 +196,14 @@ function renderBlock(
       // Asked for by the new home only, but both Coaches read one chat:
       // today's Coach draws a saved one as its own day card.
       return heroCards ? (
-        <DayLog
+        <DayCard
           date={block.date}
           snapshot={block.snapshot}
           canAct={!!isActive}
           onLog={place && (() => keepReply(place.messageId))}
+          cardKey={isActive ? blockKey : undefined}
+          rowRef={rowRef}
+          saidOn={saidOn}
         />
       ) : (
         <DayProgress
