@@ -39,7 +39,8 @@ export interface ExpandCardPart {
 }
 
 interface ExpandCardProps {
-  title: string;
+  /** Its own drawing of the title needs `spoken` too. */
+  title: React.ReactNode;
   /** For a card that saves what its row says: never cut at two lines. */
   wholeTitle?: boolean;
   /** Its own drawing of the line needs `spoken` too. */
@@ -118,17 +119,22 @@ export function ExpandCard({
   };
 
   const words = typeof detail === "string" ? detail : null;
-  const label = spoken ?? [title, words].filter(Boolean).join(", ");
+  const name = typeof title === "string" ? title : null;
+  const label = spoken ?? [name, words].filter(Boolean).join(", ");
   const lead = (
     <View style={[styles.lead, stacked && styles.stacked]}>
       {stacked ? null : picture}
       <View style={!stacked && styles.share}>
-        <ThemedText
-          numberOfLines={stacked || wholeTitle ? undefined : 2}
-          style={styles.title}
-        >
-          {title}
-        </ThemedText>
+        {name === null ? (
+          title
+        ) : (
+          <ThemedText
+            numberOfLines={stacked || wholeTitle ? undefined : 2}
+            style={styles.title}
+          >
+            {name}
+          </ThemedText>
+        )}
         {words ? (
           <ThemedText type="small" style={{ color: theme.textSecondary }}>
             {words}

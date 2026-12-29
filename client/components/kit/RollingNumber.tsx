@@ -8,6 +8,7 @@ import Animated, {
 import { scheduleOnUI } from "react-native-worklets";
 
 import { ThemedText, type ThemedTextProps } from "@/components/ThemedText";
+import { FontFamily } from "@/constants/theme";
 import { formatStat } from "./display-utils";
 import { kitAnimate, useKitMotion } from "./motion";
 import { countPlaces, openPlace, rollingDigit } from "./rolling-number-utils";
@@ -19,6 +20,8 @@ interface RollingNumberProps {
   decimals?: number;
   type?: ThemedTextType;
   color?: string;
+  /** Semibold, for a title. */
+  strong?: boolean;
   /** Read aloud instead of the number ("1,170 calories left"). */
   spoken?: string;
   /** How far the reader's text size may grow it, as on `ThemedText`. */
@@ -38,13 +41,13 @@ type Roll = { from: number; to: number };
  */
 export function RollingNumber(props: RollingNumberProps) {
   if (!Number.isFinite(props.value)) {
-    const { type, color, spoken, maxScale } = props;
+    const { type, color, strong, spoken, maxScale } = props;
     return (
       <ThemedText
         type={type}
         maxScale={maxScale}
         accessibilityLabel={spoken}
-        style={color ? { color } : undefined}
+        style={[color ? { color } : null, strong && styles.strong]}
       >
         {formatStat(props.value)}
       </ThemedText>
@@ -58,6 +61,7 @@ function Rolling({
   decimals = 0,
   type = "body",
   color,
+  strong,
   spoken,
   maxScale,
 }: RollingNumberProps) {
@@ -90,7 +94,8 @@ function Rolling({
 
   const [zero, setZero] = useState(0);
   const [commaWidth, setCommaWidth] = useState(0);
-  const ink = color ? { color } : null;
+  const face = strong && styles.strong;
+  const ink = [color ? { color } : null, face];
 
   return (
     <View
@@ -110,7 +115,7 @@ function Rolling({
           <ThemedText
             type={type}
             maxScale={maxScale}
-            style={styles.digit}
+            style={[styles.digit, face]}
             onLayout={(e) => setZero(e.nativeEvent.layout.width)}
           >
             {"0"}
@@ -118,6 +123,7 @@ function Rolling({
           <ThemedText
             type={type}
             maxScale={maxScale}
+            style={face}
             onLayout={(e) => setCommaWidth(e.nativeEvent.layout.width)}
           >
             {","}
@@ -141,7 +147,7 @@ function Rolling({
                   <ThemedText
                     type={type}
                     maxScale={maxScale}
-                    style={[styles.digit, styles.unseen]}
+                    style={[styles.digit, face, styles.unseen]}
                   >
                     {"0"}
                   </ThemedText>
@@ -236,6 +242,7 @@ const styles = StyleSheet.create({
     // Android's extra room above the first line would shift the wheel.
     includeFontPadding: false,
   },
+  strong: { fontFamily: FontFamily.semiBold },
   unseen: { opacity: 0 },
   measure: {
     position: "absolute",

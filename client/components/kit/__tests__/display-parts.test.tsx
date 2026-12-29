@@ -51,6 +51,14 @@ describe("kit display parts", () => {
     expect(screen.queryByText("kcal left")).toBeNull();
   });
 
+  it("Ring can be a picture alone, for a row that says the numbers", () => {
+    renderComponent(
+      <Ring label="Calories" value={2300} goal={2000} unit="kcal" bare />,
+    );
+    expect(screen.queryByText("300")).toBeNull();
+    expect(screen.queryByRole("progressbar")).toBeNull();
+  });
+
   it("Section titles and KitText titles are headers", () => {
     renderComponent(
       <Section title="Stats">
