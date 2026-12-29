@@ -73,6 +73,8 @@ interface BlockRendererProps {
   /** The message's text — the recipe offer shows it (the chat hides the
    *  bubble under a finder block). */
   messageContent?: string;
+  /** The local day of the reply, for a card that shows what it saved then. */
+  saidOn?: string;
   /** The chat's adjust-card choices by flowId; survives a card remount. */
   adjustChoices?: AdjustChoicesStore;
   /** Fade the block in on mount. Only the live copy of a just-finished
@@ -164,6 +166,7 @@ function renderBlock(
     isActive,
     finder,
     messageContent,
+    saidOn,
     adjustChoices,
     writeCardEdits,
     onWriteCardEdit,
@@ -218,7 +221,15 @@ function renderBlock(
     case "grocery_list":
       // As the week plan: the new home's only.
       return heroCards ? (
-        <GroceryListCard listId={block.listId} snapshot={block.snapshot} />
+        <GroceryListCard
+          listId={block.listId}
+          snapshot={block.snapshot}
+          live={!!isActive}
+          // As the recipe card: an older one remembers nothing.
+          cardKey={isActive ? blockKey : undefined}
+          rowRef={rowRef}
+          saidOn={saidOn}
+        />
       ) : null;
     case "week_progress":
       return <WeekProgress block={block} />;

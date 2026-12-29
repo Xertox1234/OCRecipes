@@ -16,6 +16,7 @@ const CLIENT = join(__dirname, "..", "..");
 /** Files that use white (`theme.buttonText`) with no status fill of their own. */
 const WHITE_TOKEN_ALLOWED = new Set([
   "components/SwipeAction.tsx", // the caller passes the fill
+  "components/SwipeableRow.tsx", // as `SwipeAction`
   "components/profile/ProfileCard.tsx", // spinner over the photo's scrim
   "components/save-button-utils.ts", // names the token for a success fill
   "components/coach/blocks/WeekPlan.tsx", // over a food photo's scrim

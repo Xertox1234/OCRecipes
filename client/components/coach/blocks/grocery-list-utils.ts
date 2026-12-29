@@ -72,17 +72,13 @@ export function cardItems<T extends { id: number; isChecked?: boolean | null }>(
   return items.filter((item) => shown.includes(item));
 }
 
-/** "6 more, 2 of them in the cart"; null when the card shows every item. */
-export function moreItems(
+/** "and 6 more" still to buy, past those shown; null when that is all. */
+export function moreToBuy(
   { bought, total }: GroceryHead,
-  shown: readonly { id: number; isChecked?: boolean | null }[],
+  shown: number,
 ): string | null {
-  const more = total - shown.length;
-  if (more === 0) return null;
-  const inCart = bought - shown.filter((item) => item.isChecked).length;
-  return inCart === 0
-    ? `${more} more`
-    : `${more} more, ${inCart} of them in the cart`;
+  const more = total - bought - shown;
+  return more > 0 ? `and ${more} more` : null;
 }
 
 /** The items by aisle, in the order the server sends them. */

@@ -1,7 +1,9 @@
 /**
- * The Coach's grocery list (Coach v2 Phase 4, step 6): how much is in the cart
- * and the first items still to buy. The new Coach home draws it for a
- * `grocery_list` block, whose saved items stand in until the live list loads.
+ * The Coach's grocery list: one row with how much is in the cart, which opens
+ * to the first items still to buy and to what is in the cart. The new Coach
+ * home draws it for a `grocery_list` block, whose saved items stand in until
+ * the live list loads. Plan:
+ * docs/superpowers/plans/2026-12-28-line-stage-4-the-cards.md, Task 8.
  */
 import React, { useContext, useEffect, useRef, useState } from "react";
 import {
@@ -13,41 +15,74 @@ import {
 } from "react-native";
 
 import { ThemedText } from "@/components/ThemedText";
-import { Button, KitText, SkeletonCard } from "@/components/kit";
+import {
+  Button,
+  ExpandCard,
+  KitText,
+  Row,
+  SkeletonCard,
+  Stack,
+  type ExpandCardPart,
+} from "@/components/kit";
+import { useLocalToday } from "@/hooks/useLocalToday";
 import { useTheme } from "@/hooks/useTheme";
-import { BorderRadius, FontFamily, Spacing } from "@/constants/theme";
+import { FontFamily, Spacing } from "@/constants/theme";
 import type { GroceryListBlock } from "@shared/schemas/coach-blocks";
-import { coachCardSurface } from "./coach-card-style";
+import { CardPressContext } from "../card-press-context";
 import { CoachGroceryContext } from "../coach-grocery-context";
 import GroceryUndoLine from "../GroceryUndoLine";
 import GroceryRows, { ALL_IN_CART } from "../GroceryRows";
-import { cardItems, groceryWords, moreItems } from "./grocery-list-utils";
+import { cardItems, groceryWords, moreToBuy } from "./grocery-list-utils";
+import { sayAsOfReply } from "./living-caption-utils";
 import { useGroceryListView, useSayFailed } from "./useLivingCards";
 import { stackCardRow } from "./write-cards/write-card-utils";
 
 const FAILED = "Your list didn't load.";
 const DELETED = "This list was deleted.";
+const EMPTY = "This list is empty.";
 const NEXT_ITEMS_MS = 1500;
+const NONE: number[] = [];
 
 interface Props {
   listId: number;
   /** The items saved with the Coach's reply. */
   snapshot?: GroceryListBlock["snapshot"];
+  /** On the newest reply; an older one is drawn once it was opened. */
+  live?: boolean;
+  cardKey?: string;
+  rowRef?: React.Ref<ViewInstance>;
+  /** The local day of the reply. */
+  saidOn?: string;
 }
 
-export default function GroceryListCard({ listId, snapshot }: Props) {
-  const { theme } = useTheme();
-  // Beside each other at the accessibility text sizes, a name and its amount
-  // would each be a few letters wide.
-  const stacked = stackCardRow(useWindowDimensions().fontScale);
+export default function GroceryListCard({
+  listId,
+  snapshot,
+  live: newest = true,
+  cardKey,
+  rowRef,
+  saidOn,
+}: Props) {
   const { head, items, status, failed, retry } = useGroceryListView(
     listId,
     snapshot,
   );
+  const today = useLocalToday();
   // The items here when one was last touched (`cardItems`).
-  const [held, setHeld] = useState<number[]>([]);
+  const [held, setHeld] = useState(NONE);
+  // Put back from "Got it" a moment ago: still there, so none slides under
+  // the next tap.
+  const [putBack, setPutBack] = useState(NONE);
   const home = useContext(CoachGroceryContext);
+  const onPressed = useContext(CardPressContext);
   const openRef = useRef<ViewInstance>(null);
+  const undoRef = useRef<ViewInstance>(null);
+  // The item last removed here, not on another card of the same list or in the
+  // full one.
+  const removedHere = useRef<number | null>(null);
+  const onRemove = (itemId: number) => {
+    removedHere.current = itemId;
+  };
   useSayFailed(status, status === "deleted" ? DELETED : FAILED);
   // Every row held is ticked: name the ones to move on to, after a moment to
   // put a wrong tap right.
@@ -60,114 +95,199 @@ export default function GroceryListCard({ listId, snapshot }: Props) {
   useEffect(() => {
     if (!next) return;
     const timer = setTimeout(() => {
-      setHeld([]);
+      setHeld(NONE);
       AccessibilityInfo.announceForAccessibility(`Next: ${next}`);
     }, NEXT_ITEMS_MS);
     return () => clearTimeout(timer);
   }, [next]);
-  const card = [styles.card, coachCardSurface(theme)];
+  useEffect(() => {
+    if (putBack.length === 0) return;
+    const timer = setTimeout(() => setPutBack(NONE), NEXT_ITEMS_MS);
+    return () => clearTimeout(timer);
+  }, [putBack]);
 
-  if (status === "deleted") {
-    return (
-      <View style={card}>
-        <KitText>{DELETED}</KitText>
-      </View>
-    );
-  }
+  // Under the card, it would come up behind the message line.
+  const undo = home?.removal.undo;
+  const undoHere = undo?.listId === listId ? undo : null;
+  useEffect(() => {
+    if (!undoHere?.items.some((item) => item.id === removedHere.current))
+      return;
+    removedHere.current = null;
+    if (undoRef.current) onPressed?.(undoRef.current, undoRef.current);
+  }, [undoHere, onPressed]);
 
   const tryAgain = failed ? (
-    <Button variant="outline" size="compact" onSecondary onPress={retry}>
+    <Button variant="outline" size="compact" onPress={retry}>
       Try again
     </Button>
   ) : null;
 
+  if (status === "deleted") {
+    return <ExpandCard title={DELETED} parts={[]} rowRef={rowRef} />;
+  }
   if (!head) {
     return status === "failed" ? (
-      <View style={card}>
-        <KitText>{FAILED}</KitText>
-        {tryAgain}
-      </View>
+      <ExpandCard
+        title={FAILED}
+        parts={[]}
+        rowRef={rowRef}
+        actions={tryAgain}
+      />
     ) : (
       <SkeletonCard label="Loading your grocery list" lines={3} />
     );
   }
 
-  const live = items && cardItems(items, held);
-  const saved = live ? [] : cardItems(snapshot?.items ?? []);
-  const shown = live ?? saved;
-  const more = moreItems(head, shown);
+  const left = head.total - head.bought;
+  const toBuy = items && cardItems(items, held);
+  const saved = toBuy ? [] : cardItems(snapshot?.items ?? []);
+  const more = moreToBuy(
+    head,
+    toBuy ? toBuy.filter((item) => !item.isChecked).length : saved.length,
+  );
+  const inCart = items?.filter(
+    (item) => item.isChecked || putBack.includes(item.id),
+  );
+  const parts: ExpandCardPart[] =
+    head.total === 0
+      ? []
+      : [
+          {
+            id: "to-buy",
+            title: "To buy",
+            count: String(left),
+            content: (
+              <>
+                {toBuy && toBuy.length > 0 ? (
+                  <GroceryRows
+                    inCard
+                    listId={listId}
+                    items={toBuy}
+                    left={left}
+                    onRemove={onRemove}
+                    onTouched={() => {
+                      setHeld(toBuy.map((item) => item.id));
+                      home?.removal.dismissUndo();
+                    }}
+                  />
+                ) : null}
+                {saved.length > 0 ? <SavedItems items={saved} /> : null}
+                {(toBuy ?? saved).length === 0 && left === 0 ? (
+                  <KitText>{ALL_IN_CART}</KitText>
+                ) : null}
+                {more ? <KitText variant="secondary">{more}</KitText> : null}
+              </>
+            ),
+          },
+          {
+            id: "got-it",
+            title: "Got it",
+            count: String(head.bought),
+            // The reply saved only what was still to buy.
+            state: items ? "ready" : failed ? "failed" : "loading",
+            onRetry: retry,
+            content: inCart ? (
+              <>
+                {/* Also with no rows: it holds the choices of an amount. */}
+                <GroceryRows
+                  inCard
+                  listId={listId}
+                  items={inCart}
+                  left={left}
+                  onRemove={onRemove}
+                  onTouched={() => {
+                    setHeld(NONE);
+                    setPutBack(inCart.map((item) => item.id));
+                    home?.removal.dismissUndo();
+                  }}
+                />
+                {inCart.length === 0 ? (
+                  <KitText>Nothing is in the cart yet.</KitText>
+                ) : null}
+              </>
+            ) : null,
+          },
+        ];
+
+  const caption =
+    status === "stale"
+      ? "This may be out of date."
+      : status === "reply" &&
+          (failed || (saidOn !== undefined && sayAsOfReply(saidOn, today)))
+        ? "As of the Coach's reply"
+        : null;
   return (
-    <View style={card} testID="grocery-list">
-      <View style={[styles.head, stacked && styles.stacked]}>
-        <ThemedText
-          type="h4"
-          accessibilityRole="header"
-          style={stacked ? undefined : styles.share}
-        >
-          {head.title}
-        </ThemedText>
-        {head.total > 0 ? (
-          <KitText variant="secondary">
-            {`${head.bought} of ${head.total} in the cart`}
-          </KitText>
-        ) : null}
-      </View>
-      {live && live.length > 0 ? (
-        <GroceryRows
-          listId={listId}
-          items={live}
-          left={head.total - head.bought}
-          onTouched={() => {
-            setHeld(live.map((item) => item.id));
-            home?.removal.dismissUndo();
-          }}
-        />
-      ) : null}
-      {saved.length > 0 ? (
-        <View style={[styles.rows, { backgroundColor: theme.surface }]}>
-          {saved.map((item, i) => (
-            <SavedItem
-              key={item.id}
-              item={item}
-              first={i === 0}
-              stacked={stacked}
-            />
-          ))}
-        </View>
-      ) : null}
-      {shown.length === 0 ? (
-        <KitText>
-          {head.total > 0 ? ALL_IN_CART : "This list is empty."}
-        </KitText>
-      ) : more ? (
-        <KitText variant="secondary">{more}</KitText>
-      ) : null}
-      {status === "reply" ? (
-        <KitText variant="caption">{"As of the Coach's reply"}</KitText>
-      ) : null}
-      {status === "stale" ? (
-        <KitText variant="caption">This may be out of date.</KitText>
-      ) : null}
-      <GroceryUndoLine listId={listId} />
-      {tryAgain}
-      {home ? (
-        <Button
-          ref={openRef}
-          size="compact"
-          onPress={() => {
-            // Not to read its next items out from behind the full list.
-            setHeld([]);
-            home.open(listId, openRef);
-          }}
-        >
-          Open the full list
-        </Button>
-      ) : null}
+    <View testID="grocery-list">
+      <ExpandCard
+        title={head.title}
+        detail={
+          head.total === 0
+            ? EMPTY
+            : `${head.bought} of ${head.total} in the cart`
+        }
+        parts={parts}
+        cardKey={cardKey}
+        start={newest ? "row" : "headings"}
+        rowRef={rowRef}
+        onOpenChange={onPressed ?? undefined}
+        aboveActions={
+          caption || undoHere ? (
+            <Stack gap="xs">
+              {caption ? <KitText variant="caption">{caption}</KitText> : null}
+              <View ref={undoRef} collapsable={false}>
+                <GroceryUndoLine listId={listId} />
+              </View>
+            </Stack>
+          ) : null
+        }
+        actions={
+          tryAgain || home ? (
+            <Row wrap>
+              {tryAgain}
+              {home ? (
+                <Button
+                  ref={openRef}
+                  size="compact"
+                  onPress={() => {
+                    // Not to read its next items out from behind the full list.
+                    setHeld(NONE);
+                    home.open(listId, openRef);
+                  }}
+                >
+                  Open the full list
+                </Button>
+              ) : null}
+            </Row>
+          ) : null
+        }
+      />
     </View>
   );
 }
 
 /** Not to be changed: the list may be different by now. */
+function SavedItems({
+  items,
+}: {
+  items: GroceryListBlock["snapshot"]["items"];
+}) {
+  // Beside each other at the accessibility text sizes, a name and its amount
+  // would each be a few letters wide.
+  const stacked = stackCardRow(useWindowDimensions().fontScale);
+  return (
+    <View>
+      {items.map((item, i) => (
+        <SavedItem
+          key={item.id}
+          item={item}
+          first={i === 0}
+          stacked={stacked}
+        />
+      ))}
+    </View>
+  );
+}
+
 function SavedItem({
   item,
   first,
@@ -205,15 +325,12 @@ function SavedItem({
 }
 
 const styles = StyleSheet.create({
-  card: { padding: Spacing.lg, gap: Spacing.md, marginTop: Spacing.sm },
-  head: { flexDirection: "row", alignItems: "baseline", gap: Spacing.sm },
   share: { flex: 1 },
   stacked: {
     flexDirection: "column",
     alignItems: "flex-start",
     gap: Spacing.xs,
   },
-  rows: { borderRadius: BorderRadius.xs, overflow: "hidden" },
   divided: { borderTopWidth: StyleSheet.hairlineWidth },
   item: {
     flexDirection: "row",

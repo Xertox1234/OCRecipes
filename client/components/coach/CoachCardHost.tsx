@@ -75,6 +75,7 @@ function CoachCardHostInner({
   finderPaused,
   adjustChoices,
   askText = null,
+  saidOn,
 }: {
   messageId: number;
   blocks: readonly CoachBlock[];
@@ -104,6 +105,8 @@ function CoachCardHostInner({
   adjustChoices: AdjustChoicesStore;
   /** The question this reply answered, for a closed card's "Ask again". */
   askText?: string | null;
+  /** The local day of the reply, "2026-12-28". */
+  saidOn?: string;
 }) {
   const [opened, setOpened] = useState<ReadonlySet<number>>(new Set());
   // The receipt a screen reader was on is replaced by the card: follow it.
@@ -153,6 +156,7 @@ function CoachCardHostInner({
         messageId={messageId}
         blockIndex={places?.[index] ?? index}
         messageContent={content}
+        saidOn={saidOn}
         // A search button is one use: off as soon as an answer is on its way.
         isActive={
           active &&
@@ -286,6 +290,7 @@ export const CoachCardHost = memo(
     prev.onWriteCardEdit === next.onWriteCardEdit &&
     prev.adjustChoices === next.adjustChoices &&
     prev.askText === next.askText &&
+    prev.saidOn === next.saidOn &&
     // Only a reply with a search card draws from the finder; "Ask again"
     // waits for a voice call too.
     (prev.finder === next.finder || !hasFinderCard(next.blocks)) &&

@@ -703,6 +703,7 @@ describe("the plan card in the new home", () => {
     renderComponent(<Home block={plan} />);
     fireEvent.click(row(/^Thu.*Tomato pasta/));
     fireEvent.click(row(/^Remove Tomato pasta$/));
+    expect(row(/^Meals, 1$/)).toBeTruthy();
     expect(row(/^Bean chili, Dinner Wed/)).toBeTruthy();
     expect(row(/^Add 1 dinner to plan$/)).toBeTruthy();
     fireEvent.click(row(/^Add back Tomato pasta$/));
@@ -740,9 +741,9 @@ describe("the plan card in the new home", () => {
               lists: [{ id: 7, title: "Weekly shop" }],
               defaultListId: 7,
               newListName: "This week",
-              ingredients: rows.map(() => []),
+              ingredients: {},
             },
-          } as unknown as PlanCardPayload,
+          },
         }}
       />,
     );
@@ -845,6 +846,7 @@ describe("the other save cards in the new home", () => {
     unit: null,
     held: null,
     all: false,
+    expiresInDays: null,
   });
   it.each<[string, Partial<WriteCardBlock>]>([
     [
@@ -853,7 +855,7 @@ describe("the other save cards in the new home", () => {
         kind: "pantry",
         payload: {
           rows: [pantryRow("add", "eggs"), pantryRow("remove", "milk")],
-        } as unknown as WriteCardBlock["payload"],
+        },
       },
     ],
     [
@@ -878,6 +880,21 @@ describe("the other save cards in the new home", () => {
   ])("opens at %s", (part, over) => {
     renderComponent(<Home block={card(over)} />);
     expect(row(part).getAttribute("aria-expanded")).toBe("true");
+  });
+
+  it("counts only the pantry changes still ticked", () => {
+    renderComponent(
+      <Home
+        block={card({
+          kind: "pantry",
+          payload: {
+            rows: [pantryRow("add", "eggs"), pantryRow("remove", "milk")],
+          },
+        })}
+      />,
+    );
+    fireEvent.click(screen.getByRole("checkbox", { name: /milk/ }));
+    expect(row("Changes, 1")).toBeTruthy();
   });
 
   it("is a row alone for a person with no allergies", () => {
