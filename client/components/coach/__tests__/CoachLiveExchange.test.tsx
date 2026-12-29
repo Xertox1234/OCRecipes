@@ -29,7 +29,9 @@ describe("CoachLiveExchange", () => {
   it("holds a finished reply's words until they are saved", () => {
     renderComponent(exchange("Here you go"));
     expect(screen.getByText("Here you go")).toBeTruthy();
-    expect(lines()).toEqual([]);
+    // Under them, flat, until then.
+    expect(lines()).toEqual(["flat"]);
+    expect(screen.queryByText("Thinking")).toBeNull();
   });
 
   it("draws the reply as its saved copy will be, first sentence first", () => {
@@ -126,7 +128,7 @@ describe("CoachLiveExchange", () => {
         }),
       ),
     );
-    expect(lines()).toEqual([]);
+    expect(lines()).toEqual(["jar"]);
     expect(screen.getByText("Let me look.")).toBeTruthy();
     expect(screen.getByText("Checking your pantry")).toBeTruthy();
   });
@@ -134,10 +136,12 @@ describe("CoachLiveExchange", () => {
   it("holds the place of each card that is coming until it is saved", () => {
     const store = createStreamTextStore({
       content: "Here is your day",
-      pendingSlots: ["trail", "tall", null, "short"],
+      pendingSlots: ["trail", "tall", null, "row"],
     });
     const { rerender } = renderComponent(streaming(store));
     expect(screen.getAllByTestId("pending-card-outline")).toHaveLength(2);
+    // The line is the first of them now.
+    expect(lines()).toEqual([]);
     rerender(
       <CoachLiveExchange
         sentText="What can I cook?"
@@ -149,6 +153,33 @@ describe("CoachLiveExchange", () => {
       />,
     );
     expect(screen.getAllByTestId("pending-card-outline")).toHaveLength(2);
+  });
+
+  it("is one line from the question to the card", () => {
+    const store = createStreamTextStore();
+    renderComponent(streaming(store));
+    const line = screen.getByTestId("line").parentElement!.parentElement!;
+    act(() => store.setStatus("Looking up eggs…", "lookup_nutrition"));
+    act(() => store.setContent("Two eggs"));
+    expect(screen.getAllByTestId("line")).toHaveLength(1);
+    expect(line.contains(screen.getByTestId("line"))).toBe(true);
+    act(() => store.setPendingSlots(["tall"]));
+    // The same view: that is what lets it travel.
+    expect(screen.getByTestId("pending-card-outline")).toBe(line);
+  });
+
+  it("starts again for the next question", () => {
+    const store = createStreamTextStore({
+      content: "Two eggs",
+      pendingSlots: ["tall"],
+    });
+    renderComponent(streaming(store));
+    act(() => {
+      store.setContent("");
+      store.setPendingSlots([]);
+    });
+    expect(lines()).toEqual(["flat"]);
+    expect(screen.queryByTestId("pending-card-outline")).toBeNull();
   });
 
   it("holds none for a photo, whose line is up", () => {

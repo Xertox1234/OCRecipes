@@ -188,13 +188,29 @@ export function chatBlockRiseEntrance(delayMs: number) {
     });
 }
 
-/** A Coach card's outline, shown under the reply until the card's saved copy
- *  is in the chat (roadmap C4; see
- *  `client/components/coach/CoachLiveExchange.tsx`). Heights are near each
- *  size's cards as seen on the iOS simulator (a saved food receipt 62, the
- *  day card 197, a food card waiting for Save about 250); not exact. */
+/** What the Coach's line opens into: the outline of the card to come
+ *  (roadmap C4; `client/components/coach/OneLine.tsx`). base: the padding and
+ *  the line itself. words: at the phone's normal text size. picture: what
+ *  stands beside the words. A row is exact; the others are near each size's
+ *  cards as seen on the iOS simulator (2026-12-29: chart 152, goals 183, the
+ *  day's progress 206, the week's panel 246). */
 export const pendingCardOutline = {
-  heights: { short: 64, medium: 150, tall: 210 },
+  row: { base: 26, words: 44, picture: 0 },
+  pictureRow: { base: 26, words: 44, picture: 60 },
+  ringRow: { base: 26, words: 44, picture: 52 },
+  medium: { base: 26, words: 124, picture: 0 },
+  tall: { base: 26, words: 184, picture: 0 },
+} as const;
+
+/** The one line of a Coach exchange (`client/components/coach/OneLine.tsx`,
+ *  `CardLanding.tsx`). restMs: the first words have surely pushed it down by
+ *  then. color*: its own colour until it is seen to open, then the card's
+ *  outline. landMs: the card fading in over that outline. */
+export const oneLineMotion = {
+  restMs: 500,
+  colorDelayMs: 350,
+  colorMs: 700,
+  landMs: 200,
 } as const;
 
 /** How a streamed Coach reply is revealed (see

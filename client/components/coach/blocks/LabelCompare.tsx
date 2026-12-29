@@ -92,7 +92,7 @@ const LabelCompare = React.memo(function LabelCompare({ block }: Props) {
 export default LabelCompare;
 
 const styles = StyleSheet.create({
-  container: { padding: 12, marginTop: 8 },
+  container: { padding: 12 },
   row: { flexDirection: "row", alignItems: "flex-start" },
   dataRow: {
     borderTopWidth: StyleSheet.hairlineWidth,

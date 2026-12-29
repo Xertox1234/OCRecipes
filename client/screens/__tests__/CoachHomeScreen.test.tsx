@@ -253,6 +253,7 @@ const {
       onRestAtEnd: () => void;
       extraData: object;
       footer: React.ReactNode;
+      landedId: number | null;
       past?: { startAt: object; onLoadNewer: () => void; onEnd: () => void };
       onLoadOlder: () => void;
       onTopDayChange: (day: string | null) => void;
@@ -1050,6 +1051,37 @@ describe("CoachHomeScreen: under a reply", () => {
     });
   });
 
+  it("tells the list which saved reply takes over from the exchange", () => {
+    const { rerender } = draw();
+    turn.sentText = "and now?";
+    rerender(<CoachHomeScreen />);
+    expect(list.props.footer).not.toBeNull();
+    expect(list.props.landedId).toBeNull();
+    turn.sentText = null;
+    const saved = { ...reply, id: 8 };
+    timeline.value = {
+      ...loaded,
+      data: {
+        pages: [
+          { messages: [saved, { ...asked, id: 7 }, answer, asked, reply] },
+        ],
+      },
+    };
+    rerender(<CoachHomeScreen />);
+    expect(list.props.footer).toBeNull();
+    expect(list.props.landedId).toBe(8);
+  });
+
+  it("names none when no reply came of it", () => {
+    const { rerender } = draw();
+    turn.sentText = "and now?";
+    rerender(<CoachHomeScreen />);
+    turn.sentText = null;
+    rerender(<CoachHomeScreen />);
+    expect(list.props.footer).toBeNull();
+    expect(list.props.landedId).toBeNull();
+  });
+
   it("draws the newest reply big until something is asked, and redraws the rows", () => {
     const { drawRows, rerender } = draw();
     expect(drawRows().newest).toBe(true);
@@ -1598,9 +1630,9 @@ describe("CoachHomeScreen: the calendar", () => {
     fireEvent.click(pill());
     const read = await focusedBy(() => calendar.props?.onGo("2026-12-22"));
     expect(read).toEqual(["Menu"]);
-    expect(say).toHaveBeenCalledExactlyOnceWith("Back to today", {
-      queue: true,
-    });
+    // The chat's AI notice can be read out in the same moment.
+    const back = say.mock.calls.filter(([text]) => text === "Back to today");
+    expect(back).toEqual([["Back to today", { queue: true }]]);
     say.mockRestore();
   });
 

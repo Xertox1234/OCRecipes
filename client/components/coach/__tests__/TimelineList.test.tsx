@@ -6,10 +6,12 @@ import { renderComponent } from "../../../../test/utils/render-component";
 import { TimelineList, type TimelineListHandle } from "../TimelineList";
 import type { TimelineRow } from "../timeline-utils";
 
-// A plain stand-in for the list: renders every row in order, plus the footer.
+// A plain stand-in for the list: renders every row in order.
 const listProps = vi.hoisted(() => ({
   current: {} as Record<string, unknown>,
 }));
+/** A row the list still draws, though it is not among its rows any more. */
+const held = vi.hoisted(() => ({ row: null as React.ReactNode }));
 /** The phone's list: what is laid out in it, and where it is scrolled to. */
 const phone = vi.hoisted(() => ({
   scrollTop: 0,
@@ -64,7 +66,6 @@ vi.mock("@legendapp/list/react-native", () => ({
     ref?: React.Ref<object>;
     data: TimelineRow[];
     renderItem: (i: { item: TimelineRow; index: number }) => React.ReactNode;
-    ListFooterComponent?: React.ReactNode;
   }) => {
     listProps.current = props;
     React.useImperativeHandle(props.ref, () => ({
@@ -85,7 +86,7 @@ vi.mock("@legendapp/list/react-native", () => ({
         {props.data.map((item, index) => (
           <div key={item.key}>{props.renderItem({ item, index })}</div>
         ))}
-        {props.ListFooterComponent}
+        {held.row}
       </div>
     );
   },
@@ -211,6 +212,87 @@ describe("TimelineList", () => {
       maintainScrollAtEnd: true,
       initialScrollAtEnd: true,
       onStartReached: onLoadOlder,
+    });
+  });
+
+  describe("the exchange on its way", () => {
+    const answered: TimelineRow[] = [
+      ...rows,
+      {
+        kind: "message",
+        key: "msg-2",
+        day: "2026-12-15",
+        message: {
+          id: 2,
+          conversationId: 7,
+          role: "assistant",
+          content: "hi",
+          createdAt: "x",
+        },
+      },
+    ];
+    const at = (
+      footer: React.ReactElement | null,
+      given = rows,
+      landedId: number | null = null,
+    ) => (
+      <TimelineList
+        rows={given}
+        renderMessage={(row) => <span>{row.message.content}</span>}
+        footer={footer}
+        landedId={landedId}
+        onLoadOlder={vi.fn()}
+        onAwayFromEndChange={vi.fn()}
+        onTopDayChange={vi.fn()}
+      />
+    );
+    const keys = () =>
+      (listProps.current.data as { key: string }[]).map((r) => r.key);
+
+    it("is the list's own last row, on the newest day, and stays drawn", () => {
+      renderComponent(at(<span>on its way</span>));
+      expect(keys()).toEqual(["day-2026-12-15", "msg-1", "live-0"]);
+      expect(listProps.current.data).toMatchObject([
+        {},
+        {},
+        { kind: "live", day: "2026-12-15" },
+      ]);
+      // Scrolled away, it would start over when it comes back.
+      expect(listProps.current.alwaysRender).toEqual({ bottom: 1 });
+    });
+
+    it("gives its place in the list to the saved reply, which keeps it", () => {
+      const { rerender } = renderComponent(at(<span>on its way</span>));
+      rerender(at(null, answered, 2));
+      expect(keys()).toEqual(["day-2026-12-15", "msg-1", "live-0"]);
+      expect(screen.getByText("hi")).toBeDefined();
+      expect(screen.queryByText("on its way")).toBeNull();
+      rerender(at(null, answered, null));
+      expect(keys()).toEqual(["day-2026-12-15", "msg-1", "live-0"]);
+      // The next exchange has a place of its own.
+      rerender(at(<span>the next</span>, answered, null));
+      expect(keys()).toEqual(["day-2026-12-15", "msg-1", "live-0", "live-1"]);
+    });
+
+    it("has the list guess a question's height from questions alone", () => {
+      renderComponent(at(null, answered));
+      const typeOf = listProps.current.getItemType as (r: unknown) => string;
+      expect(answered.map(typeOf)).toEqual(["day", "user", "assistant"]);
+    });
+
+    it("is drawn as it was until the list has let its row go", () => {
+      const { rerender } = renderComponent(at(<span>on its way</span>));
+      const { renderItem, data } = listProps.current as {
+        renderItem: (i: { item: unknown }) => React.ReactElement;
+        data: unknown[];
+      };
+      // The list draws its rows a step after the screen has changed them.
+      held.row = renderItem({ item: data[2] });
+      rerender(at(<span>on its way</span>));
+      expect(screen.getAllByText("on its way")).toHaveLength(2);
+      rerender(at(null, answered, 2));
+      expect(screen.getAllByText("on its way")).toHaveLength(1);
+      held.row = null;
     });
   });
 

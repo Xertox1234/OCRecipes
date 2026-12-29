@@ -80,7 +80,7 @@ const SuggestionList = React.memo(function SuggestionList({
 export default SuggestionList;
 
 const styles = StyleSheet.create({
-  container: { marginTop: 8, overflow: "hidden" },
+  container: { overflow: "hidden" },
   item: { flexDirection: "row", alignItems: "center", padding: 10 },
   itemContent: { flex: 1 },
   itemTitle: {

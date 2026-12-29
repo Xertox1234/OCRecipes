@@ -279,7 +279,6 @@ export default LayoutPanel;
 const styles = StyleSheet.create({
   container: {
     padding: Spacing.md,
-    marginTop: Spacing.sm,
     gap: Spacing.md,
   },
   title: { fontFamily: FontFamily.semiBold, fontSize: 13, fontWeight: "600" },

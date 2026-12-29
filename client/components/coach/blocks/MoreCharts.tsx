@@ -263,7 +263,7 @@ export const HeatmapChart = React.memo(function HeatmapChart({ block }: Props) {
 });
 
 const styles = StyleSheet.create({
-  container: { padding: 12, marginTop: 8 },
+  container: { padding: 12 },
   title: {
     fontFamily: FontFamily.semiBold,
     fontSize: 13,

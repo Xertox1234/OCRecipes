@@ -1,6 +1,12 @@
 import { describe, it, expect } from "vitest";
 import type { CoachBlock } from "@shared/schemas/coach-blocks";
-import { NO_PENDING_SLOTS, pendingSlots } from "../pending-card-utils";
+import type { WriteCardBlock } from "@shared/schemas/coach-write-cards";
+import {
+  NO_PENDING_SLOTS,
+  outlineFor,
+  outlineHeight,
+  pendingSlots,
+} from "../pending-card-utils";
 
 const trail = { type: "checked_trail", items: ["today's log"] } as CoachBlock;
 const quickReplies = {
@@ -9,15 +15,58 @@ const quickReplies = {
 } as CoachBlock;
 const block = (type: string) => ({ type }) as unknown as CoachBlock;
 
-it.each(["day_log", "week_plan", "grocery_list", "composed_card"])(
-  "holds a tall place for %s",
+const recipe = (type: string, imageUrl: string | null) =>
+  ({ type, recipe: { imageUrl } }) as unknown as CoachBlock;
+const writeCard = (
+  status: string,
+  kind: WriteCardBlock["kind"] = "allergy",
+  payload: object = { allergen: "milk" },
+) => ({ type: "write_card", status, kind, payload }) as unknown as CoachBlock;
+
+// On the newest reply these come closed, as one row.
+it.each(["week_plan", "week_progress", "grocery_list"])(
+  "holds a row's place for %s",
   (type) => {
-    expect(pendingSlots([{ type } as unknown as CoachBlock])).toEqual(["tall"]);
+    expect(pendingSlots([block(type)])).toEqual(["row"]);
   },
 );
 
-it("holds a recipe's place for the user's own recipe", () => {
-  expect(pendingSlots([block("my_recipe")])).toEqual(["short"]);
+it("holds room for the ring in the day's row", () => {
+  expect(pendingSlots([block("day_log")])).toEqual(["ringRow"]);
+  expect(outlineHeight("ringRow", 1)).toBe(78);
+});
+
+it.each(["recipe_card", "my_recipe"])(
+  "holds room for the picture in the row of a %s that has one",
+  (type) => {
+    expect(
+      pendingSlots([recipe(type, null), recipe(type, "/lemon.jpg")]),
+    ).toEqual(["row", "pictureRow"]);
+  },
+);
+
+describe("outlineHeight", () => {
+  it("grows with the words", () => {
+    expect(outlineHeight("row", 1)).toBe(70);
+    expect(outlineHeight("row", 2)).toBe(114);
+  });
+
+  it("is never less than the picture beside them", () => {
+    expect(outlineHeight("pictureRow", 1)).toBe(86);
+    expect(outlineHeight("pictureRow", 2)).toBe(114);
+  });
+});
+
+describe("outlineFor", () => {
+  it("is the card's own slot", () => {
+    expect(outlineFor(block("grocery_list"))).toBe("row");
+  });
+
+  it("is null for what never had one", () => {
+    expect(outlineFor(trail)).toBeNull();
+    expect(outlineFor(quickReplies)).toBeNull();
+    expect(outlineFor(block("recipe_results"))).toBeNull();
+  });
 });
 
 describe("pendingSlots", () => {
@@ -30,44 +79,37 @@ describe("pendingSlots", () => {
   });
 
   it("sizes each card kind", () => {
-    expect(
-      pendingSlots([
-        block("action_card"),
-        block("commitment_card"),
-        block("recipe_card"),
-        block("inline_chart"),
-        block("label_compare"),
-        block("day_progress"),
-        block("suggestion_list"),
-        block("meal_plan_card"),
-        block("week_progress"),
-        block("weekly_report"),
-        block("layout_panel"),
-      ]),
-    ).toEqual([
-      "short",
-      "short",
-      "short",
-      "medium",
-      "medium",
-      "tall",
-      "tall",
-      "tall",
-      "tall",
-      "tall",
-      "tall",
-    ]);
+    const sizes = {
+      action_card: "row",
+      commitment_card: "medium",
+      inline_chart: "medium",
+      label_compare: "medium",
+      day_progress: "tall",
+      suggestion_list: "tall",
+      meal_plan_card: "tall",
+      weekly_report: "tall",
+      layout_panel: "tall",
+      composed_card: "tall",
+    };
+    expect(pendingSlots(Object.keys(sizes).map(block))).toEqual(
+      Object.values(sizes),
+    );
   });
 
-  // A card waiting for Save is a full form; one the Coach saved at once
-  // (a small food log) arrives already folded to its one-line receipt.
-  it("sizes a write card by whether it is still waiting for Save", () => {
-    const card = (status: string) =>
-      ({ type: "write_card", status }) as unknown as CoachBlock;
-    expect(pendingSlots([card("live"), card("saved")])).toEqual([
-      "tall",
-      "short",
-    ]);
+  // It opens at what has to be seen before Save, unless its row says it all.
+  it("sizes a save card by how it starts", () => {
+    const eggs = {
+      items: [{ name: "Egg", count: 2, calories: 90 }],
+      mealType: "breakfast",
+      date: "2026-12-29",
+    };
+    expect(pendingSlots([writeCard("live")])).toEqual(["tall"]);
+    expect(pendingSlots([writeCard("live", "food", eggs)])).toEqual(["row"]);
+  });
+
+  // Saved at once, it is a line with no outline: the line has no box to become.
+  it("holds no place for what is saved already", () => {
+    expect(pendingSlots([writeCard("saved")])).toBe(NO_PENDING_SLOTS);
   });
 
   // The saved message draws finder blocks; onDone drops them from the

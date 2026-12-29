@@ -78,7 +78,7 @@ const WeeklyReportCard = React.memo(function WeeklyReportCard({
 export default WeeklyReportCard;
 
 const styles = StyleSheet.create({
-  container: { padding: 12, marginTop: 8, gap: 6 },
+  container: { padding: 12, gap: 6 },
   eyebrow: {
     fontFamily: FontFamily.semiBold,
     fontSize: 11,

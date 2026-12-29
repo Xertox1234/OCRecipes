@@ -192,7 +192,7 @@ export function topVisibleDay(
 
 /** The messages on screen, by id. */
 export function visibleMessageIds(
-  visible: readonly { item: TimelineRow | { kind: "notice" } }[],
+  visible: readonly { item: TimelineRow | { kind: "notice" | "live" } }[],
 ): ReadonlySet<number> {
   const ids = new Set<number>();
   for (const { item } of visible) {

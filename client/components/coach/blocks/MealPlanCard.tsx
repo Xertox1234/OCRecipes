@@ -95,7 +95,7 @@ const MealPlanCard = React.memo(function MealPlanCard({
 export default MealPlanCard;
 
 const styles = StyleSheet.create({
-  container: { marginTop: 8, overflow: "hidden" },
+  container: { overflow: "hidden" },
   header: {
     flexDirection: "row",
     justifyContent: "space-between",

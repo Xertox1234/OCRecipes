@@ -9,6 +9,7 @@ import {
   withSpring,
   withTiming,
   type AnimationCallback,
+  type LayoutAnimationFunction,
   type WithSpringConfig,
 } from "react-native-reanimated";
 
@@ -90,6 +91,42 @@ const MORPH_REDUCED = buildMorphTransitions(true);
  */
 export function morphTransitions(reducedMotion: boolean) {
   return reducedMotion ? MORPH_REDUCED : MORPH_FULL;
+}
+
+/**
+ * How the Coach's one line (`OneLine`) moves inside its own box: it settles as
+ * it goes from drawing to drawing, and opens with the `morph` spring as it
+ * becomes a card's outline. The box itself has no glide, so new words carry the
+ * line at once; one glide for both would trail behind the words, over them.
+ * `lift`: how far the first words push the box down as they appear, taken off
+ * the start so that the line leaves from where it was seen. Under Reduce Motion
+ * it is simply there.
+ */
+export function lineGlide(
+  reducedMotion: boolean,
+  lift: number,
+): LayoutAnimationFunction | undefined {
+  if (reducedMotion) return undefined;
+  return (v) => {
+    "worklet";
+    const opens = v.targetHeight !== v.currentHeight;
+    const spring = opens ? KIT_SPRINGS.morph : KIT_SPRINGS.settle;
+    const pushed = !opens && v.targetOriginY < v.currentOriginY ? lift : 0;
+    return {
+      initialValues: {
+        originX: v.currentOriginX,
+        originY: v.currentOriginY - pushed,
+        width: v.currentWidth,
+        height: v.currentHeight,
+      },
+      animations: {
+        originX: withSpring(v.targetOriginX, spring),
+        originY: withSpring(v.targetOriginY, spring),
+        width: withSpring(v.targetWidth, spring),
+        height: withSpring(v.targetHeight, spring),
+      },
+    };
+  };
 }
 
 const DOCK_EXIT = FadeOut.duration(MORPH_FADE_OUT_MS).reduceMotion(
