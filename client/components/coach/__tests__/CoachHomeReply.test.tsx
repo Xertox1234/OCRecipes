@@ -84,6 +84,16 @@ const draw = (more: Partial<ComponentProps<typeof CoachHomeReply>> = {}) =>
     </CoachHomeReply>,
   );
 const row = () => screen.queryByTestId("reply-actions-4");
+it("lets Android read what is in a reply, not the held area around it", () => {
+  draw();
+  // Pressable, it would be one stop that reads a card's loose text, such as
+  // its ingredients, before the card's name. "no" leaves what is in it.
+  expect(
+    screen
+      .getByTestId("reply-press-4")
+      .getAttribute("data-important-for-accessibility"),
+  ).toBe("no");
+});
 const button = (name: string) => screen.queryByRole("button", { name });
 const more = () => fireEvent.click(button("More")!);
 const items = () =>

@@ -230,13 +230,7 @@ function AllergenWarning({ text }: { text: string }) {
   const { theme } = useTheme();
   const { warning } = recipeCardColors(theme);
   return (
-    // One stop of its own, after the row: an older reply can be held for its
-    // menu, and Android reads loose text in it before anything else.
-    <View
-      accessible
-      accessibilityLabel={text}
-      style={[styles.warning, { backgroundColor: warning.fill }]}
-    >
+    <View style={[styles.warning, { backgroundColor: warning.fill }]}>
       <Feather
         name="alert-triangle"
         size={16}

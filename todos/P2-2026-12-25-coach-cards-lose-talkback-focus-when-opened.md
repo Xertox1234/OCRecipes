@@ -25,7 +25,7 @@ Update 2026-12-28 (stage 4, PR 1): `CoachCardHost` now aims at the recipe card's
 
 Update 2026-12-28 (stage 4, PR 2): `SaveCardFrame` aims at the card's row, a button, after "Add again", once the card has faded in, and keeps focus on the line after "Ask again". Covered by tests; still to be tried with TalkBack and VoiceOver.
 
-Update 2026-12-29 (stage 4, PR 8): `CoachGeneratedRecipe` aims at the card's row, a button, once it has faded in. All three places now aim at something TalkBack can land on. Covered by tests; still to be tried with TalkBack and VoiceOver.
+Update 2026-12-29 (stage 4, PR 8): `CoachGeneratedRecipe` aims at the card's row, a button, once it has faded in. All three places now aim at something TalkBack can land on. Covered by tests; still to be tried with TalkBack and VoiceOver. The area around a reply that can be held is no longer a stop of its own on Android: it read a card's loose text before the card's name.
 
 ## Acceptance Criteria
 
