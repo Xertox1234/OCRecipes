@@ -181,13 +181,14 @@ export function isAtEnd(e: Parameters<typeof isAwayFromEnd>[0]): boolean {
   );
 }
 
-/** The calendar day of the topmost visible row, for the day pill. */
+/** The calendar day of the topmost visible row, for the day pill; null when
+ *  that row has none, as a first question on its way. */
 export function topVisibleDay(
   visible: readonly { index: number; item: { day: string } }[],
 ): string | null {
   let top: { index: number; item: { day: string } } | null = null;
   for (const v of visible) if (!top || v.index < top.index) top = v;
-  return top ? top.item.day : null;
+  return top?.item.day || null;
 }
 
 /** The messages on screen, by id. */

@@ -1072,6 +1072,34 @@ describe("CoachHomeScreen: under a reply", () => {
     expect(list.props.landedId).toBe(8);
   });
 
+  describe("when it was asked again", () => {
+    /** Asks again, then ends the exchange with these messages in the chat. */
+    const askAgain = async (after: object[]) => {
+      const { drawRows, rerender } = draw();
+      const reply6 = drawRows();
+      sendAgain.mockImplementationOnce(async () => {
+        turn.sentText = "what can I make?";
+        return true;
+      });
+      await act(async () => reply6.onRetry?.());
+      expect(list.props.footer).not.toBeNull();
+      turn.sentText = null;
+      timeline.value = { ...loaded, data: { pages: [{ messages: after }] } };
+      rerender(<CoachHomeScreen />);
+      expect(list.props.footer).toBeNull();
+    };
+
+    it("names the new reply, in place of the one before", async () => {
+      await askAgain([{ ...reply, id: 8 }, { ...asked, id: 7 }, reply]);
+      expect(list.props.landedId).toBe(8);
+    });
+
+    it("names none when that failed and the old one is back", async () => {
+      await askAgain([answer, asked, reply]);
+      expect(list.props.landedId).toBeNull();
+    });
+  });
+
   it("names none when no reply came of it", () => {
     const { rerender } = draw();
     turn.sentText = "and now?";

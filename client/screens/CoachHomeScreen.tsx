@@ -562,7 +562,8 @@ export default function CoachHomeScreen() {
   const sending = sentText !== null;
   // Over: the new answer is in the chat, or the old one is still there.
   if (replaced && !sending) setReplaced(null);
-  if (sending !== wasSending) {
+  // At the end only once that is so: until then the newest is the old one.
+  if (sending !== wasSending && (sending || !replaced)) {
     setWasSending(sending);
     if (sending) {
       setDockFocus(false);
