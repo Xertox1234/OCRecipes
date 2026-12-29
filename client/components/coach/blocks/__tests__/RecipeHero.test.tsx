@@ -343,7 +343,7 @@ describe("reading the recipe", () => {
     });
   });
 
-  it("keeps its failure to itself only for a recipe nothing else reads", () => {
+  it("keeps its failure to itself for the user's own recipe, not the community one", () => {
     // The recipe chat reads the community one with this same key, and has no
     // words of its own when that fails.
     setup();

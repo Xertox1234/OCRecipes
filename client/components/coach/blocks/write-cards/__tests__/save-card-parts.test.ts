@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type {
   FoodCardPayload,
@@ -86,6 +86,8 @@ const grocery = (names: string[], defaultListId: number | null = 5) =>
 const eggs = food([item("large eggs", 100, 2), item("toast", 140)]);
 
 describe("a food card's row", () => {
+  afterEach(() => vi.restoreAllMocks());
+
   it("names each food with its count, and says calories, meal and day", () => {
     expect(saveCardRow(eggs, {})).toEqual({
       title: "2 large eggs, 1 toast",
@@ -109,6 +111,23 @@ describe("a food card's row", () => {
   });
 
   it("writes a big number as the rest of the app does", () => {
+    const big = [item("pizza", 1200)];
+    expect(saveCardRow(food(big), {}).detail).toMatch(/^1,200 cal/);
+    expect(saveCardRow(food(big, { fromPhoto: true }), {}).detail).toMatch(
+      /^About 900 to 1,500 cal/,
+    );
+  });
+
+  it("writes it the same on a phone that groups with a dot", () => {
+    // The row reads the number back out of these words.
+    vi.spyOn(Number.prototype, "toLocaleString").mockImplementation(function (
+      this: number,
+      locale,
+      options,
+    ) {
+      return new Intl.NumberFormat(locale ?? "de-DE", options).format(this);
+    });
+    expect((1200).toLocaleString()).toBe("1.200");
     const big = [item("pizza", 1200)];
     expect(saveCardRow(food(big), {}).detail).toMatch(/^1,200 cal/);
     expect(saveCardRow(food(big, { fromPhoto: true }), {}).detail).toMatch(

@@ -58,6 +58,9 @@ export const MAIN_PART: Record<WriteCardKind, { id: string; title: string }> = {
   reminders: { id: "reminders", title: "Which ones" },
 };
 
+/** "1,200" on every phone: the row reads the number back out of its words. */
+const bigNumber = (n: number) => n.toLocaleString("en-US");
+
 const NOTHING = "Nothing selected";
 
 const withAmount = (name: string, amount: string) =>
@@ -133,11 +136,10 @@ function rowDetail(block: WriteCardBlock, edits: WriteCardEdits): string {
       const p = block.payload as FoodCardPayload;
       const e = edits as FoodCardEdits;
       const when = `${mealChipLabel(e.mealType ?? p.mealType)} · ${dayChipLabel(e.day ?? p.day)}`;
-      if (!p.fromPhoto)
-        return `${foodTotal(p, e).toLocaleString()} cal · ${when}`;
+      if (!p.fromPhoto) return `${bigNumber(foodTotal(p, e))} cal · ${when}`;
       const { low, high } = mealEstimateRange(p, e);
       const nothing = foodCounts(p, e).every((n) => n === 0);
-      return `${nothing ? "" : `About ${low.toLocaleString()} to ${high.toLocaleString()} cal · `}${when}\nEstimated from your photo`;
+      return `${nothing ? "" : `About ${bigNumber(low)} to ${bigNumber(high)} cal · `}${when}\nEstimated from your photo`;
     }
     case "grocery": {
       const p = block.payload as GroceryCardPayload;

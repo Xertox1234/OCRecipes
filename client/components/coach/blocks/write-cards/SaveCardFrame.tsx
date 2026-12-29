@@ -324,7 +324,12 @@ function RowDetail({ text }: { text: string }) {
   );
   if (!number) return words;
   return (
-    <View style={styles.detail}>
+    <View
+      style={styles.detail}
+      // The row says it whole; TalkBack would stop here again for the number.
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+    >
       <RollingNumber
         type="small"
         value={Number(number.replace(/,/g, ""))}

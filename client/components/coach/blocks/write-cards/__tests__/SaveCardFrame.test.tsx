@@ -113,6 +113,36 @@ beforeEach(() => {
   return () => vi.useRealTimers();
 });
 
+describe("a food card's numbers", () => {
+  it("is one stop for a screen reader, its rolling number included", () => {
+    renderComponent(<Home block={food("toast")} />);
+    const hidden = screen
+      .getByLabelText("50")
+      .closest<HTMLElement>('[aria-hidden="true"]');
+    // Inside the row, which still reads it.
+    expect(hidden).not.toBeNull();
+    expect(button(/^1 toast, 50 cal/)?.contains(hidden)).toBe(true);
+  });
+
+  it.each([
+    [1, 6],
+    [5, 10],
+    [15, 20],
+  ])("slides one food that came as %i from 1 to %i", async (count, max) => {
+    const one = food("toast");
+    (one.payload as FoodCardPayload).items[0].count = count;
+    renderComponent(<Home block={one} />);
+    await press(/^\d+ toast, /);
+    await press(/^Foods/);
+    const slider = screen.getByLabelText("toast");
+    expect(reactProps(slider).accessibilityValue).toMatchObject({
+      min: 1,
+      max,
+      now: count,
+    });
+  });
+});
+
 describe("when Save shows", () => {
   it("is there at once when the row says it all, and the card is closed", () => {
     renderComponent(<Home block={food("toast")} />);

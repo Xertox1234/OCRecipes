@@ -547,7 +547,7 @@ export default function WriteCard({
         save={slides ? "slide" : "button"}
         slideLabel={
           asEstimate && canSave(block, edits)
-            ? `Slide to log ${calories.toLocaleString()} cal`
+            ? `Slide to log ${calories.toLocaleString("en-US")} cal`
             : undefined
         }
         beside={
