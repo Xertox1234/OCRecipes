@@ -11,10 +11,13 @@ import { AccessibilityInfo, type AccessibilityActionEvent } from "react-native";
 import { onlineManager } from "@tanstack/react-query";
 import { createQueryWrapper } from "../../../../../test/utils/query-wrapper";
 import GroceryListCard from "../GroceryListCard";
+import { CardPressContext } from "../../card-press-context";
 import { CoachGroceryContext } from "../../coach-grocery-context";
 import { useGroceryRemovals } from "@/hooks/useGroceryRemoval";
 import { groceryListKey } from "@/hooks/useGroceryList";
+import { clearCardMemory } from "@/components/kit/card-memory";
 import { ApiError } from "@/lib/api-error";
+import { toLocalDateString } from "@shared/lib/date";
 import type { GroceryListBlock } from "@shared/schemas/coach-blocks";
 
 /** Each row's props as last drawn: jsdom has no screen-reader actions. */
@@ -106,6 +109,7 @@ let server: {
 beforeEach(() => {
   vi.clearAllMocks();
   rows.clear();
+  clearCardMemory();
   server = {
     items: [
       item(1, "Beans"),
@@ -144,10 +148,27 @@ beforeEach(() => {
 });
 afterEach(() => onlineManager.setOnline(true));
 
-const show = (saved?: GroceryListBlock["snapshot"]) => {
+const show = (
+  saved?: GroceryListBlock["snapshot"],
+  props?: Partial<React.ComponentProps<typeof GroceryListCard>>,
+) => {
   const { wrapper, queryClient } = createQueryWrapper();
-  render(<GroceryListCard listId={9} snapshot={saved} />, { wrapper });
+  render(<GroceryListCard listId={9} snapshot={saved} {...props} />, {
+    wrapper,
+  });
   return queryClient;
+};
+const button = (name: RegExp) => screen.getByRole("button", { name });
+/** Opens the card, then a part of it. */
+const openPart = async (part = /^To buy/) => {
+  const top = await screen.findByRole("button", { name: /in the cart/ });
+  if (top.getAttribute("aria-expanded") !== "true") fireEvent.click(top);
+  fireEvent.click(await screen.findByRole("button", { name: part }));
+};
+/** The live list, open at what is still to buy. */
+const ready = async () => {
+  await screen.findByText("This week");
+  await openPart();
 };
 
 const row = (name: string) => screen.getByRole("checkbox", { name });
@@ -160,29 +181,56 @@ describe("GroceryListCard", () => {
   it("shows the first items still to buy and how far the shop is", async () => {
     show();
     expect(await screen.findByText("This week")).toBeTruthy();
-    expect(screen.getByText("1 of 5 in the cart")).toBeTruthy();
+    // One row until it is opened.
+    expect(button(/^This week, 1 of 5 in the cart$/)).toBeTruthy();
+    expect(screen.queryByText("Beans")).toBeNull();
+    await openPart(/^To buy, 4$/);
     expect(row("Beans, 2 cans")).toBeTruthy();
     expect(row("Rice, 2 times 500 g")).toBeTruthy();
     expect(row("Salt")).toBeTruthy();
     expect(screen.queryByText("Cumin")).toBeNull();
     expect(screen.queryByText("Tortillas")).toBeNull();
-    expect(screen.getByText("2 more, 1 of them in the cart")).toBeTruthy();
+    expect(screen.getByText("and 1 more")).toBeTruthy();
   });
 
   it("shows the reply's items, then the list as it is now", async () => {
     show(snapshot);
     expect(screen.getByText("Old title")).toBeTruthy();
+    await openPart();
     // The same words from the saved number and the live decimal string.
     expect(screen.getByLabelText("Beans, 2 cans")).toBeTruthy();
-    expect(screen.getByText("As of the Coach's reply")).toBeTruthy();
     expect(await screen.findByText("This week")).toBeTruthy();
     expect(row("Beans, 2 cans")).toBeTruthy();
+  });
+
+  it("says whose numbers they are once the reply's day has passed", async () => {
+    api.mockReturnValue(new Promise(() => {}));
+    show(snapshot, { saidOn: "2020-01-01" });
+    expect(screen.getByText("As of the Coach's reply")).toBeTruthy();
+  });
+
+  it("does not say so on the reply's own day, unless the read failed", async () => {
+    let fail: (e: Error) => void = () => {};
+    api.mockReturnValue(new Promise((_, reject) => (fail = reject)));
+    show(snapshot, { saidOn: toLocalDateString(new Date()) });
     expect(screen.queryByText("As of the Coach's reply")).toBeNull();
+    await act(async () => fail(new ApiError("500: down", undefined, 500)));
+    expect(await screen.findByText("As of the Coach's reply")).toBeTruthy();
+    // What is in the cart was not in the reply.
+    await openPart(/^Got it, 0$/);
+    expect(button(/^This didn't load/)).toBeTruthy();
+  });
+
+  it("is a row on the newest reply, and headings once an old one is opened", async () => {
+    show(undefined, { live: false });
+    await screen.findByText("This week");
+    expect(button(/^To buy, 4$/).getAttribute("aria-expanded")).toBe("false");
   });
 
   it("says when everything is in the cart, or there is nothing", async () => {
     server.items = [item(2, "Cumin", { isChecked: true })];
     const queryClient = show();
+    await openPart(/^To buy, 0$/);
     expect(await screen.findByText("Everything is in the cart.")).toBeTruthy();
     server.items = [];
     await queryClient.invalidateQueries({ queryKey: groceryListKey(9) });
@@ -210,6 +258,7 @@ describe("GroceryListCard", () => {
     server.error = new ApiError("500: down", undefined, 500);
     await queryClient.invalidateQueries({ queryKey: groceryListKey(9) });
     expect(await screen.findByText("This may be out of date.")).toBeTruthy();
+    await openPart();
     expect(screen.getByText("Beans")).toBeTruthy();
     expect(screen.getByText("Try again")).toBeTruthy();
   });
@@ -234,11 +283,11 @@ describe("GroceryListCard", () => {
 describe("GroceryListCard ticking", () => {
   it("ticks at once and keeps the row where it is", async () => {
     show();
-    await screen.findByText("This week");
+    await ready();
     fireEvent.click(row("Beans, 2 cans"));
     await waitFor(() => expect(ticked("Beans, 2 cans")).toBe(true));
     expect(screen.getByText("2 of 5 in the cart")).toBeTruthy();
-    expect(screen.getByText("2 more, 1 of them in the cart")).toBeTruthy();
+    expect(screen.getByText("and 1 more")).toBeTruthy();
     await waitFor(() => expect(sent()).toEqual([{ isChecked: true }]));
     // Nothing slid in under the finger; a wrong tap can be put right here.
     expect(screen.queryByText("Tortillas")).toBeNull();
@@ -248,7 +297,7 @@ describe("GroceryListCard ticking", () => {
 
   it("ticks with a swipe, which then puts it back", async () => {
     show();
-    await screen.findByText("This week");
+    await ready();
     fireEvent.click(screen.getAllByText("Got it")[0]);
     await waitFor(() => expect(ticked("Beans, 2 cans")).toBe(true));
     fireEvent.click(screen.getByText("Put back"));
@@ -259,7 +308,7 @@ describe("GroceryListCard ticking", () => {
     server.items.push(item(6, "Limes"));
     const say = vi.spyOn(AccessibilityInfo, "announceForAccessibility");
     show();
-    await screen.findByText("This week");
+    await ready();
     for (const name of ["Beans, 2 cans", "Rice, 2 times 500 g", "Salt"]) {
       fireEvent.click(row(name));
       await waitFor(() => expect(ticked(name)).toBe(true));
@@ -274,10 +323,32 @@ describe("GroceryListCard ticking", () => {
     expect(say).toHaveBeenCalledWith("Next: Tortillas, Limes");
   });
 
+  it("has what is in the cart, where a tick puts it back", async () => {
+    show();
+    await screen.findByText("This week");
+    await openPart(/^Got it, 1$/);
+    expect(ticked("Cumin, 2 cans")).toBe(true);
+    expect(screen.queryByText("Beans")).toBeNull();
+    fireEvent.click(row("Cumin, 2 cans"));
+    await waitFor(() => expect(sent()).toEqual([{ isChecked: false }]));
+    // The counts change at once, and the row waits for a wrong tap.
+    expect(button(/^Got it, 0$/)).toBeTruthy();
+    expect(button(/^To buy, 5$/)).toBeTruthy();
+    expect(ticked("Cumin, 2 cans")).toBe(false);
+    expect(
+      await screen.findByText(
+        "Nothing is in the cart yet.",
+        {},
+        { timeout: 4000 },
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByText("Cumin")).toBeNull();
+  });
+
   it("goes back and says so when the save fails", async () => {
     server.refuse = true;
     show();
-    await screen.findByText("This week");
+    await ready();
     fireEvent.click(row("Beans, 2 cans"));
     await waitFor(() => expect(sent()).toHaveLength(1));
     await waitFor(() => expect(ticked("Beans, 2 cans")).toBe(false));
@@ -290,18 +361,21 @@ describe("GroceryListCard ticking", () => {
     server.items = [item(1, "Beans")];
     const say = vi.spyOn(AccessibilityInfo, "announceForAccessibility");
     show();
-    await screen.findByText("This week");
+    await ready();
     fireEvent.click(row("Beans, 2 cans"));
     expect(say).toHaveBeenCalledWith("Everything is in the cart.");
     expect(await screen.findByText("1 of 1 in the cart")).toBeTruthy();
   });
 
-  it("only shows the reply's items, as they may have changed", () => {
+  it("only shows the reply's items, as they may have changed", async () => {
+    // The live list never comes.
+    api.mockReturnValue(new Promise(() => {}));
     show(snapshot);
+    await openPart();
     fireEvent.click(screen.getByLabelText("Beans, 2 cans"));
     expect(sent()).toEqual([]);
     expect(screen.queryByRole("checkbox")).toBeNull();
-    expect(screen.queryByText("Got it")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Got it" })).toBeNull();
     expect(screen.queryByLabelText("More Beans")).toBeNull();
   });
 });
@@ -309,7 +383,7 @@ describe("GroceryListCard ticking", () => {
 describe("GroceryListCard amounts", () => {
   it("adds each quick tap to the one before it", async () => {
     show();
-    await screen.findByText("This week");
+    await ready();
     const more = screen.getByLabelText("More Beans");
     // Two taps, the second before the first is saved.
     await act(async () => void fireEvent.click(more));
@@ -323,7 +397,7 @@ describe("GroceryListCard amounts", () => {
 
   it("counts packs of a measured size", async () => {
     show();
-    await screen.findByText("This week");
+    await ready();
     fireEvent.click(screen.getByLabelText("Less Rice"));
     await waitFor(() =>
       expect(sent()).toEqual([{ quantity: 500, unit: "g", count: 1 }]),
@@ -333,7 +407,7 @@ describe("GroceryListCard amounts", () => {
   it("does nothing at 1", async () => {
     server.items = [item(1, "Beans", { quantity: "1.00" })];
     show();
-    await screen.findByText("This week");
+    await ready();
     fireEvent.click(screen.getByLabelText("Less Beans"));
     // A change is sent a moment after its tap: a later one shows none came.
     fireEvent.click(screen.getByLabelText("More Beans"));
@@ -343,7 +417,7 @@ describe("GroceryListCard amounts", () => {
 
   it("gives a screen reader the buttons as the row's actions", async () => {
     show();
-    await screen.findByText("This week");
+    await ready();
     const actions = (name: string) =>
       rows.get(name)?.accessibilityActions?.map((action) => action.name);
     const run = async (name: string, actionName: string) => {
@@ -370,7 +444,7 @@ describe("GroceryListCard amounts", () => {
 
   it("remembers an amount picked from the choices", async () => {
     show();
-    await screen.findByText("This week");
+    await ready();
     fireEvent.click(screen.getByLabelText("Set amount for Salt"));
     fireEvent.click(await screen.findByText("1 pack"));
     await waitFor(() =>
@@ -383,7 +457,7 @@ describe("GroceryListCard amounts", () => {
   it("says when an amount wasn't saved", async () => {
     server.refuse = true;
     show();
-    await screen.findByText("This week");
+    await ready();
     fireEvent.click(screen.getByLabelText("More Beans"));
     await waitFor(() =>
       expect(toast.error).toHaveBeenCalledWith(
@@ -395,7 +469,7 @@ describe("GroceryListCard amounts", () => {
 
   it("shows a ticked item's amount without its buttons", async () => {
     show();
-    await screen.findByText("This week");
+    await ready();
     fireEvent.click(row("Beans, 2 cans"));
     await waitFor(() => expect(ticked("Beans, 2 cans")).toBe(true));
     expect(screen.queryByLabelText("More Beans")).toBeNull();
@@ -422,7 +496,7 @@ describe("GroceryListCard in the Coach home", () => {
 
   it("moves on at once when the full list opens over it", async () => {
     render(<Home />, { wrapper: createQueryWrapper().wrapper });
-    await screen.findByText("This week");
+    await ready();
     fireEvent.click(row("Beans, 2 cans"));
     await waitFor(() => expect(ticked("Beans, 2 cans")).toBe(true));
     // Else it could read its next items out from behind the list.
@@ -435,7 +509,7 @@ describe("GroceryListCard in the Coach home", () => {
     const { rerender } = render(<Home />, {
       wrapper: createQueryWrapper().wrapper,
     });
-    await screen.findByText("This week");
+    await ready();
     fireEvent.click(screen.getAllByText("Remove")[0]);
     expect(await screen.findByText("Removed Beans")).toBeTruthy();
     expect(screen.queryByText("Beans")).toBeNull();
@@ -445,9 +519,53 @@ describe("GroceryListCard in the Coach home", () => {
     // Scrolled away and back.
     rerender(<Home card={false} />);
     rerender(<Home />);
+    await openPart();
     fireEvent.click(await screen.findByLabelText("Undo Removed Beans"));
     await waitFor(() => expect(row("Beans, 2 cans")).toBeTruthy());
     await waitFor(() => expect(screen.queryByText("Removed Beans")).toBeNull());
+  });
+
+  it("asks the chat to show Undo, on the card it was removed from", async () => {
+    const shown = vi.fn();
+    // The same list on two cards.
+    const Two = () => (
+      <CardPressContext.Provider value={shown}>
+        <Home />
+      </CardPressContext.Provider>
+    );
+    function Both() {
+      const removal = useGroceryRemovals();
+      return (
+        <CardPressContext.Provider value={shown}>
+          <CoachGroceryContext.Provider value={{ open, removal }}>
+            <GroceryListCard listId={9} live={false} />
+            <GroceryListCard listId={9} />
+          </CoachGroceryContext.Provider>
+        </CardPressContext.Provider>
+      );
+    }
+    const alone = render(<Two />, { wrapper: createQueryWrapper().wrapper });
+    await ready();
+    shown.mockClear();
+    fireEvent.click(screen.getAllByText("Remove")[0]);
+    const line = await screen.findByText("Removed Beans");
+    await waitFor(() => expect(shown).toHaveBeenCalledTimes(1));
+    const [heading, part] = shown.mock.calls[0];
+    expect(heading).toBe(part);
+    expect(heading.contains(line)).toBe(true);
+    alone.unmount();
+
+    render(<Both />, { wrapper: createQueryWrapper().wrapper });
+    await waitFor(() =>
+      expect(screen.getAllByRole("button", { name: /^To buy/ })).toHaveLength(
+        1,
+      ),
+    );
+    fireEvent.click(screen.getByRole("button", { name: /^To buy/ }));
+    shown.mockClear();
+    fireEvent.click((await screen.findAllByText("Remove"))[0]);
+    expect(await screen.findAllByText(/^Removed /)).toHaveLength(2);
+    await waitFor(() => expect(shown).toHaveBeenCalledTimes(1));
   });
 
   it.each(["reducedMotion", "screenReaderEnabled"] as const)(
@@ -455,8 +573,8 @@ describe("GroceryListCard in the Coach home", () => {
     async (setting) => {
       access[setting] = true;
       render(<Home />, { wrapper: createQueryWrapper().wrapper });
-      await screen.findByText("This week");
-      expect(screen.queryByText("Got it")).toBeNull();
+      await ready();
+      expect(screen.queryByRole("button", { name: "Got it" })).toBeNull();
       expect(screen.getAllByText("Remove").length).toBeGreaterThan(0);
       access[setting] = false;
     },
@@ -464,7 +582,7 @@ describe("GroceryListCard in the Coach home", () => {
 
   it("the next change ends Undo", async () => {
     render(<Home />, { wrapper: createQueryWrapper().wrapper });
-    await screen.findByText("This week");
+    await ready();
     fireEvent.click(screen.getAllByText("Remove")[0]);
     await screen.findByText("Removed Beans");
     fireEvent.click(row("Salt"));
@@ -474,7 +592,7 @@ describe("GroceryListCard in the Coach home", () => {
   it("keeps an item it could not remove, and says so", async () => {
     server.refuse = true;
     render(<Home />, { wrapper: createQueryWrapper().wrapper });
-    await screen.findByText("This week");
+    await ready();
     fireEvent.click(screen.getAllByText("Remove")[0]);
     await waitFor(() =>
       expect(toast.error).toHaveBeenCalledWith(

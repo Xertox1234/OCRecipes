@@ -160,6 +160,7 @@ import {
 } from "@/components/coach/ai-notice-utils";
 import { useAiNoticeRows } from "@/hooks/useAiNoticeRows";
 import {
+  dayKey,
   buildTimelineRows,
   dayLabel,
   pastStartIndex,
@@ -1194,6 +1195,7 @@ export default function CoachHomeScreen() {
             finderPaused={finderPaused}
             adjustChoices={adjustChoices}
             askText={askTexts.get(m.id) ?? null}
+            saidOn={dayKey(m.createdAt, tz)}
           />
           {remembered ? <MemoryRefsTag ids={remembered} /> : null}
           {made ? (
@@ -1240,6 +1242,7 @@ export default function CoachHomeScreen() {
       speakingMessageId,
       canRetry,
       onRetry,
+      tz,
     ],
   );
   const renderMessage = useCallback(

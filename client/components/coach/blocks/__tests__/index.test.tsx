@@ -75,8 +75,19 @@ vi.mock("../FormBlock", () => ({
   ),
 }));
 vi.mock("../GroceryListCard", () => ({
-  default: ({ listId }: { listId: number }) => (
-    <div data-testid="r-grocery-list" data-list={listId} />
+  default: (p: {
+    listId: number;
+    live?: boolean;
+    cardKey?: string;
+    saidOn?: string;
+  }) => (
+    <div
+      data-testid="r-grocery-list"
+      data-list={p.listId}
+      data-live={`${p.live}`}
+      data-key={p.cardKey ?? "none"}
+      data-said={p.saidOn}
+    />
   ),
 }));
 vi.mock("../WeekPlan", () => ({
@@ -231,9 +242,27 @@ describe("BlockRenderer", () => {
     };
     const old = renderComponent(<BlockRenderer block={block} />);
     expect(old.container.firstChild).toBeNull();
-    renderComponent(<BlockRenderer block={block} heroCards />);
-    const card = screen.getByTestId("r-grocery-list");
-    expect(card.getAttribute("data-list")).toBe("9");
+    const { rerender } = renderComponent(
+      <BlockRenderer
+        block={block}
+        heroCards
+        isActive
+        blockKey="4-0"
+        saidOn="2026-12-28"
+      />,
+    );
+    const card = () => ({ ...screen.getByTestId("r-grocery-list").dataset });
+    expect(card()).toMatchObject({
+      list: "9",
+      live: "true",
+      key: "4-0",
+      said: "2026-12-28",
+    });
+    // An older one that was opened folds again out of sight.
+    rerender(
+      <BlockRenderer block={block} heroCards isActive={false} blockKey="4-0" />,
+    );
+    expect(card()).toMatchObject({ live: "false", key: "none" });
   });
 
   it("draws the user's own recipe in the new home only", () => {

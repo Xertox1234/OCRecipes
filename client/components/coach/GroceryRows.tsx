@@ -81,6 +81,7 @@ export default function GroceryRows({
           style={i > 0 && [styles.divided, { borderTopColor: theme.border }]}
         >
           <SwipeableRow
+            pops
             leftAction={
               buttons
                 ? undefined
