@@ -27,7 +27,6 @@ export { SlideToLog, type SlideToLogState } from "./SlideToLog";
 export { WaitingLine } from "./WaitingLine";
 export type { LineShape } from "./line-shapes";
 export { Stepper } from "./Stepper";
-export { PortionRuler } from "./PortionRuler";
 export { ChoiceChips, type Choice } from "./ChoiceChips";
 export { PictureChoice, type PictureOption } from "./PictureChoice";
 export { Toggle } from "./Toggle";

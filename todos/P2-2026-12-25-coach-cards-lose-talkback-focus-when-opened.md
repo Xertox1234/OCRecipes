@@ -23,6 +23,8 @@ Seen on the Android 16 emulator on 2026-12-25 while checking `ExpandCard`: with 
 
 Update 2026-12-28 (stage 4, PR 1): `CoachCardHost` now aims at the recipe card's own row, a button. The other cards get a row in the later PRs of `docs/superpowers/plans/2026-12-28-line-stage-4-the-cards.md`; until then they keep the wrapper. With TalkBack on, the focus box landed on the recipe card's row (Android 16 emulator), once it was sent after the card's fade: aim the other two after `MORPH_SHOWN_MS` as well if they fade in. Still to be tried: VoiceOver.
 
+Update 2026-12-28 (stage 4, PR 2): `SaveCardFrame` aims at the card's row, a button, after "Add again", once the card has faded in, and keeps focus on the line after "Ask again". Covered by tests; still to be tried with TalkBack and VoiceOver.
+
 ## Acceptance Criteria
 
 - [ ] With TalkBack on, opening a folded card in `CoachCardHost` moves the focus box into the opened card
@@ -32,6 +34,6 @@ Update 2026-12-28 (stage 4, PR 1): `CoachCardHost` now aims at the recipe card's
 
 ## Implementation Notes
 
-- `client/components/coach/CoachCardHost.tsx` (`openedRef`), `client/components/coach/CoachGeneratedRecipe.tsx` (`cardRef`), `client/components/coach/blocks/write-cards/SaveCardFrame.tsx` (`openRef`)
+- `client/components/coach/CoachCardHost.tsx` (`openedRef`), `client/components/coach/CoachGeneratedRecipe.tsx` (`cardRef`), `client/components/coach/blocks/write-cards/SaveCardFrame.tsx` (`rowRef`, `lineRef`)
 - Aim at an accessible element inside the card (its title), not at the wrapper. Making the wrapper itself `accessible` would hide the card's buttons.
 - Rule: `docs/solutions/logic-errors/screen-reader-focus-moves-need-the-modal-gone-and-a-real-native-view-2026-12-19.md`

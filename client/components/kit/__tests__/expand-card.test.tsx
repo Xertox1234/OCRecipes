@@ -127,6 +127,40 @@ describe("ExpandCard", () => {
     expect(screen.getByText("Save")).toBeDefined();
   });
 
+  it("locks what is in it, but not what is under it", () => {
+    const { all, rerender } = draw({ actions: <Text>Slide</Text> });
+    const box = (el: HTMLElement): (string | undefined)[] => {
+      const found: (string | undefined)[] = [];
+      for (
+        let up: HTMLElement | null = el;
+        up && up.parentElement !== document.body;
+        up = up.parentElement
+      ) {
+        const { pointerEvents } = reactProps(up);
+        if (pointerEvents) found.push(pointerEvents as string);
+      }
+      return found;
+    };
+    expect(box(button(ROW))).not.toContain("none");
+    rerender(<ExpandCard {...all} locked />);
+    expect(box(button(ROW))).toContain("none");
+    expect(box(screen.getByText("Slide"))).not.toContain("none");
+  });
+
+  it("cuts a long title at two lines, unless all of it has to be read", () => {
+    const { all, rerender } = draw();
+    const lines = () => reactProps(screen.getByText("Lemon dal")).numberOfLines;
+    expect(lines()).toBe(2);
+    rerender(<ExpandCard {...all} wholeTitle />);
+    expect(lines()).toBeUndefined();
+  });
+
+  it("takes a second line of its own making, with words to read for it", () => {
+    draw({ detail: <Text>340</Text>, spoken: "Lemon dal, 340 calories" });
+    expect(screen.getByText("340")).toBeDefined();
+    expect(button("Lemon dal, 340 calories")).toBeDefined();
+  });
+
   it("doesn't count a part as seen until it has loaded", () => {
     const parts = (state: ExpandCardPart["state"]) => [{ ...PARTS[0], state }];
     const { all, rerender } = draw({

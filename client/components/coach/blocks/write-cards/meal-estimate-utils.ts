@@ -4,7 +4,7 @@
  * Spec: docs/superpowers/specs/2026-12-16-coach-v2-phase3-showoff-design.md
  */
 import type { ReceiptParts } from "@/components/kit/receipt-utils";
-import { foodCounts } from "@shared/lib/coach-write-card-math";
+import { bigNumber, foodCounts } from "@shared/lib/coach-write-card-math";
 import type {
   FoodCardEdits,
   FoodCardPayload,
@@ -19,15 +19,13 @@ export function isMealEstimateCard(block: WriteCardBlock): boolean {
   );
 }
 
-/** "680–930 kcal" on screen, "680 to 930 calories" aloud. */
+/** "680 to 930 cal" on screen, "680 to 930 calories" aloud. */
 export function rangeText(r: { low: number; high: number }): {
   text: string;
   spoken: string;
 } {
-  return {
-    text: `${r.low}–${r.high} kcal`,
-    spoken: `${r.low} to ${r.high} calories`,
-  };
+  const range = `${bigNumber(r.low)} to ${bigNumber(r.high)}`;
+  return { text: `${range} cal`, spoken: `${range} calories` };
 }
 
 /** Tapping a food's chip: out of the meal, or back in at its own count. */
@@ -48,9 +46,29 @@ const PORTION_WORDS: Record<number, string> = {
   2: "Double",
 };
 
-/** The portion ruler's reading. */
+/** The word under a portion's dot, where it has one. */
+export function portionWord(portion: number): string | undefined {
+  return PORTION_WORDS[portion];
+}
+
+/** The portion slider's reading. */
 export function portionText(portion: number): string {
-  return PORTION_WORDS[portion] ?? `${portion}×`;
+  return portionWord(portion) ?? `${portion}×`;
+}
+
+const PORTION_SPOKEN: Record<number, string> = {
+  0.5: "Half a serving",
+  0.75: "Three quarters of a serving",
+  1: "One serving",
+  1.25: "One and a quarter servings",
+  1.5: "One and a half servings",
+  1.75: "One and three quarter servings",
+  2: "Two servings",
+};
+
+/** The same in words, for a screen reader. */
+export function portionSpoken(portion: number): string {
+  return PORTION_SPOKEN[portion] ?? `${portion} servings`;
 }
 
 /** The line a "Just curious" card folds into. */

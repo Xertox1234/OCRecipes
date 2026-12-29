@@ -11,6 +11,7 @@ import {
 import { renderComponent } from "../../../../test/utils/render-component";
 import { reactProps } from "../../../../test/utils/react-props";
 import { SlideToLog } from "../SlideToLog";
+import { slideSideRoom } from "../slide-to-log-utils";
 import { WaitingLine } from "../WaitingLine";
 
 interface Pan {
@@ -124,6 +125,11 @@ describe("SlideToLog", () => {
     },
   );
 
+  it("starts clear of Android's back swipe, inside a card 20 in", () => {
+    expect(20 + slideSideRoom("android")).toBeGreaterThan(30);
+    expect(slideSideRoom("ios")).toBe(0);
+  });
+
   it("logs on one press of a keyboard, also after a tap or a slide", () => {
     const { onLog } = draw();
     enter();
@@ -161,6 +167,31 @@ describe("SlideToLog", () => {
     expect(onLog).not.toHaveBeenCalled();
     slide(101);
     expect(onLog).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(["ios", "android"] as const)(
+    "does nothing while it is off, for a screen reader too (%s)",
+    (platform) => {
+      Platform.OS = platform;
+      const { onLog } = draw({ disabled: true });
+      expect(gesture().enabled).toBe(false);
+      expect(rail().getAttribute("aria-disabled")).toBe("true");
+      touch();
+      act(pressByReader[platform]);
+      expect(onLog).not.toHaveBeenCalled();
+    },
+  );
+
+  it("says while a finger is sliding it", () => {
+    const onSliding = vi.fn();
+    draw({ onSliding });
+    act(() => {
+      gesture().onBegin();
+      gesture().onActivate({ translationX: 0 });
+    });
+    expect(onSliding.mock.calls).toEqual([[true]]);
+    act(() => gesture().onDeactivate({ canceled: true, velocityX: 0 }));
+    expect(onSliding.mock.calls).toEqual([[true], [false]]);
   });
 
   it("doesn't take the end of a slide for a tap", () => {

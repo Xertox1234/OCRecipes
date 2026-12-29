@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 // Coach v2 Phase 4: the save card in the new home. Every kind shares these
-// states; food stands for all of them.
+// states; food, which slides, stands for all of them. SaveCardFrame.test.tsx
+// has the kinds with a button.
 import React, { useState } from "react";
 import { act, fireEvent, screen } from "@testing-library/react";
 import { onlineManager } from "@tanstack/react-query";
@@ -9,6 +10,8 @@ import { renderComponent } from "../../../../../../test/utils/render-component";
 import { ApiError } from "@/lib/api-error";
 import WriteCard from "../WriteCard";
 import { resetWriteCardSessions } from "../write-card-session";
+import { clearCardMemory } from "@/components/kit/card-memory";
+import { reactProps } from "../../../../../../test/utils/react-props";
 import type {
   WriteCardBlock,
   WriteCardEdits,
@@ -59,6 +62,8 @@ vi.mock("@/hooks/useHaptics", () => ({
 
 const RECEIPT = "✓ Logged to Breakfast · 72 cal";
 const LINE = "Logged to Breakfast · 72 cal";
+const FOOD = "1 Large eggs";
+const LOG = "Log 1 Large eggs, 72 calories";
 const card = (over: Partial<WriteCardBlock> = {}): WriteCardBlock => ({
   type: "write_card",
   cardId: "7a2c3b9e-1a2b-4c3d-8e9f-0a1b2c3d4e5f",
@@ -108,12 +113,27 @@ const chatRead = () =>
       }),
     ),
   );
-/** Past the green flash. */
-const fold = () => act(() => vi.advanceTimersByTimeAsync(1500));
+const wait = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+/**
+ * Past the tick on the handle, the green line, and the fade after it. In
+ * steps: each one starts its own timer only once the one before was drawn.
+ */
+const fold = async () => {
+  for (let i = 0; i < 6; i++) await wait(500);
+};
+/** One more or fewer on a slider, as a screen reader does it. */
+const step = (name: string, actionName: "increment" | "decrement") =>
+  act(() =>
+    (
+      reactProps(screen.getByLabelText(name)).onAccessibilityAction as (
+        e: object,
+      ) => void
+    )({ nativeEvent: { actionName } }),
+  );
 
 async function save() {
   api.mockResolvedValueOnce(ok({ status: "saved", receipt: RECEIPT }));
-  await press("Log 72 cal");
+  await press(LOG);
 }
 
 describe("a save card in the new home", () => {
@@ -125,16 +145,21 @@ describe("a save card in the new home", () => {
     chat.heard.clear();
     focused.length = 0;
     resetWriteCardSessions();
+    clearCardMemory();
     return () => vi.useRealTimers();
   });
 
   it("is headed by what it is for, and that it is not saved yet", async () => {
     renderComponent(<Home block={card()} />);
-    expect(screen.getByText("For your food log")).toBeTruthy();
+    expect(
+      screen.getByRole("button", {
+        name: "1 Large eggs, 72 cal · Breakfast · Today",
+      }),
+    ).toBeTruthy();
     expect(screen.getByText("Not saved yet")).toBeTruthy();
     // With no answer it may have been saved, so the card stops saying it.
     api.mockRejectedValueOnce(new TypeError("Network request failed"));
-    await press("Log 72 cal");
+    await press(LOG);
     expect(screen.getByText(/^Can't tell if that saved/)).toBeTruthy();
     expect(screen.queryByText("Not saved yet")).toBeNull();
     // Nor while it tries again.
@@ -151,33 +176,62 @@ describe("a save card in the new home", () => {
     expect(screen.getAllByText("Add milk to your allergies")).toHaveLength(1);
   });
 
-  it("flashes that it saved, then folds to one line with Undo", async () => {
+  it("holds its tick, then folds and shows green on the line, then Undo", async () => {
     renderComponent(<Home block={card()} />);
     await save();
-    expect(screen.getByText("Logged")).toBeTruthy();
-    expect(screen.queryByText("Undo")).toBeNull();
-    await fold();
+    // On the handle: the card is still there, and sliding back undoes.
+    expect(screen.getByText("Slide back to undo")).toBeTruthy();
+    expect(screen.getByText(FOOD)).toBeTruthy();
     expect(screen.queryByText("Logged")).toBeNull();
-    expect(screen.queryByText("Large eggs")).toBeNull();
+    await wait(600);
+    expect(screen.getByText("Logged")).toBeTruthy();
+    expect(screen.queryByText(FOOD)).toBeNull();
+    expect(screen.queryByText("Undo")).toBeNull();
+    await wait(1000);
+    expect(screen.queryByText("Logged")).toBeNull();
     expect(screen.getByText(LINE)).toBeTruthy();
     expect(screen.getByRole("button", { name: /^Undo/ })).toBeTruthy();
-    // Save is gone, so the screen reader goes to what it did.
+    // The slide is gone, so the screen reader goes to what it did, once the
+    // line has come in: TalkBack ignores one still fading.
+    expect(focused).toEqual([]);
+    await fold();
     expect(focused).toEqual([LINE]);
   });
 
-  it("keeps Save locked under the green, and one tap saves once", async () => {
+  it("saves once, however often it is pressed", async () => {
+    renderComponent(<Home block={card()} />);
+    api.mockReturnValueOnce(new Promise(() => {}));
+    await press(LOG);
+    expect(screen.getByText("Saving…")).toBeTruthy();
+    await press(LOG);
+    expect(api).toHaveBeenCalledTimes(1);
+  });
+
+  it("takes it back from the tick, with no green", async () => {
     renderComponent(<Home block={card()} />);
     await save();
-    expect(screen.getByText("Logged")).toBeTruthy();
-    // Still "Saving…" as the green comes in: not back to "Log 72 cal".
-    expect(screen.getByText("Saving…")).toBeTruthy();
-    fireEvent.click(screen.getByText("Saving…"));
+    let answer: (body: unknown) => void = () => {};
+    api.mockReturnValueOnce(new Promise((r) => (answer = r)));
+    await press("Logged. Undo");
+    // Still the card while it asks, however long that takes.
     await fold();
-    expect(api).toHaveBeenCalledTimes(1);
-    // The mock does count: Undo is the second call.
-    api.mockResolvedValueOnce(ok({ status: "live" }));
-    await press(/^Undo/);
-    expect(api).toHaveBeenCalledTimes(2);
+    expect(screen.getByText(FOOD)).toBeTruthy();
+    expect(screen.queryByText("Logged")).toBeNull();
+    await act(async () => answer(ok({ status: "live" })));
+    await fold();
+    expect(screen.getByText("Taken out of your food log")).toBeTruthy();
+    expect(focused).toEqual(["Taken out of your food log"]);
+  });
+
+  it("says so on the line when taking it back failed", async () => {
+    renderComponent(<Home block={card()} />);
+    await save();
+    api.mockRejectedValueOnce(new ApiError("500: x", undefined, 500));
+    await press("Logged. Undo");
+    await wait(1);
+    expect(screen.queryByText("Logged")).toBeNull();
+    expect(screen.getByText(LINE)).toBeTruthy();
+    expect(screen.getByText("That wasn't undone. Try again.")).toBeTruthy();
   });
 
   it("names its row on every button, since older cards show the same ones", async () => {
@@ -211,20 +265,27 @@ describe("a save card in the new home", () => {
 
   it("offers Add again after Undo, which opens the card as it was left", async () => {
     renderComponent(<Home block={card()} />);
-    fireEvent.click(screen.getByLabelText("More Large eggs"));
+    await press(/^1 Large eggs/);
+    await press(/^Foods/);
+    step("Large eggs", "increment");
     api.mockResolvedValueOnce(ok({ status: "saved", receipt: RECEIPT }));
-    await press("Log 144 cal");
+    await press("Log 2 Large eggs, 144 calories");
     await fold();
     api.mockResolvedValueOnce(ok({ status: "live" }));
     await press(/^Undo/);
     expect(screen.getByText("Taken out of your food log")).toBeTruthy();
-    expect(screen.queryByText("Large eggs")).toBeNull();
+    expect(screen.queryByText(FOOD)).toBeNull();
+    await fold();
     expect(focused.at(-1)).toBe("Taken out of your food log");
 
     await press(/^Add again/);
     expect(screen.queryByText("Taken out of your food log")).toBeNull();
-    expect(screen.getByRole("button", { name: "Log 144 cal" })).toBeTruthy();
-    expect(focused.at(-1)).toContain("Large eggs");
+    expect(
+      screen.getByRole("button", { name: "Log 2 Large eggs, 144 calories" }),
+    ).toBeTruthy();
+    // Its row, a button: TalkBack ignores a plain view.
+    await fold();
+    expect(focused.at(-1)).toBe("2 Large eggs, 144 cal · Breakfast · Today");
     // Reopening saves nothing by itself.
     expect(api).toHaveBeenCalledTimes(2);
   });
@@ -255,12 +316,12 @@ describe("a save card in the new home", () => {
   it("stays after a failed save, says nothing changed, and tries again", async () => {
     renderComponent(<Home block={card()} />);
     api.mockRejectedValueOnce(new ApiError("500: x", undefined, 500));
-    await press("Log 72 cal");
-    expect(screen.getByText("Large eggs")).toBeTruthy();
+    await press(LOG);
+    expect(screen.getByText(FOOD)).toBeTruthy();
     expect(screen.getByText("That didn't save. Nothing changed.")).toBeTruthy();
     expect(invalidate).not.toHaveBeenCalled();
     api.mockResolvedValueOnce(ok({ status: "saved", receipt: RECEIPT }));
-    await press("Try again: Log 72 cal");
+    await press(`Try again: ${LOG}`);
     await fold();
     expect(screen.getByText(LINE)).toBeTruthy();
   });
@@ -268,11 +329,11 @@ describe("a save card in the new home", () => {
   it("reads the card again when the server refused it", async () => {
     renderComponent(<Home block={card()} />);
     api.mockRejectedValueOnce(new ApiError("409: x", "CARD_LOCKED", 409));
-    await press("Log 72 cal");
+    await press(LOG);
     expect(
       screen.getByText("This card was replaced by a newer one."),
     ).toBeTruthy();
-    expect(screen.queryByText("Try again")).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Try again/ })).toBeNull();
     expect(invalidate).toHaveBeenCalled();
   });
 
@@ -304,13 +365,13 @@ describe("a save card in the new home", () => {
     // The same once the chat is read again, and it can be saved again.
     view.rerender(<Home block={card({ status: "live" })} />);
     await press(/^Add again/);
-    expect(screen.getByRole("button", { name: "Log 72 cal" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: LOG })).toBeTruthy();
   });
 
   it("reads the card again when a save's answer was lost, and keeps Undo if it landed", async () => {
     const view = renderComponent(<Home block={card()} />);
     api.mockRejectedValueOnce(new TypeError("Network request failed"));
-    await press("Log 72 cal");
+    await press(LOG);
     expect(screen.getByText(/^Can't tell if that saved/)).toBeTruthy();
     expect(invalidate).toHaveBeenCalled();
     view.rerender(<Home block={card({ status: "saved", receipt: RECEIPT })} />);
@@ -322,7 +383,7 @@ describe("a save card in the new home", () => {
   it("keeps Undo for a save that landed, also after a retry while offline", async () => {
     const view = renderComponent(<Home block={card()} />);
     api.mockRejectedValueOnce(new TypeError("Network request failed"));
-    await press("Log 72 cal");
+    await press(LOG);
     onlineManager.setOnline(false);
     try {
       await press(/^Try again/);
@@ -344,7 +405,7 @@ describe("a save card in the new home", () => {
     await press(/^Undo/);
     await press(/^Add again/);
     api.mockRejectedValueOnce(new TypeError("Network request failed"));
-    await press("Log 72 cal");
+    await press(LOG);
     expect(screen.getByText(/^Can't tell if that saved/)).toBeTruthy();
     // The amount was changed in between: not the first save's line.
     view.rerender(
@@ -373,7 +434,7 @@ describe("a save card in the new home", () => {
     await press(/^Undo/);
     await press(/^Add again/);
     api.mockRejectedValueOnce(new TypeError("Network request failed"));
-    await press("Log 72 cal");
+    await press(LOG);
     await fold();
     expect(screen.getByText(/^Can't tell if that saved/)).toBeTruthy();
     expect(screen.queryByText("Logged")).toBeNull();
@@ -391,7 +452,7 @@ describe("a save card in the new home", () => {
     // The read right after the lost save fails too.
     chat.read = false;
     api.mockRejectedValueOnce(new TypeError("Network request failed"));
-    await press("Log 72 cal");
+    await press(LOG);
     expect(screen.getByText(/^Can't tell if that saved/)).toBeTruthy();
     view.rerender(
       <Home
@@ -418,7 +479,7 @@ describe("a save card in the new home", () => {
     await press(/^Undo/);
     await press(/^Add again/);
     api.mockRejectedValueOnce(new TypeError("Network request failed"));
-    await press("Log 72 cal");
+    await press(LOG);
     expect(screen.getByText(/^Can't tell if that saved/)).toBeTruthy();
     // The card can be scrolled away when the read comes.
     view.unmount();
@@ -448,7 +509,7 @@ describe("a save card in the new home", () => {
         fail = reject;
       }),
     );
-    await press("Log 72 cal");
+    await press(LOG);
     // The read after the Undo arrives now: it says nothing about this save.
     view.rerender(<Home block={card()} />);
     await act(async () => fail(new TypeError("Network request failed")));
@@ -465,7 +526,7 @@ describe("a save card in the new home", () => {
       chat.read = read;
       const view = renderComponent(<Home block={card()} />);
       api.mockRejectedValueOnce(new TypeError("Network request failed"));
-      await press("Log 72 cal");
+      await press(LOG);
       view.rerender(
         <Home block={card({ status: "saved", receipt: RECEIPT })} />,
       );
@@ -473,7 +534,7 @@ describe("a save card in the new home", () => {
       api.mockResolvedValueOnce(ok({ status: "live" }));
       await press(/^Undo/);
       await press(/^Add again/);
-      expect(screen.getByRole("button", { name: "Log 72 cal" })).toBeTruthy();
+      expect(screen.getByRole("button", { name: LOG })).toBeTruthy();
       expect(screen.getByText("Not saved yet")).toBeTruthy();
       expect(screen.queryByText(/^Can't tell/)).toBeNull();
     },
@@ -487,7 +548,7 @@ describe("a save card in the new home", () => {
     await press(/^Undo/);
     await press(/^Add again/);
     api.mockRejectedValueOnce(new TypeError("Network request failed"));
-    await press("Log 72 cal");
+    await press(LOG);
     view.rerender(<Home block={card({ status: "live" })} />);
     await fold();
     expect(screen.queryByText("Taken out of your food log")).toBeNull();
@@ -498,7 +559,7 @@ describe("a save card in the new home", () => {
     onlineManager.setOnline(false);
     try {
       renderComponent(<Home block={card()} />);
-      await press("Log 72 cal");
+      await press(LOG);
       expect(screen.getByText("You're offline. Nothing changed.")).toBeTruthy();
       expect(api).not.toHaveBeenCalled();
     } finally {
@@ -537,6 +598,10 @@ describe("a save card in the new home", () => {
     );
     await press(/^Ask again/);
     expect(ask.onPress).toHaveBeenCalledTimes(1);
+    // That button goes once it was sent; the line stays.
+    expect(focused).toEqual([
+      "Large eggs · Breakfast. Closed · nothing was saved",
+    ]);
     view.rerender(
       <Home
         block={card({ status: "expired" })}
@@ -595,6 +660,7 @@ describe("the plan card in the new home", () => {
   const row = (name: RegExp) => screen.getByRole("button", { name });
   beforeEach(() => {
     focused.length = 0;
+    clearCardMemory();
   });
 
   it("shows each meal as one row, closed, with what it would sit beside", () => {
@@ -612,16 +678,18 @@ describe("the plan card in the new home", () => {
 
   it("opens to the other choices, and shows the one picked", () => {
     renderComponent(<Home block={plan} />);
-    fireEvent.click(row(/Bean chili/));
+    fireEvent.click(row(/^Wed.*Bean chili/));
     expect(row(/Bean chili, 560/).getAttribute("aria-expanded")).toBe("true");
     fireEvent.click(screen.getByRole("radio", { name: "Fish tacos, 540 cal" }));
     expect(row(/Fish tacos, 540/).getAttribute("aria-expanded")).toBe("false");
     expect(screen.queryByText("Bean chili")).toBeNull();
+    // The card's own row follows.
+    expect(row(/^Fish tacos, Tomato pasta, Dinner Wed/)).toBeTruthy();
   });
 
   it("keeps saying what a removed meal would sit beside", () => {
     renderComponent(<Home block={plan} />);
-    fireEvent.click(row(/Bean chili/));
+    fireEvent.click(row(/^Wed.*Bean chili/));
     fireEvent.click(row(/^Remove Bean chili$/));
     expect(
       screen.getByLabelText(
@@ -632,17 +700,17 @@ describe("the plan card in the new home", () => {
 
   it("takes a meal off, and puts it back", () => {
     renderComponent(<Home block={plan} />);
-    fireEvent.click(row(/Tomato pasta/));
+    fireEvent.click(row(/^Thu.*Tomato pasta/));
     fireEvent.click(row(/^Remove Tomato pasta$/));
-    expect(screen.getByText("1 dinner for your plan")).toBeTruthy();
+    expect(row(/^Bean chili, Dinner Wed/)).toBeTruthy();
     expect(row(/^Add 1 dinner to plan$/)).toBeTruthy();
     fireEvent.click(row(/^Add back Tomato pasta$/));
-    expect(screen.getByText("2 dinners for your plan")).toBeTruthy();
+    expect(row(/^Bean chili, Tomato pasta, Dinner Wed/)).toBeTruthy();
   });
 
   it("keeps the screen reader on the meal when the pressed button goes", () => {
     renderComponent(<Home block={plan} />);
-    fireEvent.click(row(/Bean chili/));
+    fireEvent.click(row(/^Wed.*Bean chili/));
     fireEvent.click(screen.getByRole("radio", { name: "Fish tacos, 540 cal" }));
     expect(focused).toHaveLength(1);
     expect(focused[0]).toContain("Fish tacos, 540 cal");
@@ -654,7 +722,7 @@ describe("the plan card in the new home", () => {
     expect(focused).toHaveLength(3);
     // Opening another meal closes this one; the reader is on the other.
     fireEvent.click(row(/Fish tacos, 540/));
-    fireEvent.click(row(/Tomato pasta/));
+    fireEvent.click(row(/^Thu.*Tomato pasta/));
     expect(focused).toHaveLength(3);
   });
 });

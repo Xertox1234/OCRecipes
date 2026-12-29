@@ -2,12 +2,10 @@ import { describe, it, expect } from "vitest";
 
 import {
   positionFromValue,
-  rulerTicks,
   snapToStep,
   stepBy,
   stepDecimals,
   valueFromPosition,
-  valueFromRulerDrag,
 } from "../input-utils";
 
 describe("snapToStep", () => {
@@ -52,27 +50,6 @@ describe("stepBy", () => {
     expect(stepBy(8, 1, 1, 8, 1)).toBe(8);
     expect(stepBy(1, -1, 1, 8, 1)).toBe(1);
     expect(stepBy(0.5, 1, 0, 3, 0.25)).toBe(0.75);
-  });
-});
-
-describe("rulerTicks", () => {
-  it("lists every tick with every Nth one marked major and labelled", () => {
-    const ticks = rulerTicks(0, 2, 0.25, 4);
-    expect(ticks).toHaveLength(9);
-    expect(ticks.filter((t) => t.major).map((t) => t.value)).toEqual([0, 1, 2]);
-    expect(ticks[1]).toEqual({ value: 0.25, major: false });
-  });
-});
-
-describe("valueFromRulerDrag", () => {
-  it("dragging left moves to bigger values, one step per tick gap", () => {
-    // start at 1, ticks 12px apart, step 0.25: drag 24px left = +2 steps
-    expect(valueFromRulerDrag(1, -24, 12, 0, 3, 0.25)).toBe(1.5);
-    expect(valueFromRulerDrag(1, 36, 12, 0, 3, 0.25)).toBe(0.25);
-  });
-
-  it("clamps at the ruler's ends", () => {
-    expect(valueFromRulerDrag(1, -1000, 12, 0, 3, 0.25)).toBe(3);
   });
 });
 

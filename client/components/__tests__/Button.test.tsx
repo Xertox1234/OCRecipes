@@ -31,6 +31,11 @@ describe("Button", () => {
     expect(screen.getByText("Click me")).toBeDefined();
   });
 
+  it("gives its words the whole width, so Android can't drop the last one", () => {
+    renderComponent(<Button>Just curious</Button>);
+    expect(screen.getByText("Just curious").style.alignSelf).toBe("stretch");
+  });
+
   it("calls onPress when clicked", () => {
     const onPress = vi.fn();
     renderComponent(<Button onPress={onPress}>Press</Button>);

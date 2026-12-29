@@ -51,9 +51,9 @@ describe("isMealEstimateCard", () => {
 });
 
 describe("rangeText", () => {
-  it("shows a range with a dash and reads it with 'to'", () => {
+  it("says a range the way the card's row does", () => {
     expect(rangeText({ low: 680, high: 930 })).toEqual({
-      text: "680–930 kcal",
+      text: "680 to 930 cal",
       spoken: "680 to 930 calories",
     });
   });
@@ -80,7 +80,7 @@ describe("curiousReceipt", () => {
   it("says the estimate was not logged", () => {
     expect(curiousReceipt({ low: 680, high: 930 })).toEqual({
       action: "Estimated, not logged",
-      detail: "680–930 kcal",
+      detail: "680 to 930 cal",
       spokenDetail: "680 to 930 calories",
     });
   });

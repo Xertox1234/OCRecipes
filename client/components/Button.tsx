@@ -154,7 +154,11 @@ export function Button({
       ) : (
         <ThemedText
           type={compact ? "small" : "body"}
-          style={[styles.buttonText, { color: variantStyles.textColor }]}
+          style={[
+            styles.buttonText,
+            styles.wideText,
+            { color: variantStyles.textColor },
+          ]}
         >
           {children}
         </ThemedText>
@@ -186,6 +190,9 @@ const styles = StyleSheet.create({
     // A label that wraps in a narrow button keeps each line centred.
     textAlign: "center",
   },
+  // As wide as the button lets it be: Android can lay a box cut to its words
+  // out a hair too narrow, and the last word is then gone.
+  wideText: { alignSelf: "stretch" },
   loadingRow: {
     flexDirection: "row",
     alignItems: "center",

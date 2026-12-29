@@ -31,7 +31,6 @@ import {
   ListRow,
   Picture,
   PictureChoice,
-  PortionRuler,
   Receipt,
   SkeletonCard,
   Slider,
@@ -500,7 +499,6 @@ function LineLab() {
 
 function InputsLab() {
   const [protein, setProtein] = useState(110);
-  const [cups, setCups] = useState(1.5);
   const [servings, setServings] = useState(2);
   const [oil, setOil] = useState<Oil | null>("light");
   const [remind, setRemind] = useState(true);
@@ -514,16 +512,6 @@ function InputsLab() {
         step={5}
         format={(v) => `${v} g`}
         onChange={setProtein}
-      />
-      <PortionRuler
-        label="How much did you have?"
-        value={cups}
-        min={0}
-        max={4}
-        step={0.25}
-        majorEvery={4}
-        format={(v) => `${v} ${v === 1 ? "cup" : "cups"}`}
-        onChange={setCups}
       />
       <Row spread>
         <KitText variant="secondary">Servings</KitText>

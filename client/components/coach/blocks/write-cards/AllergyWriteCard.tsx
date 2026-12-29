@@ -46,15 +46,17 @@ export function AllergyWriteCard({ payload, edits, onEdit, titled }: Props) {
         accessibilityRole="radiogroup"
         accessibilityLabel={question}
       >
-        {/* Hidden on Android only: the labelled group is read there, and
-            iOS drops the group's label. */}
-        <ThemedText
-          type="caption"
-          style={{ color: theme.textSecondary }}
-          importantForAccessibility="no"
-        >
-          {question}
-        </ThemedText>
+        {/* The new card's part asks it in its title. Hidden on Android only:
+            the labelled group is read there, and iOS drops the group's label. */}
+        {titled ? null : (
+          <ThemedText
+            type="caption"
+            style={{ color: theme.textSecondary }}
+            importantForAccessibility="no"
+          >
+            {question}
+          </ThemedText>
+        )}
         <View style={styles.chips}>
           {allergySeverities.map((severity) => (
             <Chip

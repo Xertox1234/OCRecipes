@@ -6,7 +6,6 @@ import { reactProps } from "../../../../test/utils/react-props";
 import { Slider } from "../Slider";
 import { Colors } from "@/constants/theme";
 import { contrastRatio } from "../../../../test/utils/wcag-contrast";
-import { PortionRuler } from "../PortionRuler";
 import { Stepper } from "../Stepper";
 import { ChoiceChips } from "../ChoiceChips";
 
@@ -62,27 +61,6 @@ describe("Slider", () => {
     adjust(screen.getByLabelText("Spice"), "increment");
     expect(onChange).not.toHaveBeenCalled();
     expect(selection).not.toHaveBeenCalled();
-  });
-});
-
-describe("PortionRuler", () => {
-  it("steps by the ruler's mark size for screen readers", () => {
-    const onChange = vi.fn();
-    renderComponent(
-      <PortionRuler
-        label="Portion"
-        value={1}
-        min={0}
-        max={3}
-        step={0.25}
-        majorEvery={4}
-        format={(v) => `${v} cups`}
-        onChange={onChange}
-      />,
-    );
-    expect(screen.getByText("1 cups")).toBeDefined();
-    adjust(screen.getByLabelText("Portion"), "increment");
-    expect(onChange).toHaveBeenLastCalledWith(1.25);
   });
 });
 

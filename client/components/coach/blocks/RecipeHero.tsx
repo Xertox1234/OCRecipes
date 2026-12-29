@@ -118,10 +118,14 @@ export default function RecipeHero({
   const full = useQuery<unknown>({
     // The recipe page's and cook mode's own keys (see useCookRecipe).
     ...(own
-      ? mealPlanRecipeDetailQueryOptions(recipe.recipeId)
-      : { queryKey: [`/api/recipes/${recipe.recipeId}`] }),
+      ? {
+          ...mealPlanRecipeDetailQueryOptions(recipe.recipeId),
+          meta: { silentError: true },
+        }
+      : // Not silent, though the parts say it too: the recipe chat reads this
+        // same key, and has only the app's message when it fails.
+        { queryKey: [`/api/recipes/${recipe.recipeId}`] }),
     enabled: readable,
-    meta: { silentError: true },
   });
   const meta = heroMeta(
     block.type === "my_recipe"
@@ -442,7 +446,11 @@ function UnderCard({
                 // The limit has its own alert.
                 if (error instanceof ApiError && error.code === "LIMIT_REACHED")
                   return;
-                toast.error("Couldn't save that. Please try again.");
+                toast.error(
+                  saved
+                    ? "Couldn't remove that. Please try again."
+                    : "Couldn't save that. Please try again.",
+                );
               },
             );
           }}

@@ -40,7 +40,10 @@ export interface ExpandCardPart {
 
 interface ExpandCardProps {
   title: string;
-  detail?: string;
+  /** For a card that saves what its row says: never cut at two lines. */
+  wholeTitle?: boolean;
+  /** Its own drawing of the line needs `spoken` too. */
+  detail?: React.ReactNode;
   /** Read aloud for the row instead of its title and detail. */
   spoken?: string;
   /** 60 round. */
@@ -52,6 +55,8 @@ interface ExpandCardProps {
   aboveActions?: React.ReactNode;
   /** For a card that saves: parts that must have been open before `actions` show. */
   needsSeen?: string[];
+  /** Its row and parts are off while it saves; what is under it is not. */
+  locked?: boolean;
   /** Remembered by this, for a card in a list that unmounts its rows. */
   cardKey?: string;
   /** How it is the first time; after that, as the user left it. */
@@ -67,6 +72,7 @@ const NONE: string[] = [];
 /** A card that arrives as one row and opens one part at a time. */
 export function ExpandCard({
   title,
+  wholeTitle,
   detail,
   spoken,
   picture,
@@ -74,6 +80,7 @@ export function ExpandCard({
   actions,
   aboveActions,
   needsSeen = NONE,
+  locked,
   cardKey,
   start = "row",
   rowRef,
@@ -110,22 +117,25 @@ export function ExpandCard({
     if (space && typeof pressed !== "number") onOpenChange?.(pressed, space);
   };
 
-  const label = spoken ?? [title, detail].filter(Boolean).join(", ");
+  const words = typeof detail === "string" ? detail : null;
+  const label = spoken ?? [title, words].filter(Boolean).join(", ");
   const lead = (
     <View style={[styles.lead, stacked && styles.stacked]}>
       {stacked ? null : picture}
       <View style={!stacked && styles.share}>
         <ThemedText
-          numberOfLines={stacked ? undefined : 2}
+          numberOfLines={stacked || wholeTitle ? undefined : 2}
           style={styles.title}
         >
           {title}
         </ThemedText>
-        {detail ? (
+        {words ? (
           <ThemedText type="small" style={{ color: theme.textSecondary }}>
-            {detail}
+            {words}
           </ThemedText>
-        ) : null}
+        ) : (
+          detail
+        )}
       </View>
       {stacked ? picture : null}
     </View>
@@ -135,7 +145,12 @@ export function ExpandCard({
     <View>
       <View
         ref={outline}
-        style={[styles.outline, { borderColor: theme.border }]}
+        pointerEvents={locked ? "none" : "auto"}
+        style={[
+          styles.outline,
+          { borderColor: theme.border },
+          locked && styles.locked,
+        ]}
       >
         {opens ? (
           <Pressable
@@ -360,6 +375,7 @@ function Arrow({ open }: { open: boolean }) {
 const styles = StyleSheet.create({
   actions: { paddingTop: Spacing.sm },
   outline: { borderWidth: 1, borderRadius: 16, overflow: "hidden" },
+  locked: { opacity: 0.6 },
   row: {
     flexDirection: "row",
     alignItems: "center",

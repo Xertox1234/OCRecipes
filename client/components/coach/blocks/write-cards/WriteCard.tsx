@@ -6,7 +6,9 @@ import { useHaptics } from "@/hooks/useHaptics";
 import { useWriteCard } from "@/hooks/useWriteCard";
 import { ApiError } from "@/lib/api-error";
 import {
+  bigNumber,
   foodCounts,
+  foodTotal,
   groceryKept,
   pantryKept,
   planKept,
@@ -41,14 +43,14 @@ import { SaveCardFrame } from "./SaveCardFrame";
 import {
   alreadyUndone,
   SAVE_CARD_WORDS,
-  saveCardTitle,
   saveCardView,
   saveFailure,
   undoFailure,
 } from "./save-card-utils";
-import { Button, Receipt, Stack } from "@/components/kit";
+import { MAIN_PART, saveCardRow, saveCardStart } from "./save-card-parts";
+import { Button, Receipt, Stack, type ExpandCardPart } from "@/components/kit";
 import { mealEstimateRange } from "@shared/lib/meal-estimate";
-import { MealEstimateBody } from "./MealEstimateBody";
+import { mealEstimateParts } from "./MealEstimateBody";
 import { curiousReceipt, isMealEstimateCard } from "./meal-estimate-utils";
 import {
   effectiveCardStatus,
@@ -58,7 +60,7 @@ import {
   type WriteCardSession,
 } from "./write-card-session";
 import { AllergyWriteCard } from "./AllergyWriteCard";
-import { FoodWriteCard } from "./FoodWriteCard";
+import { foodParts, FoodWriteCard } from "./FoodWriteCard";
 import { GoalsWriteCard } from "./GoalsWriteCard";
 import { GroceryWriteCard } from "./GroceryWriteCard";
 import { PantryWriteCard } from "./PantryWriteCard";
@@ -93,10 +95,10 @@ interface Props {
    */
   isActive?: boolean;
   /**
-   * Coach v2 home: the card saves with a green flash, folds to one line and
-   * can be added again; a meal photo's food card is drawn as an estimate
-   * (range, portion ruler, oil question, "Just curious"). Today's Coach
-   * leaves it off.
+   * Coach v2 home: the card arrives as a row, folds to one line once saved
+   * and can be added again; food is logged with a slide, and a meal photo's
+   * card is drawn as an estimate (range, portion, oil question, "Just
+   * curious"). The old Coach left it off.
    */
   home?: boolean;
   /** Home: sends the closed card's request again (a Coach message). */
@@ -278,6 +280,34 @@ function cardBody(
   }
 }
 
+/** What opens under the row. A kind that isn't food is still one part. */
+function cardParts(
+  block: WriteCardBlock,
+  edits: WriteCardEdits,
+  onEdit: (edits: WriteCardEdits) => void,
+): ExpandCardPart[] {
+  if (block.kind === "food") {
+    const food = {
+      payload: block.payload as FoodCardPayload,
+      edits: edits as FoodCardEdits,
+      onEdit,
+    };
+    return isMealEstimateCard(block)
+      ? mealEstimateParts(food)
+      : foodParts(food);
+  }
+  // A person with no allergies: the row is all there is.
+  if (
+    block.kind === "family" &&
+    (block.payload as FamilyCardPayload).allergens.length === 0
+  ) {
+    return [];
+  }
+  return [
+    { ...MAIN_PART[block.kind], content: cardBody(block, edits, onEdit, true) },
+  ];
+}
+
 /** The server's side of the card, to tell when a read changed it. */
 const blockState = (block: WriteCardBlock) =>
   `${block.status} ${block.receipt ?? ""}`;
@@ -369,6 +399,8 @@ export default function WriteCard({
     // `try`: React Compiler cannot lower `&&` in one, and would skip this
     // whole component.
     const announce = Platform.OS === "ios" && !home;
+    // The slide buzzes as its tick comes in.
+    const slides = home && block.kind === "food";
     try {
       const result = await save(edits as Record<string, unknown>);
       update({
@@ -378,7 +410,9 @@ export default function WriteCard({
         undone: false,
         unsure: null,
       });
-      haptics.notification(Haptics.NotificationFeedbackType.Success);
+      if (!slides) {
+        haptics.notification(Haptics.NotificationFeedbackType.Success);
+      }
       if (announce) {
         AccessibilityInfo.announceForAccessibility(result.receipt);
       }
@@ -494,31 +528,41 @@ export default function WriteCard({
       </Stack>
     );
   }
-  const body =
-    estimate !== null ? (
-      <MealEstimateBody
-        payload={block.payload as FoodCardPayload}
-        edits={edits as FoodCardEdits}
-        onEdit={onEdit}
-        onCurious={() => {
-          update({ curious: true });
-          AccessibilityInfo.announceForAccessibility(
-            "Estimated, not logged. Log it after all is below.",
-          );
-        }}
-      />
-    ) : (
-      cardBody(block, edits, onEdit, home)
-    );
   if (home) {
     const words = SAVE_CARD_WORDS[block.kind];
+    const slides = block.kind === "food";
+    const row = saveCardRow(block, edits);
+    // What goes in the log. A photo's row only has a range, so its slide
+    // says the number.
+    const calories = slides
+      ? foodTotal(block.payload as FoodCardPayload, edits as FoodCardEdits)
+      : 0;
     return (
       <SaveCardFrame
         view={saveCardView(status, session)}
-        title={
+        // The server's id: the streamed copy and the saved row share it.
+        cardKey={`save-${block.cardId}`}
+        row={row}
+        parts={cardParts(block, edits, onEdit)}
+        {...saveCardStart(block)}
+        save={slides ? "slide" : "button"}
+        slideLabel={
+          asEstimate && canSave(block, edits)
+            ? `Slide to log ${bigNumber(calories)} cal`
+            : undefined
+        }
+        beside={
           asEstimate
-            ? undefined
-            : saveCardTitle(block.kind, block.payload, edits)
+            ? {
+                label: "Just curious",
+                onPress: () => {
+                  update({ curious: true });
+                  AccessibilityInfo.announceForAccessibility(
+                    "Estimated, not logged. Log it after all is below.",
+                  );
+                },
+              }
+            : undefined
         }
         savedWords={words.saved}
         receipt={receiptParts(receipt ?? "Saved").text}
@@ -541,14 +585,18 @@ export default function WriteCard({
         askAgain={status === "expired" ? askAgain : undefined}
         saving={saving}
         canSave={canSave(block, edits)}
-        buttonLabel={writeCardButtonLabel(block.kind, block.payload, edits)}
+        buttonLabel={
+          slides
+            ? canSave(block, edits)
+              ? `Log ${row.title}, ${calories} calories`
+              : "Nothing selected to log"
+            : writeCardButtonLabel(block.kind, block.payload, edits)
+        }
         error={error}
         unsure={session.unsure !== null}
         retry={session.retry}
         onSave={handleSave}
-      >
-        {body}
-      </SaveCardFrame>
+      />
     );
   }
   return (
@@ -565,7 +613,7 @@ export default function WriteCard({
       onUndo={handleUndo}
       lockedSummary={lockedSummary(block)}
     >
-      {body}
+      {cardBody(block, edits, onEdit, false)}
     </WriteCardShell>
   );
 }
