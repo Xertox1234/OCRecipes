@@ -41,6 +41,7 @@ export default function GroceryRows({
   left,
   inCard = false,
   onTouched,
+  onRemove,
 }: {
   listId: number;
   items: readonly GroceryListItem[];
@@ -50,6 +51,8 @@ export default function GroceryRows({
   inCard?: boolean;
   /** Before any change made here. */
   onTouched?: () => void;
+  /** Before this item is taken off the list. */
+  onRemove?: (itemId: number) => void;
 }) {
   const { theme } = useTheme();
   // Never none: it covers the action behind a row.
@@ -105,6 +108,7 @@ export default function GroceryRows({
                 backgroundColor: theme.errorSolid,
                 onAction: () => {
                   onTouched?.();
+                  onRemove?.(item.id);
                   haptic("confirm");
                   removal.removeItem(listId, item);
                 },

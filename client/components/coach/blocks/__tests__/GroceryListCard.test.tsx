@@ -454,6 +454,26 @@ describe("GroceryListCard amounts", () => {
     );
   });
 
+  it("keeps the choices open for the only item just put back", async () => {
+    show();
+    await screen.findByText("This week");
+    await openPart(/^Got it, 1$/);
+    fireEvent.click(row("Cumin, 2 cans"));
+    fireEvent.click(
+      await screen.findByRole("button", { name: /^Change amount for Cumin/ }),
+    );
+    expect(screen.getByText("Type an amount…")).toBeTruthy();
+    // Its row goes once the moment to put a wrong tap right is over.
+    expect(
+      await screen.findByText(
+        "Nothing is in the cart yet.",
+        {},
+        { timeout: 4000 },
+      ),
+    ).toBeTruthy();
+    expect(screen.getByText("Type an amount…")).toBeTruthy();
+  });
+
   it("says when an amount wasn't saved", async () => {
     server.refuse = true;
     show();
@@ -566,6 +586,42 @@ describe("GroceryListCard in the Coach home", () => {
     fireEvent.click((await screen.findAllByText("Remove"))[0]);
     expect(await screen.findAllByText(/^Removed /)).toHaveLength(2);
     await waitFor(() => expect(shown).toHaveBeenCalledTimes(1));
+  });
+
+  it("leaves the chat alone for a removal made on another card", async () => {
+    const asked = { old: vi.fn(), newest: vi.fn() };
+    function Both() {
+      const removal = useGroceryRemovals();
+      return (
+        <CoachGroceryContext.Provider value={{ open, removal }}>
+          <CardPressContext.Provider value={asked.old}>
+            <GroceryListCard listId={9} live={false} />
+          </CardPressContext.Provider>
+          <CardPressContext.Provider value={asked.newest}>
+            <GroceryListCard listId={9} />
+          </CardPressContext.Provider>
+        </CoachGroceryContext.Provider>
+      );
+    }
+    render(<Both />, { wrapper: createQueryWrapper().wrapper });
+    const tops = await screen.findAllByRole("button", { name: /in the cart/ });
+    fireEvent.click(tops[1]);
+    screen
+      .getAllByRole("button", { name: /^To buy/ })
+      .forEach((heading) => fireEvent.click(heading));
+    // Used a moment ago: a tick, and a removal that failed.
+    fireEvent.click(screen.getAllByRole("checkbox", { name: "Salt" })[1]);
+    server.refuse = true;
+    const removes = screen.getAllByText("Remove");
+    fireEvent.click(removes[removes.length - 1]);
+    await waitFor(() => expect(toast.error).toHaveBeenCalled());
+    server.refuse = false;
+    asked.old.mockClear();
+    asked.newest.mockClear();
+    fireEvent.click(screen.getAllByText("Remove")[0]);
+    expect(await screen.findAllByText("Removed Beans")).toHaveLength(2);
+    await waitFor(() => expect(asked.old).toHaveBeenCalledTimes(1));
+    expect(asked.newest).not.toHaveBeenCalled();
   });
 
   it.each(["reducedMotion", "screenReaderEnabled"] as const)(

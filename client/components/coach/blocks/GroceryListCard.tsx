@@ -77,8 +77,12 @@ export default function GroceryListCard({
   const onPressed = useContext(CardPressContext);
   const openRef = useRef<ViewInstance>(null);
   const undoRef = useRef<ViewInstance>(null);
-  // Changed here, not on another card of the same list or in the full one.
-  const touchedHere = useRef(false);
+  // The item last removed here, not on another card of the same list or in the
+  // full one.
+  const removedHere = useRef<number | null>(null);
+  const onRemove = (itemId: number) => {
+    removedHere.current = itemId;
+  };
   useSayFailed(status, status === "deleted" ? DELETED : FAILED);
   // Every row held is ticked: name the ones to move on to, after a moment to
   // put a wrong tap right.
@@ -104,13 +108,13 @@ export default function GroceryListCard({
 
   // Under the card, it would come up behind the message line.
   const undo = home?.removal.undo;
-  const undoReceipt = undo?.listId === listId ? undo.receipt : null;
+  const undoHere = undo?.listId === listId ? undo : null;
   useEffect(() => {
-    if (undoReceipt === null || !touchedHere.current || !undoRef.current)
+    if (!undoHere?.items.some((item) => item.id === removedHere.current))
       return;
-    touchedHere.current = false;
-    onPressed?.(undoRef.current, undoRef.current);
-  }, [undoReceipt, onPressed]);
+    removedHere.current = null;
+    if (undoRef.current) onPressed?.(undoRef.current, undoRef.current);
+  }, [undoHere, onPressed]);
 
   const tryAgain = failed ? (
     <Button variant="outline" size="compact" onPress={retry}>
@@ -160,8 +164,8 @@ export default function GroceryListCard({
                     listId={listId}
                     items={toBuy}
                     left={left}
+                    onRemove={onRemove}
                     onTouched={() => {
-                      touchedHere.current = true;
                       setHeld(toBuy.map((item) => item.id));
                       home?.removal.dismissUndo();
                     }}
@@ -182,23 +186,26 @@ export default function GroceryListCard({
             // The reply saved only what was still to buy.
             state: items ? "ready" : failed ? "failed" : "loading",
             onRetry: retry,
-            content:
-              inCart && inCart.length > 0 ? (
+            content: inCart ? (
+              <>
+                {/* Also with no rows: it holds the choices of an amount. */}
                 <GroceryRows
                   inCard
                   listId={listId}
                   items={inCart}
                   left={left}
+                  onRemove={onRemove}
                   onTouched={() => {
-                    touchedHere.current = true;
                     setHeld(NONE);
                     setPutBack(inCart.map((item) => item.id));
                     home?.removal.dismissUndo();
                   }}
                 />
-              ) : (
-                <KitText>Nothing is in the cart yet.</KitText>
-              ),
+                {inCart.length === 0 ? (
+                  <KitText>Nothing is in the cart yet.</KitText>
+                ) : null}
+              </>
+            ) : null,
           },
         ];
 
@@ -224,7 +231,7 @@ export default function GroceryListCard({
         rowRef={rowRef}
         onOpenChange={onPressed ?? undefined}
         aboveActions={
-          caption || undoReceipt !== null ? (
+          caption || undoHere ? (
             <Stack gap="xs">
               {caption ? <KitText variant="caption">{caption}</KitText> : null}
               <View ref={undoRef} collapsable={false}>
@@ -244,7 +251,6 @@ export default function GroceryListCard({
                   onPress={() => {
                     // Not to read its next items out from behind the full list.
                     setHeld(NONE);
-                    touchedHere.current = false;
                     home.open(listId, openRef);
                   }}
                 >
