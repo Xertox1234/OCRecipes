@@ -215,7 +215,7 @@ export const RecipeResultsList = React.memo(function RecipeResultsList({
             const label = FINDER_BUTTON_LABELS[button];
             const locked = lockedButtons.includes(button);
             const filled = button === "generate";
-            const fg = filled ? theme.backgroundRoot : theme.linkOnSecondary;
+            const fg = filled ? theme.backgroundRoot : theme.link;
             return (
               <Pressable
                 key={button}

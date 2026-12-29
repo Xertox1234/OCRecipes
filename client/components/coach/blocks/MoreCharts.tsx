@@ -2,6 +2,7 @@ import React from "react";
 import { View, Text, StyleSheet } from "react-native";
 import Svg, { Line, Polyline } from "react-native-svg";
 import { useTheme } from "@/hooks/useTheme";
+import { coachCardSurface } from "./coach-card-style";
 import { withOpacity, FontFamily } from "@/constants/theme";
 import { ProgressRing } from "@/components/ProgressRing";
 import type { InlineChart } from "@shared/schemas/coach-blocks";
@@ -40,7 +41,7 @@ function Card({
   const { theme } = useTheme();
   return (
     <View
-      style={[styles.container, { backgroundColor: theme.backgroundSecondary }]}
+      style={[styles.container, coachCardSurface(theme)]}
       accessible={true}
       accessibilityLabel={label}
     >
@@ -214,7 +215,7 @@ export const HeatmapChart = React.memo(function HeatmapChart({ block }: Props) {
                   cell.hit === true
                     ? theme.successSolid
                     : cell.hit === false
-                      ? theme.backgroundSecondary
+                      ? "transparent"
                       : withOpacity(theme.link, 0.15 + 0.85 * cell.strength),
               },
               // A missed day is outlined and marked, so it neither vanishes
@@ -262,7 +263,7 @@ export const HeatmapChart = React.memo(function HeatmapChart({ block }: Props) {
 });
 
 const styles = StyleSheet.create({
-  container: { borderRadius: 12, padding: 12, marginTop: 8 },
+  container: { padding: 12, marginTop: 8 },
   title: {
     fontFamily: FontFamily.semiBold,
     fontSize: 13,

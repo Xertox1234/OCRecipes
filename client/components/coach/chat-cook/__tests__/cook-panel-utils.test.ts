@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import {
-  cookFill,
   cookQuestionContext,
   cookRequest,
   cookWord,
@@ -8,7 +7,6 @@ import {
   timerView,
 } from "../cook-panel-utils";
 import { cookCards } from "@/lib/cook-mode-utils";
-import { Colors } from "@/constants/theme";
 
 describe("cookRequest", () => {
   const params = { recipeId: 7, recipeType: "community", title: "Bean chili" };
@@ -108,18 +106,6 @@ describe("timerView", () => {
       spoken: "Carry on with the timer, 1 minute left",
     });
   });
-});
-
-describe("cookFill", () => {
-  it.each(["light", "dark"] as const)(
-    "shows on the step card in %s",
-    (mode) => {
-      const theme = Colors[mode];
-      expect(cookFill(theme, mode === "dark")).not.toBe(
-        theme.backgroundSecondary,
-      );
-    },
-  );
 });
 
 describe("cookQuestionContext", () => {

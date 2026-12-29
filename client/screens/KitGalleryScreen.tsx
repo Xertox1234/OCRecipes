@@ -179,7 +179,7 @@ function NumbersLab() {
 function MorphLab() {
   const [open, setOpen] = useState(false);
   return (
-    <Section title="Morph">
+    <Section title="Morph" tone="plain">
       <KitText variant="secondary">
         Tap the receipt to grow it into its card, and the card to fold it.
       </KitText>
@@ -224,7 +224,7 @@ function FeedbackLab() {
   const [undone, setUndone] = useState(false);
   const [loading, setLoading] = useState(false);
   return (
-    <Section title="Receipts, loading and buttons">
+    <Section title="Receipts, loading and buttons" tone="plain">
       <Receipt
         action="Logged lunch"
         subject="Chicken wrap"
@@ -365,7 +365,7 @@ function ExpandLab() {
     </>
   );
   return (
-    <Section title="The expanding card">
+    <Section title="The expanding card" tone="plain">
       <ExpandCard
         title="Lemon dal with spinach and toasted cumin seeds"
         detail="35 min, 420 cal"

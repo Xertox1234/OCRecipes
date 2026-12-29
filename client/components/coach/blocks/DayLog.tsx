@@ -22,7 +22,7 @@ export default function DayLog(props: DayMealsOptions) {
   const card = [styles.card, coachCardSurface(theme)];
 
   const tryAgain = failed ? (
-    <Button variant="outline" size="compact" onSecondary onPress={retry}>
+    <Button variant="outline" size="compact" onPress={retry}>
       Try again
     </Button>
   ) : null;
@@ -88,12 +88,7 @@ export default function DayLog(props: DayMealsOptions) {
                 }
               }
             >
-              <DayMeal
-                row={row}
-                disabled={disabled}
-                onSecondary
-                onPress={act}
-              />
+              <DayMeal row={row} disabled={disabled} onPress={act} />
             </View>
           ))}
         </View>

@@ -2,8 +2,8 @@ import React, { useState } from "react";
 import { View, Text, StyleSheet } from "react-native";
 import Svg, { Circle, Polyline } from "react-native-svg";
 import { useTheme } from "@/hooks/useTheme";
+import { coachCardSurface } from "./coach-card-style";
 import {
-  BorderRadius,
   Spacing,
   withOpacity,
   FontFamily,
@@ -248,7 +248,7 @@ const LayoutPanel = React.memo(function LayoutPanel({
     .filter((p) => p.summary !== "");
   return (
     <View
-      style={[styles.container, { backgroundColor: theme.backgroundSecondary }]}
+      style={[styles.container, coachCardSurface(theme)]}
       testID="layout-panel"
     >
       <Text
@@ -278,7 +278,6 @@ export default LayoutPanel;
 
 const styles = StyleSheet.create({
   container: {
-    borderRadius: BorderRadius.sm,
     padding: Spacing.md,
     marginTop: Spacing.sm,
     gap: Spacing.md,

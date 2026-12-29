@@ -2,6 +2,7 @@ import React from "react";
 import { FontFamily } from "@/constants/theme";
 import { View, Text, StyleSheet } from "react-native";
 import { useTheme } from "@/hooks/useTheme";
+import { coachCardSurface } from "./coach-card-style";
 import type { InlineChart as InlineChartType } from "@shared/schemas/coach-blocks";
 import { HeatmapChart, RingChart, SparklineChart } from "./MoreCharts";
 
@@ -29,10 +30,7 @@ const InlineChart = React.memo(function InlineChart({ block }: Props) {
       .join(". ");
     return (
       <View
-        style={[
-          styles.container,
-          { backgroundColor: theme.backgroundSecondary },
-        ]}
+        style={[styles.container, coachCardSurface(theme)]}
         accessibilityLabel={label}
         accessible={true}
       >
@@ -90,10 +88,7 @@ const InlineChart = React.memo(function InlineChart({ block }: Props) {
 
     return (
       <View
-        style={[
-          styles.container,
-          { backgroundColor: theme.backgroundSecondary },
-        ]}
+        style={[styles.container, coachCardSurface(theme)]}
         accessibilityLabel={`${block.title}. ${statSummary}`}
         accessible={true}
       >
@@ -124,7 +119,7 @@ const InlineChart = React.memo(function InlineChart({ block }: Props) {
     : block.title;
   return (
     <View
-      style={[styles.container, { backgroundColor: theme.backgroundSecondary }]}
+      style={[styles.container, coachCardSurface(theme)]}
       accessibilityLabel={`${progressLabel}${block.summary ? `. ${block.summary}` : ""}`}
       accessible={true}
     >
@@ -155,7 +150,7 @@ function hitWords(hit: boolean | undefined): string {
 export default InlineChart;
 
 const styles = StyleSheet.create({
-  container: { borderRadius: 12, padding: 12, marginTop: 8 },
+  container: { padding: 12, marginTop: 8 },
   title: {
     fontFamily: FontFamily.semiBold,
     fontSize: 13,

@@ -3,6 +3,7 @@ import { StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
 
 import { ThemedText } from "@/components/ThemedText";
 import { useTheme } from "@/hooks/useTheme";
+import { cardOutline } from "./card-outline";
 import { FontFamily, Spacing } from "@/constants/theme";
 
 type Gap = "none" | "xs" | "sm" | "md" | "lg";
@@ -51,15 +52,14 @@ export function Row({ gap = "sm", spread, wrap, children, style }: RowProps) {
 
 interface SectionProps {
   title?: string;
-  /** "card": the Coach card's sand fill. "plain": no fill, for nesting. */
+  /** "card": a card's outline. "plain": none, for nesting. */
   tone?: "card" | "plain";
   children: React.ReactNode;
   style?: StyleProp<ViewStyle>;
 }
 
 /**
- * A titled group. `tone="card"` is today's Coach card style: the sand
- * `backgroundSecondary` fill, radius 12, no outline.
+ * A titled group. `tone="card"` has the outline of every card.
  */
 export function Section({
   title,
@@ -71,10 +71,7 @@ export function Section({
   return (
     <View
       style={[
-        tone === "card" && [
-          styles.card,
-          { backgroundColor: theme.backgroundSecondary },
-        ],
+        tone === "card" && [styles.card, cardOutline(theme)],
         styles.section,
         style,
       ]}
@@ -97,7 +94,7 @@ const styles = StyleSheet.create({
   row: { flexDirection: "row", alignItems: "center" },
   spread: { justifyContent: "space-between" },
   wrap: { flexWrap: "wrap" },
-  card: { borderRadius: 12, padding: Spacing.lg },
+  card: { padding: Spacing.lg },
   section: { gap: Spacing.sm },
   title: { fontFamily: FontFamily.semiBold, fontWeight: "600" },
 });

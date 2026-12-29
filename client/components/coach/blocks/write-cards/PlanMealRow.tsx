@@ -126,7 +126,6 @@ export function PlanMealRow({
         <Button
           variant="ghost"
           size="compact"
-          onSecondary
           onPress={() => remove(false)}
           accessibilityLabel={`Add back ${recipe.title}`}
         >
@@ -188,7 +187,6 @@ export function PlanMealRow({
           <Button
             variant="ghost"
             size="compact"
-            onSecondary
             onPress={() => remove(true)}
             accessibilityLabel={`Remove ${recipe.title}`}
           >

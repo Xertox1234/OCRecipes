@@ -67,4 +67,23 @@ describe("kit display parts", () => {
     );
     expect(screen.getAllByRole("header")).toHaveLength(2);
   });
+
+  it("a Section has a card's outline and no fill, a plain one neither", () => {
+    renderComponent(
+      <>
+        <Section>
+          <KitText>card</KitText>
+        </Section>
+        <Section tone="plain">
+          <KitText>plain</KitText>
+        </Section>
+      </>,
+    );
+    const card = screen.getByText("card").parentElement!.style;
+    expect(card.borderWidth).toBe("1px");
+    expect(card.borderRadius).toBe("16px");
+    expect(card.backgroundColor).toBe("");
+    const plain = screen.getByText("plain").parentElement!.style;
+    expect(plain.borderWidth).toBe("");
+  });
 });

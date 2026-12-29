@@ -2,6 +2,7 @@ import React from "react";
 import { FontFamily } from "@/constants/theme";
 import { View, Text, Pressable, StyleSheet } from "react-native";
 import { useTheme } from "@/hooks/useTheme";
+import { coachCardSurface } from "./coach-card-style";
 import type { SuggestionList as SuggestionListType } from "@shared/schemas/coach-blocks";
 
 interface Props {
@@ -18,9 +19,7 @@ const SuggestionList = React.memo(function SuggestionList({
 }: Props) {
   const { theme } = useTheme();
   return (
-    <View
-      style={[styles.container, { backgroundColor: theme.backgroundSecondary }]}
-    >
+    <View style={[styles.container, coachCardSurface(theme)]}>
       {block.items.map((item, i) => {
         const divider = i < block.items.length - 1 && {
           borderBottomWidth: 1,
@@ -81,7 +80,7 @@ const SuggestionList = React.memo(function SuggestionList({
 export default SuggestionList;
 
 const styles = StyleSheet.create({
-  container: { borderRadius: 12, marginTop: 8, overflow: "hidden" },
+  container: { marginTop: 8, overflow: "hidden" },
   item: { flexDirection: "row", alignItems: "center", padding: 10 },
   itemContent: { flex: 1 },
   itemTitle: {

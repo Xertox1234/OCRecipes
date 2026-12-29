@@ -85,4 +85,14 @@ describe("SkeletonCard", () => {
     renderComponent(<SkeletonCard label="Working out your lunch" tiles />);
     expect(screen.getByLabelText("Working out your lunch")).toBeDefined();
   });
+
+  it("has a card's outline, but not inside a card", () => {
+    const { rerender } = renderComponent(<SkeletonCard label="Coming" />);
+    const card = () => screen.getByLabelText("Coming").style;
+    expect(card().borderWidth).toBe("1px");
+    expect(card().backgroundColor).toBe("");
+    rerender(<SkeletonCard label="Coming" within />);
+    expect(card().borderWidth).toBe("");
+    expect(card().padding).toBe("");
+  });
 });

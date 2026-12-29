@@ -225,7 +225,7 @@ function ButtonNews({
       {undone ? (
         <CardLine within icon="rotate-ccw" textRef={lineRef} text={undone} />
       ) : null}
-      {error ? <InlineError message={error} onSecondary /> : null}
+      {error ? <InlineError message={error} /> : null}
     </View>
   );
 }
@@ -247,7 +247,6 @@ function CardButton({
       ref={ref}
       size="compact"
       variant={button.id === "main" ? "primary" : "outline"}
-      onSecondary={button.id !== "main"}
       disabled={off || state.isOff?.(button)}
       loading={shownNow(button, state)?.saving}
       loadingText="Saving…"
@@ -612,7 +611,6 @@ function Rows({ children }: { children: React.ReactElement[] }) {
         <Button
           variant="ghost"
           size="compact"
-          onSecondary
           expanded={all}
           onPress={() => setAll(!all)}
         >

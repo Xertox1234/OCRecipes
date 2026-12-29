@@ -35,13 +35,10 @@ export function DayMacros({
 export function DayMeal({
   row,
   disabled,
-  onSecondary,
   onPress,
 }: {
   row: DayLogRow;
   disabled: boolean;
-  /** On a filled card. */
-  onSecondary?: boolean;
   onPress: (row: DayLogRow, id: number) => void;
 }) {
   // Side by side at the accessibility text sizes, the amount and the button
@@ -74,7 +71,6 @@ export function DayMeal({
         <Button
           variant={logging ? "outline" : "ghost"}
           size="compact"
-          onSecondary={onSecondary}
           haptic="confirm"
           disabled={disabled}
           onPress={() => onPress(row, id)}

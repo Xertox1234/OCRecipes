@@ -289,26 +289,33 @@ function RecipeCardInner({
       {/* Diet Tags */}
       {recipe.dietTags && recipe.dietTags.length > 0 && (
         <View style={styles.tagsSection}>
-          <RecipeDietTags tags={recipe.dietTags} fill={cardColors.lift} />
+          <RecipeDietTags tags={recipe.dietTags} />
         </View>
       )}
 
       {/* Allergen Warning */}
       {allergenWarning ? (
         <View
-          style={[styles.allergenBanner, { backgroundColor: cardColors.lift }]}
+          style={[
+            styles.allergenBanner,
+            { backgroundColor: cardColors.warning.fill },
+          ]}
           accessibilityRole={quiet ? undefined : "alert"}
           accessibilityLiveRegion={quiet ? undefined : "polite"}
         >
           <Feather
             name="alert-triangle"
             size={16}
-            color={theme.error}
+            color={cardColors.warning.text}
             accessible={false}
           />
           <ThemedText
             type="caption"
-            style={{ color: theme.error, flex: 1, marginLeft: Spacing.sm }}
+            style={{
+              color: cardColors.warning.text,
+              flex: 1,
+              marginLeft: Spacing.sm,
+            }}
           >
             {allergenWarning}
           </ThemedText>

@@ -102,17 +102,6 @@ export function timerView(
 }
 
 /**
- * The fill of a button or chip on the step card. In dark mode `surface` is
- * the card's own colour, so it would not show.
- */
-export function cookFill(
-  theme: { surface: string; backgroundTertiary: string },
-  isDark: boolean,
-): string {
-  return isDark ? theme.backgroundTertiary : theme.surface;
-}
-
-/**
  * What the Coach is told with a question asked while cooking. Facts only: the
  * server marks it as reported by the user and keeps the first 1,500
  * characters, so the step comes before the ingredients.

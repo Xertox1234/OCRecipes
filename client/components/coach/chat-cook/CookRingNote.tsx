@@ -21,12 +21,11 @@ import {
   saveCookRingAnswer,
   type CookRingAnswer,
 } from "@/lib/cook-ring-answer";
-import { cookFill } from "./cook-panel-utils";
 
 const ONLY_OPEN = "Timers only ring while the app is open.";
 
 export function CookRingNote() {
-  const { theme, isDark } = useTheme();
+  const { theme } = useTheme();
   const { state, canAsk, turnOn } = useNotificationPermission();
   const [answer, setAnswer] = useState<CookRingAnswer | undefined>(undefined);
 
@@ -67,7 +66,7 @@ export function CookRingNote() {
   if (answer === null && canAsk) {
     return (
       <View
-        style={[styles.ask, { backgroundColor: cookFill(theme, isDark) }]}
+        style={[styles.ask, { backgroundColor: theme.backgroundSecondary }]}
         testID="cook-ring-ask"
       >
         <View>
@@ -101,7 +100,6 @@ export function CookRingNote() {
       <Button
         size="compact"
         variant="ghost"
-        onSecondary
         onPress={() => void Linking.openSettings()}
       >
         Open phone settings

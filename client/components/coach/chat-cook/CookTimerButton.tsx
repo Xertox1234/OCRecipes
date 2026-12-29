@@ -14,7 +14,7 @@ import { useTheme } from "@/hooks/useTheme";
 import { cancelCookTimer, tapCookTimer } from "@/lib/chat-cook-session";
 import type { CookTimer } from "@/lib/chat-cook-timers";
 import type { StepTimer } from "@/lib/cook-mode-utils";
-import { cookFill, timerView } from "./cook-panel-utils";
+import { timerView } from "./cook-panel-utils";
 import { useSecondsClock } from "./useSecondsClock";
 
 const ICON = { idle: "clock", running: "pause", paused: "play" } as const;
@@ -30,7 +30,7 @@ export function CookTimerButton({
   stepNumber: number;
   started: CookTimer | undefined;
 }) {
-  const { theme, isDark } = useTheme();
+  const { theme } = useTheme();
   const now = useSecondsClock(started !== undefined && "endsAt" in started);
   const { state, time, hint, spoken } = timerView(timer, started, now);
   const on = state === "running";
@@ -43,7 +43,9 @@ export function CookTimerButton({
         accessibilityLabel={spoken}
         style={({ pressed }) => [
           styles.button,
-          { backgroundColor: on ? theme.accentSolid : cookFill(theme, isDark) },
+          {
+            backgroundColor: on ? theme.accentSolid : theme.backgroundSecondary,
+          },
           pressed && styles.pressed,
         ]}
       >
@@ -69,7 +71,6 @@ export function CookTimerButton({
         <Button
           variant="ghost"
           size="compact"
-          onSecondary
           onPress={() => cancelCookTimer(id)}
           accessibilityLabel={`Cancel the ${timer.label} timer`}
         >
