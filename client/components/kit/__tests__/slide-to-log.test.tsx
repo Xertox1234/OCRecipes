@@ -163,6 +163,31 @@ describe("SlideToLog", () => {
     expect(onLog).toHaveBeenCalledTimes(1);
   });
 
+  it.each(["ios", "android"] as const)(
+    "does nothing while it is off, for a screen reader too (%s)",
+    (platform) => {
+      Platform.OS = platform;
+      const { onLog } = draw({ disabled: true });
+      expect(gesture().enabled).toBe(false);
+      expect(rail().getAttribute("aria-disabled")).toBe("true");
+      touch();
+      act(pressByReader[platform]);
+      expect(onLog).not.toHaveBeenCalled();
+    },
+  );
+
+  it("says while a finger is sliding it", () => {
+    const onSliding = vi.fn();
+    draw({ onSliding });
+    act(() => {
+      gesture().onBegin();
+      gesture().onActivate({ translationX: 0 });
+    });
+    expect(onSliding.mock.calls).toEqual([[true]]);
+    act(() => gesture().onDeactivate({ canceled: true, velocityX: 0 }));
+    expect(onSliding.mock.calls).toEqual([[true], [false]]);
+  });
+
   it("doesn't take the end of a slide for a tap", () => {
     // The phone sends the press as well, when the finger lifts on the rail.
     const { onLog } = draw();

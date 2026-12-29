@@ -40,6 +40,10 @@ interface SlideToLogProps {
   onLog: () => void;
   /** Leave it out once Undo is over. */
   onUndo?: () => void;
+  /** Nothing to log, or the last slide is still being taken back. */
+  disabled?: boolean;
+  /** A finger took the handle, or let it go: don't take it away in between. */
+  onSliding?: (sliding: boolean) => void;
   label?: string;
   /** What it does, in full: "Log Greek yoghurt, 150 calories". */
   accessibilityLabel: string;
@@ -53,6 +57,8 @@ export function SlideToLog({
   state,
   onLog,
   onUndo,
+  disabled = false,
+  onSliding,
   label = "Slide to log",
   accessibilityLabel,
 }: SlideToLogProps) {
@@ -60,7 +66,7 @@ export function SlideToLog({
   const haptic = useKitHaptics();
   const { reducedMotion } = useKitMotion();
   const canUndo = state === "logged" && onUndo !== undefined;
-  const live = state === "ready" || canUndo;
+  const live = !disabled && (state === "ready" || canUndo);
 
   const [travel, setTravel] = useState(0);
   /** Goes up with each finished slide, so one the parent turns down goes home. */
@@ -100,6 +106,7 @@ export function SlideToLog({
 
   /** The whole job at once: log it, or take it back. */
   const finish = () => {
+    if (!live) return;
     disarm();
     if (state === "ready") onLog();
     else if (canUndo) onUndo();
@@ -108,6 +115,7 @@ export function SlideToLog({
     setSlides((n) => n + 1);
     finish();
   };
+  const sliding = (now: boolean) => onSliding?.(now);
   /** A finger is on it. A keyboard's press comes with no touch at all. */
   const touched = useRef(false);
   const lift = () => {
@@ -152,12 +160,14 @@ export function SlideToLog({
       slidThisTouch.set(true);
       start.set(x.get() - e.translationX);
       scheduleOnRN(disarm);
+      scheduleOnRN(sliding, true);
     },
     onUpdate: (e) => {
       x.set(Math.min(travel, Math.max(0, start.get() + e.translationX)));
     },
     onDeactivate: (e) => {
       dragging.set(false);
+      scheduleOnRN(sliding, false);
       // Cancelled is the phone taking the touch, not a person letting go.
       const done =
         !e.canceled &&
@@ -220,7 +230,11 @@ export function SlideToLog({
         accessibilityRole="button"
         accessibilityLabel={spoken}
         accessibilityState={{ disabled: !live, busy: state === "saving" }}
-        style={[styles.rail, { backgroundColor: theme.backgroundTertiary }]}
+        style={[
+          styles.rail,
+          { backgroundColor: theme.backgroundTertiary },
+          disabled && styles.off,
+        ]}
       >
         <Animated.View
           style={[
@@ -266,6 +280,7 @@ const styles = StyleSheet.create({
     overflow: "hidden",
     direction: "ltr",
   },
+  off: { opacity: 0.4 },
   fill: {
     position: "absolute",
     left: 0,

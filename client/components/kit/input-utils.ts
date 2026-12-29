@@ -1,5 +1,5 @@
 /**
- * Pure logic for the kit's input parts (Slider, Stepper, PortionRuler).
+ * Pure logic for the kit's input parts (Slider, StringSlider, Stepper).
  * These run inside gesture worklets on the UI thread, so each carries the
  * "worklet" directive and uses no closures.
  */
@@ -70,47 +70,4 @@ export function stepDecimals(step: number): number {
   const [mantissa, exponent = "0"] = String(step).split("e");
   const fraction = mantissa.split(".")[1]?.length ?? 0;
   return Math.max(fraction - Number(exponent), 0);
-}
-
-export interface RulerTick {
-  value: number;
-  major: boolean;
-}
-
-/** Every tick on a ruler; every `majorEvery`th one is major (labelled). */
-export function rulerTicks(
-  min: number,
-  max: number,
-  step: number,
-  majorEvery: number,
-): RulerTick[] {
-  if (!(step > 0) || max < min) return [];
-  const count = Math.round((max - min) / step);
-  const ticks: RulerTick[] = [];
-  for (let i = 0; i <= count; i++) {
-    ticks.push({ value: tidy(min + i * step), major: i % majorEvery === 0 });
-  }
-  return ticks;
-}
-
-/**
- * PortionRuler: the ruler slides under a fixed needle, so dragging left
- * brings bigger values to the needle. One step per `tickGap` pixels.
- */
-export function valueFromRulerDrag(
-  startValue: number,
-  translationX: number,
-  tickGap: number,
-  min: number,
-  max: number,
-  step: number,
-): number {
-  "worklet";
-  if (tickGap <= 0) return snapToStep(startValue, min, max, step);
-  return snapToStep(
-    startValue - (translationX / tickGap) * step,
-    min,
-    max,
-    step,
-  );
 }

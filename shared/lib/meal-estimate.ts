@@ -9,7 +9,7 @@ import type {
   FoodCardPayload,
 } from "../schemas/coach-write-cards";
 
-/** The portion ruler's stops: half the meal to double, in quarters. */
+/** The portion slider's stops: half the meal to double, in quarters. */
 export const PORTION_STEPS = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2] as const;
 
 /**
