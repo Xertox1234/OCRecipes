@@ -87,6 +87,7 @@ export function FamilyWriteCard({ payload, edits, onEdit, titled }: Props) {
                     variant={titled ? "outline" : "filter"}
                     selected={severities[i] === severity}
                     accessibilityRole="radio"
+                    style={styles.chip}
                     onPress={() => {
                       const next = [...severities];
                       next[i] = severity;
@@ -116,5 +117,7 @@ export function FamilyWriteCard({ payload, edits, onEdit, titled }: Props) {
 const styles = StyleSheet.create({
   group: { marginTop: Spacing.sm, gap: Spacing.xs },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: Spacing.xs },
+  // As tall as the allergy card's.
+  chip: { minHeight: 44, justifyContent: "center" },
   left: { marginTop: Spacing.sm },
 });

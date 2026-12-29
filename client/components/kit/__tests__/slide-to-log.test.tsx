@@ -5,13 +5,14 @@ import {
   AccessibilityInfo,
   Platform,
   StyleSheet,
+  type StyleProp,
   type ViewStyle,
 } from "react-native";
 
 import { renderComponent } from "../../../../test/utils/render-component";
 import { reactProps } from "../../../../test/utils/react-props";
+import { Spacing } from "@/constants/theme";
 import { SlideToLog } from "../SlideToLog";
-import { slideSideRoom } from "../slide-to-log-utils";
 import { WaitingLine } from "../WaitingLine";
 
 interface Pan {
@@ -48,10 +49,25 @@ vi.mock("react-native-reanimated", async (importOriginal) => {
   };
 });
 
+interface Fiber {
+  return: Fiber | null;
+  memoizedProps: { style?: StyleProp<ViewStyle> };
+}
+
 const NAME = "Log Greek yoghurt, 150 calories";
 /** The rail is 264 wide, so the handle travels 200. */
 const WIDTH = 264;
 const rail = () => screen.getByRole("button");
+/** The stand-in Pressable keeps no style on the page; React still has it. */
+const railStyle = () => {
+  const el = rail() as unknown as Record<string, Fiber>;
+  const key = Object.keys(el).find((k) => k.startsWith("__reactFiber$"))!;
+  let fiber: Fiber | null = el[key];
+  while (fiber && !fiber.memoizedProps.style) fiber = fiber.return;
+  return StyleSheet.flatten(fiber?.memoizedProps.style) as unknown as {
+    marginHorizontal: number;
+  };
+};
 const gesture = () => pan.current as Pan;
 const slide = (by: number, velocityX = 0, canceled = false) => {
   act(() => {
@@ -125,10 +141,23 @@ describe("SlideToLog", () => {
     },
   );
 
-  it("starts clear of Android's back swipe, inside a card 20 in", () => {
-    expect(20 + slideSideRoom("android")).toBeGreaterThan(30);
-    expect(slideSideRoom("ios")).toBe(0);
-  });
+  it.each(["android", "ios"] as const)(
+    "keeps clear of Android's back swipe, at the chat's margin: %s",
+    (platform) => {
+      Platform.OS = platform;
+      renderComponent(
+        <SlideToLog
+          label="Slide to log"
+          accessibilityLabel={NAME}
+          state="ready"
+          onLog={vi.fn()}
+        />,
+      );
+      const { marginHorizontal } = railStyle();
+      if (platform === "ios") expect(marginHorizontal).toBe(0);
+      else expect(Spacing.lg + marginHorizontal).toBeGreaterThan(30);
+    },
+  );
 
   it("logs on one press of a keyboard, also after a tap or a slide", () => {
     const { onLog } = draw();

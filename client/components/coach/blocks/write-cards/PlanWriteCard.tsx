@@ -4,6 +4,7 @@ import Animated, { FadeIn } from "react-native-reanimated";
 import { ThemedText } from "@/components/ThemedText";
 import { Button } from "@/components/Button";
 import { Chip } from "@/components/Chip";
+import type { ExpandCardPart } from "@/components/kit";
 import { useTheme } from "@/hooks/useTheme";
 import { useHaptics } from "@/hooks/useHaptics";
 import { useAccessibility } from "@/hooks/useAccessibility";
@@ -13,11 +14,13 @@ import type {
   PlanCardPayload,
 } from "@shared/schemas/coach-write-cards";
 import {
+  planKept,
   planShoppingNames,
   planShoppingOn,
 } from "@shared/lib/coach-write-card-math";
 import { CardCheckRow } from "./CardCheckRow";
 import { PlanMealRow } from "./PlanMealRow";
+import { MAIN_PART } from "./save-card-parts";
 import { rowDivider } from "./WriteCardShell";
 import {
   mealChipLabel,
@@ -29,30 +32,27 @@ interface Props {
   payload: PlanCardPayload;
   edits: PlanCardEdits;
   onEdit: (e: PlanCardEdits) => void;
-  /** The new home: each meal is one row that opens (`PlanMealRow`). */
-  home?: boolean;
 }
 
 const SHOPPING_LABEL = "Also add the shopping to my grocery list";
 const COMBINED_SHOPPING_LABEL = "Add the shopping for these meals";
 
 /**
- * The plan card's controls: a row per day with Swap (two or three
- * alternatives, picked in place) and Remove, then the shopping: one tick for
- * the user's latest list, or (Coach roadmap A1, when the user asked for the
- * list too) a section that starts ticked, names what the kept meals need and
- * lets the user pick the list.
+ * A row per day with Swap (two or three alternatives, picked in place) and
+ * Remove. In the new home each meal is one row that opens (`PlanMealRow`).
  */
-export function PlanWriteCard({ payload, edits, onEdit, home }: Props) {
+function PlanMeals({
+  payload,
+  edits,
+  onEdit,
+  home,
+}: Props & { home?: boolean }) {
   const { theme } = useTheme();
   const haptics = useHaptics();
   const { reducedMotion } = useAccessibility();
   const [openRow, setOpenRow] = useState<number | null>(null);
   const n = payload.rows.length;
   const { shopping } = payload;
-  const shoppingOn = planShoppingOn(payload, edits);
-  const names = shopping ? planShoppingNames(payload, edits) : [];
-  const list = edits.shoppingListId ?? shopping?.defaultListId ?? "new";
   const removed = payload.rows.map((_, i) => edits.removed?.[i] ?? false);
   const chosen = payload.rows.map((_, i) => edits.chosen?.[i] ?? null);
 
@@ -81,7 +81,7 @@ export function PlanWriteCard({ payload, edits, onEdit, home }: Props) {
               chosen={chosen[i]}
               removed={removed[i]}
               open={openRow === i}
-              divided={i < n - 1 || !!shopping}
+              divided={i < n - 1}
               onToggle={() => setOpenRow(openRow === i ? null : i)}
               onChoose={(alt) => choose(i, alt)}
               onRemove={(value) => setRemoved(i, value)}
@@ -182,8 +182,25 @@ export function PlanWriteCard({ payload, edits, onEdit, home }: Props) {
           </View>
         );
       })}
+    </View>
+  );
+}
+
+/**
+ * One tick for the user's latest list, or (Coach roadmap A1, when the user
+ * asked for the list too) a section that starts ticked, names what the kept
+ * meals need and lets the user pick the list.
+ */
+function PlanShopping({ payload, edits, onEdit }: Props) {
+  const { theme } = useTheme();
+  const { shopping } = payload;
+  const shoppingOn = planShoppingOn(payload, edits);
+  const names = shopping ? planShoppingNames(payload, edits) : [];
+  const list = edits.shoppingListId ?? shopping?.defaultListId ?? "new";
+  return (
+    <View>
       {shopping ? (
-        <View style={styles.shopping}>
+        <>
           <CardCheckRow
             label={COMBINED_SHOPPING_LABEL}
             checked={shoppingOn}
@@ -228,7 +245,7 @@ export function PlanWriteCard({ payload, edits, onEdit, home }: Props) {
               </View>
             </>
           ) : null}
-        </View>
+        </>
       ) : payload.shoppingListId !== null ? (
         <CardCheckRow
           label={SHOPPING_LABEL}
@@ -238,6 +255,38 @@ export function PlanWriteCard({ payload, edits, onEdit, home }: Props) {
           }
         />
       ) : null}
+    </View>
+  );
+}
+
+/** The new card's parts: the meals, and the shopping when it has any. */
+export function planParts(props: Props): ExpandCardPart[] {
+  const { payload, edits } = props;
+  const meals = {
+    ...MAIN_PART.plan,
+    count: String(planKept(payload, edits).length),
+    content: <PlanMeals {...props} home />,
+  };
+  if (!payload.shopping && payload.shoppingListId === null) return [meals];
+  return [
+    meals,
+    {
+      id: "shopping",
+      title: "Shopping",
+      count: planShoppingOn(payload, edits) ? "On" : "Off",
+      content: <PlanShopping {...props} />,
+    },
+  ];
+}
+
+/** The old Coach's plan card: the same controls, all at once. */
+export function PlanWriteCard(props: Props) {
+  return (
+    <View>
+      <PlanMeals {...props} />
+      <View style={props.payload.shopping && styles.shopping}>
+        <PlanShopping {...props} />
+      </View>
     </View>
   );
 }

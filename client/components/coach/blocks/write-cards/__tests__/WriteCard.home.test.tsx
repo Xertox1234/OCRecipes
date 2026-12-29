@@ -13,6 +13,7 @@ import { resetWriteCardSessions } from "../write-card-session";
 import { clearCardMemory } from "@/components/kit/card-memory";
 import { reactProps } from "../../../../../../test/utils/react-props";
 import type {
+  PlanCardPayload,
   WriteCardBlock,
   WriteCardEdits,
 } from "@shared/schemas/coach-write-cards";
@@ -724,5 +725,197 @@ describe("the plan card in the new home", () => {
     fireEvent.click(row(/Fish tacos, 540/));
     fireEvent.click(row(/^Thu.*Tomato pasta/));
     expect(focused).toHaveLength(3);
+  });
+
+  it("has its shopping in a part of its own, which says whether it is on", () => {
+    const { rows } = plan.payload as PlanCardPayload;
+    renderComponent(
+      <Home
+        block={{
+          ...plan,
+          payload: {
+            rows,
+            shoppingListId: null,
+            shopping: {
+              lists: [{ id: 7, title: "Weekly shop" }],
+              defaultListId: 7,
+              newListName: "This week",
+              ingredients: rows.map(() => []),
+            },
+          } as unknown as PlanCardPayload,
+        }}
+      />,
+    );
+    expect(row(/^Meals, 2$/).getAttribute("aria-expanded")).toBe("true");
+    const shopping = row(/^Shopping, On$/);
+    expect(shopping.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(shopping);
+    // One part at a time.
+    expect(row(/^Meals, 2$/).getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(
+      screen.getByRole("radio", { name: "New list (This week)" }),
+    );
+    expect(row(/to a new list, This week/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("checkbox", { name: /shopping/i }));
+    expect(row(/^Shopping, Off$/)).toBeTruthy();
+    expect(row(/^Add 2 dinners to plan$/)).toBeTruthy();
+  });
+
+  it("has a part for the shopping on the user's own list, off at first", () => {
+    const { rows } = plan.payload as PlanCardPayload;
+    renderComponent(
+      <Home block={{ ...plan, payload: { rows, shoppingListId: 7 } }} />,
+    );
+    fireEvent.click(row(/^Shopping, Off$/));
+    fireEvent.click(screen.getByRole("checkbox", { name: /shopping/i }));
+    expect(row(/^Shopping, On$/)).toBeTruthy();
+  });
+
+  it("has no shopping part when the card has none", () => {
+    renderComponent(<Home block={plan} />);
+    expect(screen.queryByRole("button", { name: /^Shopping/ })).toBeNull();
+  });
+});
+
+describe("the grocery card in the new home", () => {
+  const names = ["Red lentils", "Canned tomatoes", "Coconut milk", "Spinach"];
+  const groceries = card({
+    kind: "grocery",
+    payload: {
+      items: names.map((name) => ({
+        name,
+        quantity: "1",
+        unit: null,
+        ticked: true,
+      })),
+      lists: [{ id: 7, title: "Weekly shop" }],
+      defaultListId: 7,
+      newListName: "Lentil stew",
+    },
+  });
+  const row = (name: RegExp) => screen.getByRole("button", { name });
+  beforeEach(() => {
+    api.mockReset();
+    clearCardMemory();
+    resetWriteCardSessions();
+  });
+
+  it("starts at its items, with the list in a part of its own", () => {
+    renderComponent(<Home block={groceries} />);
+    expect(row(/^Items, 4$/).getAttribute("aria-expanded")).toBe("true");
+    fireEvent.click(screen.getByRole("checkbox", { name: /Spinach/ }));
+    expect(row(/^Items, 3$/)).toBeTruthy();
+    expect(row(/^Add 3 items$/)).toBeTruthy();
+    const list = row(/^Which list, Weekly shop$/);
+    fireEvent.click(list);
+    expect(row(/^Items, 3$/).getAttribute("aria-expanded")).toBe("false");
+    expect(screen.getByRole("radiogroup", { name: "Which list" })).toBeTruthy();
+  });
+
+  it("saves the items and the list as they were picked", async () => {
+    api.mockResolvedValueOnce(ok({ status: "saved", receipt: "✓ Added" }));
+    renderComponent(<Home block={groceries} />);
+    fireEvent.click(screen.getByRole("checkbox", { name: /Spinach/ }));
+    fireEvent.click(row(/^Which list/));
+    fireEvent.click(
+      screen.getByRole("radio", { name: "New list (Lentil stew)" }),
+    );
+    expect(row(/^Which list, New list$/)).toBeTruthy();
+    expect(row(/To a new list, Lentil stew/)).toBeTruthy();
+    await press(/^Add 3 items$/);
+    expect(api.mock.calls[0][2]).toEqual({
+      edits: { ticked: [true, true, true, false], listId: "new" },
+    });
+  });
+});
+
+describe("the other save cards in the new home", () => {
+  const row = (name: RegExp | string) => screen.getByRole("button", { name });
+  beforeEach(() => {
+    api.mockReset();
+    clearCardMemory();
+    resetWriteCardSessions();
+  });
+
+  const pantryRow = (action: "add" | "use" | "remove", name: string) => ({
+    action,
+    name,
+    itemId: action === "add" ? null : 4,
+    quantity: "1",
+    unit: null,
+    held: null,
+    all: false,
+  });
+  it.each<[string, Partial<WriteCardBlock>]>([
+    [
+      "Changes, 2",
+      {
+        kind: "pantry",
+        payload: {
+          rows: [pantryRow("add", "eggs"), pantryRow("remove", "milk")],
+        } as unknown as WriteCardBlock["payload"],
+      },
+    ],
+    [
+      "Daily goals",
+      {
+        kind: "goals",
+        payload: { rows: [{ key: "calories", current: 1800, proposed: 2000 }] },
+      },
+    ],
+    ["How severe is it?", { kind: "allergy", payload: { allergen: "milk" } }],
+    [
+      "How severe is it?",
+      { kind: "family", payload: { name: "Sam", allergens: ["milk"] } },
+    ],
+    [
+      "Which ones",
+      {
+        kind: "reminders",
+        payload: { changes: [{ key: "meal-log", on: true }] },
+      },
+    ],
+  ])("opens at %s", (part, over) => {
+    renderComponent(<Home block={card(over)} />);
+    expect(row(part).getAttribute("aria-expanded")).toBe("true");
+  });
+
+  it("is a row alone for a person with no allergies", () => {
+    renderComponent(
+      <Home
+        block={card({
+          kind: "family",
+          payload: { name: "Sam", allergens: [] },
+        })}
+      />,
+    );
+    expect(screen.queryByText("How severe is it?")).toBeNull();
+    // Save is the only thing to press.
+    expect(screen.getAllByRole("button")).toHaveLength(1);
+  });
+
+  it("saves a person only once each allergy has a severity", async () => {
+    api.mockResolvedValueOnce(ok({ status: "saved", receipt: "✓ Added" }));
+    renderComponent(
+      <Home
+        block={card({
+          kind: "family",
+          payload: { name: "Sam", allergens: ["milk", "eggs"] },
+        })}
+      />,
+    );
+    const saveButton = screen
+      .getAllByRole("button")
+      .at(-1) as HTMLButtonElement;
+    const pick = (name: string) =>
+      fireEvent.click(screen.getByRole("radio", { name }));
+    pick("Severe, Dairy/Milk allergy");
+    expect(saveButton.disabled).toBe(true);
+    pick("Mild, Eggs allergy");
+    expect(saveButton.disabled).toBe(false);
+    await act(async () => void fireEvent.click(saveButton));
+    expect(api.mock.calls[0][2]).toEqual({
+      edits: { severities: ["severe", "mild"] },
+    });
   });
 });

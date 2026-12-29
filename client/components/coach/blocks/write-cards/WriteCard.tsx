@@ -62,9 +62,9 @@ import {
 import { AllergyWriteCard } from "./AllergyWriteCard";
 import { foodParts, FoodWriteCard } from "./FoodWriteCard";
 import { GoalsWriteCard } from "./GoalsWriteCard";
-import { GroceryWriteCard } from "./GroceryWriteCard";
+import { groceryParts, GroceryWriteCard } from "./GroceryWriteCard";
 import { PantryWriteCard } from "./PantryWriteCard";
-import { PlanWriteCard } from "./PlanWriteCard";
+import { planParts, PlanWriteCard } from "./PlanWriteCard";
 import { RemindersWriteCard } from "./RemindersWriteCard";
 import { FamilyWriteCard } from "./FamilyWriteCard";
 import {
@@ -272,7 +272,6 @@ function cardBody(
           payload={block.payload as PlanCardPayload}
           edits={edits as PlanCardEdits}
           onEdit={onEdit}
-          home={home}
         />
       );
     default:
@@ -280,7 +279,7 @@ function cardBody(
   }
 }
 
-/** What opens under the row. A kind that isn't food is still one part. */
+/** What opens under the row. */
 function cardParts(
   block: WriteCardBlock,
   edits: WriteCardEdits,
@@ -296,6 +295,20 @@ function cardParts(
       ? mealEstimateParts(food)
       : foodParts(food);
   }
+  if (block.kind === "grocery") {
+    return groceryParts({
+      payload: block.payload as GroceryCardPayload,
+      edits: edits as GroceryCardEdits,
+      onEdit,
+    });
+  }
+  if (block.kind === "plan") {
+    return planParts({
+      payload: block.payload as PlanCardPayload,
+      edits: edits as PlanCardEdits,
+      onEdit,
+    });
+  }
   // A person with no allergies: the row is all there is.
   if (
     block.kind === "family" &&
@@ -304,7 +317,19 @@ function cardParts(
     return [];
   }
   return [
-    { ...MAIN_PART[block.kind], content: cardBody(block, edits, onEdit, true) },
+    {
+      ...MAIN_PART[block.kind],
+      count:
+        block.kind === "pantry"
+          ? String(
+              pantryKept(
+                block.payload as PantryCardPayload,
+                edits as PantryCardEdits,
+              ).length,
+            )
+          : undefined,
+      content: cardBody(block, edits, onEdit, true),
+    },
   ];
 }
 

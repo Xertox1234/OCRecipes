@@ -16,8 +16,8 @@ export function slideFinishes(
 
 /**
  * The room kept at each side of the slide. Android takes a drag from the outer
- * 30 of the screen as "back" and would leave the app; a card starts 20 in.
+ * 30 of the screen as "back" and would leave the app; a card starts 16 in.
  */
 export function slideSideRoom(os: string): number {
-  return os === "android" ? 12 : 0;
+  return os === "android" ? 16 : 0;
 }
