@@ -1,9 +1,9 @@
 import type { WeekPlanMeal } from "../../schemas/week-plan";
 
-/** How many meals the week card shows small, after the large one. */
+/** How many meals that card showed small, after the large one. */
 const NEXT_MEALS = 3;
 
-/** The one meal the week card shows for a day, if any is left to eat. */
+/** The one meal it showed for a day, if any is left to eat. */
 function dayHighlight(meals: WeekPlanMeal[]): WeekPlanMeal | undefined {
   const dinners = meals.filter((m) => m.mealType === "dinner");
   // With dinner planned, the day is about dinner: once it is eaten, the card
@@ -12,7 +12,8 @@ function dayHighlight(meals: WeekPlanMeal[]): WeekPlanMeal | undefined {
 }
 
 /**
- * The week card's meals (Coach v2 Phase 4): the next one to eat large, then
+ * The meals of the first week card (Coach v2 Phase 4), which no screen draws
+ * now (`weekCardDays` is today's card): the next one to eat large, then
  * the following three days' small. One meal a day, from `today`
  * (`YYYY-MM-DD`) on. A meal planned for one family member is never one of
  * them; the full week shows it. `meals` come in the server's order, by day.
