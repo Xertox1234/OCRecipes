@@ -26,7 +26,7 @@ import {
 } from "@/components/kit";
 import { useLocalToday } from "@/hooks/useLocalToday";
 import { useTheme } from "@/hooks/useTheme";
-import { BorderRadius, FontFamily, Spacing } from "@/constants/theme";
+import { FontFamily, Spacing } from "@/constants/theme";
 import type { GroceryListBlock } from "@shared/schemas/coach-blocks";
 import { CardPressContext } from "../card-press-context";
 import { CoachGroceryContext } from "../coach-grocery-context";
@@ -153,6 +153,7 @@ export default function GroceryListCard({
               <>
                 {toBuy && toBuy.length > 0 ? (
                   <GroceryRows
+                    inCard
                     listId={listId}
                     items={toBuy}
                     left={left}
@@ -181,6 +182,7 @@ export default function GroceryListCard({
             content:
               inCart && inCart.length > 0 ? (
                 <GroceryRows
+                  inCard
                   listId={listId}
                   items={inCart}
                   left={left}
@@ -260,12 +262,11 @@ function SavedItems({
 }: {
   items: GroceryListBlock["snapshot"]["items"];
 }) {
-  const { theme } = useTheme();
   // Beside each other at the accessibility text sizes, a name and its amount
   // would each be a few letters wide.
   const stacked = stackCardRow(useWindowDimensions().fontScale);
   return (
-    <View style={[styles.rows, { backgroundColor: theme.surface }]}>
+    <View>
       {items.map((item, i) => (
         <SavedItem
           key={item.id}
@@ -321,7 +322,6 @@ const styles = StyleSheet.create({
     alignItems: "flex-start",
     gap: Spacing.xs,
   },
-  rows: { borderRadius: BorderRadius.xs, overflow: "hidden" },
   divided: { borderTopWidth: StyleSheet.hairlineWidth },
   item: {
     flexDirection: "row",

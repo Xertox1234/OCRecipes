@@ -39,16 +39,21 @@ export default function GroceryRows({
   listId,
   items,
   left,
+  inCard = false,
   onTouched,
 }: {
   listId: number;
   items: readonly GroceryListItem[];
   /** Items still to buy on the whole list. */
   left: number;
+  /** On a card, which has no fill of its own, as part of the page. */
+  inCard?: boolean;
   /** Before any change made here. */
   onTouched?: () => void;
 }) {
   const { theme } = useTheme();
+  // Never none: it covers the action behind a row.
+  const fill = inCard ? theme.backgroundRoot : theme.surface;
   const haptic = useKitHaptics();
   const toast = useToast();
   const toggle = useToggleGroceryItem({
@@ -74,7 +79,7 @@ export default function GroceryRows({
   };
 
   return (
-    <View style={[styles.rows, { backgroundColor: theme.surface }]}>
+    <View style={[styles.rows, { backgroundColor: fill }]}>
       {items.map((item, i) => (
         <View
           key={item.id}
@@ -108,6 +113,7 @@ export default function GroceryRows({
           >
             <Row
               item={item}
+              fill={fill}
               onTick={() => tick(item)}
               onStep={(direction) => {
                 onTouched?.();
@@ -136,11 +142,13 @@ export default function GroceryRows({
 
 function Row({
   item,
+  fill,
   onTick,
   onStep,
   onSize,
 }: {
   item: GroceryListItem;
+  fill: string;
   onTick: () => void;
   onStep: (direction: 1 | -1) => void;
   onSize: () => void;
@@ -155,7 +163,7 @@ function Row({
   return (
     <Pressable
       onPress={onTick}
-      style={[styles.row, { backgroundColor: theme.surface }]}
+      style={[styles.row, { backgroundColor: fill }]}
       accessibilityRole="checkbox"
       accessibilityState={{ checked: ticked }}
       accessibilityLabel={spoken}
