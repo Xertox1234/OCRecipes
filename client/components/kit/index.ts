@@ -14,6 +14,7 @@ export { Chart } from "./Chart";
 export type { ChartPoint } from "./chart-utils";
 export { ListRow } from "./ListRow";
 export { Picture } from "./Picture";
+export { PicturePile } from "./PicturePile";
 // Today's Chip already has the kit's press, select fade, haptic and
 // Reduce Motion behaviour, so the kit reuses it rather than redraws it.
 export { Chip } from "@/components/Chip";

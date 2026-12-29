@@ -217,7 +217,16 @@ function renderBlock(
     case "week_plan":
       // Asked for by the new home only. Today's Coach has no card like it, so
       // it shows the reply's text alone.
-      return heroCards ? <WeekPlan snapshot={block.snapshot} /> : null;
+      return heroCards ? (
+        <WeekPlan
+          snapshot={block.snapshot}
+          live={!!isActive}
+          // As the recipe card: an older one remembers nothing.
+          cardKey={isActive ? blockKey : undefined}
+          rowRef={rowRef}
+          saidOn={saidOn}
+        />
+      ) : null;
     case "grocery_list":
       // As the week plan: the new home's only.
       return heroCards ? (

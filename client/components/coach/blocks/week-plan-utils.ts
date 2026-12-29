@@ -4,7 +4,6 @@
  */
 import { formatStat } from "@/components/kit/display-utils";
 import { getAudienceLabel } from "@shared/lib/meal-plan/family";
-import { weekHighlights } from "@shared/lib/meal-plan/week-highlights";
 import type { WeekPlanMeal } from "@shared/schemas/week-plan";
 import { localDate } from "./day-progress-utils";
 
@@ -31,78 +30,115 @@ export interface WeekCardMeal {
   id: number;
   name: string;
   imageUrl: string | null;
-  /** "Tonight", "Lunch today", "Friday". */
-  when: string;
-  /** "for everyone"; null for the user's own meal. */
-  audience: string | null;
-  /** "520 cal · 25 min"; null when neither is known. */
-  detail: string | null;
+  /** "Dinner · 520 cal · 25 min · for everyone · eaten". */
+  detail: string;
   spoken: string;
 }
 
-/** Whole days from `today` to `date`, both local `YYYY-MM-DD`. */
-function daysAhead(date: string, today: string): number {
+export interface WeekCardDay {
+  /** `YYYY-MM-DD`. */
+  date: string;
+  /** "Today", "Tomorrow", "Friday". */
+  title: string;
+  /** "3"; "2 of 3 left" and "All eaten" once a meal was eaten. */
+  count: string;
+  meals: WeekCardMeal[];
+}
+
+export interface WeekCard {
+  /** Each day with a meal; none when no meal is left to eat. */
+  days: WeekCardDay[];
+  /** "9 meals over 5 days", those left to eat; null for none. */
+  summary: string | null;
+  /** Of the next meals to eat that have one. */
+  pictures: string[];
+}
+
+const PICTURES = 3;
+
+function dayTitle(date: string, today: string): string {
   const ms = localDate(date).getTime() - localDate(today).getTime();
   // Rounded: a day the clocks change is 23 or 25 hours long.
-  return Math.round(ms / 86_400_000);
+  const ahead = Math.round(ms / 86_400_000);
+  return (
+    ["Today", "Tomorrow"][ahead] ??
+    localDate(date).toLocaleDateString("en-US", { weekday: "long" })
+  );
 }
 
-/** A dinner goes by its day alone: the card is about dinner. */
-function mealTime(meal: WeekPlanMeal, today: string): string {
-  const ahead = daysAhead(meal.plannedDate, today);
-  const weekday = localDate(meal.plannedDate).toLocaleDateString("en-US", {
-    weekday: "long",
-  });
-  if (meal.mealType === "dinner") {
-    return ["Tonight", "Tomorrow"][ahead] ?? weekday;
-  }
-  const label = meal.mealType.charAt(0).toUpperCase() + meal.mealType.slice(1);
-  return `${label} ${["today", "tomorrow"][ahead] ?? weekday}`;
+function dayCount(meals: readonly WeekPlanMeal[]): string {
+  const left = meals.filter((meal) => !meal.eaten).length;
+  if (left === meals.length) return String(left);
+  return left === 0 ? "All eaten" : `${left} of ${meals.length} left`;
 }
 
-function cardMeal(meal: WeekPlanMeal, today: string): WeekCardMeal {
-  const when = mealTime(meal, today);
+function cardMeal(meal: WeekPlanMeal): WeekCardMeal {
+  const type = meal.mealType.charAt(0).toUpperCase() + meal.mealType.slice(1);
   const calories = meal.calories === null ? null : formatStat(meal.calories);
-  // No profiles needed: the card never shows one family member's meal.
-  const audience = getAudienceLabel(meal, []);
+  const notes = [
+    // No profiles needed: the card never shows one family member's meal.
+    getAudienceLabel(meal, []),
+    meal.eaten ? "eaten" : null,
+  ];
   const join = (parts: (string | null)[], by: string) =>
     parts.filter(Boolean).join(by);
   return {
     id: meal.id,
     name: meal.name,
     imageUrl: meal.imageUrl,
-    when,
-    audience,
-    detail:
-      join(
-        [
-          calories && `${calories} cal`,
-          meal.minutes ? `${meal.minutes} min` : null,
-          audience,
-        ],
-        " · ",
-      ) || null,
+    detail: join(
+      [
+        type,
+        calories && `${calories} cal`,
+        meal.minutes ? `${meal.minutes} min` : null,
+        ...notes,
+      ],
+      " · ",
+    ),
     spoken: join(
       [
-        when,
+        type,
         meal.name,
         calories && `${calories} calories`,
         meal.minutes ? `${meal.minutes} minutes` : null,
-        audience,
+        ...notes,
       ],
       ", ",
     ),
   };
 }
 
-/** The card's meals: the next to eat, then up to three on later days. */
-export function weekCardMeals(
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
+
+/**
+ * The card's days from `today` on. A meal planned for one family member is
+ * left out, as before; the full week shows it. `meals` come in the server's
+ * order, by day.
+ */
+export function weekCardDays(
   meals: readonly WeekPlanMeal[],
   today: string,
-): { hero: WeekCardMeal | null; next: WeekCardMeal[] } {
-  const { hero, next } = weekHighlights(meals, today);
+): WeekCard {
+  const byDay = new Map<string, WeekPlanMeal[]>();
+  for (const meal of meals) {
+    if (meal.plannedDate < today || meal.audience === "profile") continue;
+    byDay.set(meal.plannedDate, [...(byDay.get(meal.plannedDate) ?? []), meal]);
+  }
+  const left = [...byDay.values()].flat().filter((meal) => !meal.eaten);
+  if (left.length === 0) return { days: [], summary: null, pictures: [] };
+  const daysLeft = new Set(left.map((meal) => meal.plannedDate)).size;
   return {
-    hero: hero && cardMeal(hero, today),
-    next: next.map((meal) => cardMeal(meal, today)),
+    days: [...byDay].map(([date, its]) => ({
+      date,
+      title: dayTitle(date, today),
+      count: dayCount(its),
+      meals: its.map(cardMeal),
+    })),
+    summary: `${plural(left.length, "meal")} over ${plural(daysLeft, "day")}`,
+    // The same dish twice is one picture.
+    pictures: [...new Set(left.flatMap((meal) => meal.imageUrl ?? []))].slice(
+      0,
+      PICTURES,
+    ),
   };
 }

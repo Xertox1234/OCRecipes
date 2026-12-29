@@ -34,8 +34,9 @@ vi.mock("@/components/coach/blocks", () => ({
     adjustChoices?: Map<string, unknown>;
     rowRef?: React.Ref<HTMLButtonElement>;
     onOpenPage?: (action: object) => void;
+    saidOn?: string;
   }) => (
-    <span data-place={p.blockIndex}>
+    <span data-place={p.blockIndex} data-said={p.saidOn}>
       {p.block.type === "recipe_card" ? (
         <>
           <button ref={p.rowRef}>{`row ${p.blockKey}`}</button>
@@ -131,6 +132,19 @@ const host = (live: boolean, places?: number[]) => (
 afterEach(() => void vi.useRealTimers());
 
 describe("CoachCardHost", () => {
+  it("tells each card the day of its reply", () => {
+    const { container, rerender } = renderComponent(
+      React.cloneElement(host(true), { saidOn: "2026-12-27" }),
+    );
+    const days = () =>
+      [...container.querySelectorAll("[data-said]")].map((card) =>
+        card.getAttribute("data-said"),
+      );
+    expect(days()).toEqual(["2026-12-27", "2026-12-27"]);
+    rerender(React.cloneElement(host(true), { saidOn: "2026-12-28" }));
+    expect(days()).toEqual(["2026-12-28", "2026-12-28"]);
+  });
+
   it("draws every card of the newest reply in full", () => {
     renderComponent(host(true));
     expect(screen.getByText("card recipe_card active")).toBeTruthy();

@@ -7,6 +7,8 @@ import { createQueryWrapper } from "../../../../../test/utils/query-wrapper";
 import WeekPlan from "../WeekPlan";
 import { OpenWeekContext } from "../../open-week-context";
 import { ShopWeekContext } from "../../shop-week-context";
+import { CardPressContext } from "../../card-press-context";
+import { clearCardMemory } from "@/components/kit/card-memory";
 import { shoppingKey } from "../week-plan-utils";
 import type { WeekShopping } from "@/hooks/useShopForWeek";
 import { ApiError } from "@/lib/api-error";
@@ -55,6 +57,7 @@ const PHOTO = "https://img.test/salmon.jpg";
 let server: { meals: WeekPlanMeal[]; down: boolean };
 beforeEach(() => {
   vi.clearAllMocks();
+  clearCardMemory();
   device.fontScale = 1;
   server = { meals: [meal({}), ...later], down: false };
   api.mockImplementation(async () => {
@@ -64,30 +67,91 @@ beforeEach(() => {
 });
 afterEach(() => onlineManager.setOnline(true));
 
-const show = (snapshot?: { meals: WeekPlanMeal[] }) => {
+const show = (
+  snapshot?: { meals: WeekPlanMeal[] },
+  props?: Partial<React.ComponentProps<typeof WeekPlan>>,
+) => {
   const { wrapper, queryClient } = createQueryWrapper();
   return {
-    ...render(<WeekPlan snapshot={snapshot} />, { wrapper }),
+    ...render(<WeekPlan snapshot={snapshot} {...props} />, { wrapper }),
     queryClient,
   };
 };
+const top = (name: RegExp) => screen.findByRole("button", { name });
+/** The card's row, once the live plan is there. */
+const loaded = () => top(/^Coming up, \d+ meals? over/);
+const openDay = async (day: RegExp) => {
+  const row = await loaded();
+  if (row.getAttribute("aria-expanded") !== "true") fireEvent.click(row);
+  fireEvent.click(await top(day));
+};
 
 describe("WeekPlan", () => {
-  it("shows the next meal and the days after it, each read as one", async () => {
+  it("is one row, which opens to a heading for each day with a meal", async () => {
+    server.meals.push(
+      meal({ id: 4, plannedDate: "2026-12-24", mealType: "snack" }),
+    );
     show();
+    fireEvent.click(await top(/^Coming up, 4 meals over 3 days$/));
+    expect(screen.getByRole("button", { name: "Today, 1" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Tomorrow, 1" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Thursday, 2" })).toBeTruthy();
+    expect(screen.queryByText("Lemon salmon")).toBeNull();
+  });
+
+  it("has a day's meals inside it, each read as one", async () => {
+    server.meals.unshift(
+      meal({ id: 5, mealType: "breakfast", name: "Oats", eaten: true }),
+    );
+    server.meals[1] = meal({ audience: "shared", imageUrl: PHOTO });
+    const { container } = show();
+    await openDay(/^Today, 1 of 2 left$/);
     expect(
-      await screen.findByLabelText(
-        "Tonight, Lemon salmon, 520 calories, 25 minutes",
+      screen.getByLabelText(
+        "Dinner, Lemon salmon, 520 calories, 25 minutes, for everyone",
       ),
     ).toBeTruthy();
-    expect(screen.getByLabelText(/^Tomorrow, Bean chili/)).toBeTruthy();
-    expect(screen.getByLabelText(/^Thursday, Fish tacos/)).toBeTruthy();
+    expect(
+      screen.getByText("Dinner · 520 cal · 25 min · for everyone"),
+    ).toBeTruthy();
+    expect(screen.getByLabelText(/^Breakfast, Oats, .*, eaten$/)).toBeTruthy();
+    // In the row, and beside its name.
+    expect(container.querySelectorAll(`img[src="${PHOTO}"]`)).toHaveLength(2);
+  });
+
+  it("piles up to three pictures of what is next", async () => {
+    server.meals = [1, 2, 3, 4].map((id) =>
+      meal({
+        id,
+        plannedDate: `2026-12-2${id + 1}`,
+        imageUrl: `https://img.test/${id}.jpg`,
+      }),
+    );
+    const { container } = show();
+    await loaded();
+    expect(
+      [...container.querySelectorAll("img")].map((i) => i.getAttribute("src")),
+    ).toEqual([1, 2, 3].map((id) => `https://img.test/${id}.jpg`));
+  });
+
+  it("has no pile without a picture", async () => {
+    show();
+    await loaded();
+    expect(screen.queryByTestId("picture-pile")).toBeNull();
+  });
+
+  it("is a row on the newest reply, and headings once an old one is opened", async () => {
+    show(undefined, { live: false });
+    expect((await loaded()).getAttribute("aria-expanded")).toBe("true");
+    expect(screen.getByRole("button", { name: "Today, 1" })).toBeTruthy();
   });
 
   it("shows the plan as it is now, not as the reply saved it", async () => {
     show({ meals: [meal({ name: "Old soup" })] });
-    expect(screen.getByText("Old soup")).toBeTruthy();
-    expect(await screen.findByText("Lemon salmon")).toBeTruthy();
+    expect(await top(/^Coming up, 1 meal over 1 day$/)).toBeTruthy();
+    await openDay(/^Today, 1$/);
+    expect(await top(/^Coming up, 3 meals over 3 days$/)).toBeTruthy();
+    expect(screen.getByText("Lemon salmon")).toBeTruthy();
     expect(screen.queryByText("Old soup")).toBeNull();
     expect(screen.queryByText("As of the Coach's reply")).toBeNull();
   });
@@ -95,7 +159,7 @@ describe("WeekPlan", () => {
   // From the day of the reply, a card two weeks old would find no meals.
   it("reads the week from today, however old the reply", async () => {
     show({ meals: [meal({ plannedDate: "2026-12-08", name: "Old soup" })] });
-    expect(await screen.findByText("Lemon salmon")).toBeTruthy();
+    expect(await loaded()).toBeTruthy();
     expect(api.mock.calls).toEqual([
       ["GET", "/api/meal-plan/week?start=2026-12-22"],
     ]);
@@ -103,7 +167,7 @@ describe("WeekPlan", () => {
 
   it("opens the full week, where there is one to open", async () => {
     show();
-    await screen.findByText("Lemon salmon");
+    await loaded();
     expect(screen.queryByText("Open the week")).toBeNull();
     const openWeek = vi.fn();
     render(
@@ -119,18 +183,38 @@ describe("WeekPlan", () => {
     );
   });
 
-  it("says so when no meal is left to eat", async () => {
-    server.meals = [];
+  it("says so, with nothing to open, when no meal is left to eat", async () => {
+    server.meals = [meal({ eaten: true })];
     show();
     expect(await screen.findByText("No meals coming up.")).toBeTruthy();
+    expect(screen.queryByRole("button")).toBeNull();
   });
 
   it("keeps the reply's plan when the read fails, and says so", async () => {
     server.down = true;
-    show({ meals: [meal({})] });
+    show({ meals: [meal({})] }, { saidOn: "2026-12-22" });
     expect(await screen.findByText("Try again")).toBeTruthy();
-    expect(screen.getByText("Lemon salmon")).toBeTruthy();
+    expect(screen.getByText("1 meal over 1 day")).toBeTruthy();
     expect(screen.getByText("As of the Coach's reply")).toBeTruthy();
+  });
+
+  it("says whose plan it is while it loads, once the reply's day has passed", () => {
+    api.mockImplementation(() => new Promise(() => {}));
+    const today = show({ meals: [meal({})] }, { saidOn: "2026-12-22" });
+    expect(screen.queryByText("As of the Coach's reply")).toBeNull();
+    today.unmount();
+    show({ meals: [meal({})] }, { saidOn: "2026-12-21" });
+    expect(screen.getByText("As of the Coach's reply")).toBeTruthy();
+  });
+
+  // Today's dinner is eaten: the snack after it is still to come.
+  it("keeps the reply's plan while any meal of it is left", async () => {
+    server.down = true;
+    show({
+      meals: [meal({ eaten: true }), meal({ id: 2, mealType: "snack" })],
+    });
+    expect(await screen.findByText("Try again")).toBeTruthy();
+    expect(screen.getByText("1 meal over 1 day")).toBeTruthy();
   });
 
   // The plan may be full by now: an old reply can't say it is empty.
@@ -144,11 +228,11 @@ describe("WeekPlan", () => {
 
   it("keeps the last plan when a later read fails, and says so", async () => {
     const { queryClient } = show();
-    await screen.findByText("Lemon salmon");
+    await loaded();
     server.down = true;
     void queryClient.invalidateQueries();
     expect(await screen.findByText("This may be out of date.")).toBeTruthy();
-    expect(screen.getByText("Lemon salmon")).toBeTruthy();
+    expect(await loaded()).toBeTruthy();
   });
 
   it("offers to try again with nothing to show", async () => {
@@ -157,7 +241,7 @@ describe("WeekPlan", () => {
     expect(await screen.findByText("Your plan didn't load.")).toBeTruthy();
     server.down = false;
     fireEvent.click(screen.getByText("Try again"));
-    expect(await screen.findByText("Lemon salmon")).toBeTruthy();
+    expect(await loaded()).toBeTruthy();
   });
 
   it("tells a screen reader when the plan didn't load", async () => {
@@ -168,63 +252,19 @@ describe("WeekPlan", () => {
     expect(say.mock.calls).toEqual([["Your plan didn't load."]]);
   });
 
-  it("shows which of the small meals are for everyone", async () => {
-    server.meals = [
-      meal({}),
-      meal({ id: 2, plannedDate: "2026-12-23", audience: "shared" }),
-      meal({ id: 3, plannedDate: "2026-12-24" }),
-    ];
-    show();
-    expect(await screen.findAllByText("for everyone")).toHaveLength(1);
-  });
-
   it("doesn't wait forever offline", async () => {
     onlineManager.setOnline(false);
     show();
     expect(await screen.findByText("Your plan didn't load.")).toBeTruthy();
   });
 
-  // Light words need the dark shade that comes with a picture.
-  it("writes over the picture only when there is one", async () => {
-    server.meals = [meal({ imageUrl: PHOTO })];
-    show();
-    await screen.findByText("Lemon salmon");
-    expect(screen.getByTestId("week-plan-over-photo")).toBeTruthy();
-  });
-
-  it("drops a picture that fails, and shows the meal's next one", async () => {
-    server.meals = [meal({ imageUrl: PHOTO })];
-    const { container, queryClient } = show();
-    await screen.findByText("Lemon salmon");
-    const picture = () => container.querySelector("img");
-    fireEvent.error(picture()!);
-    expect(picture()).toBeNull();
-    expect(screen.queryByTestId("week-plan-over-photo")).toBeNull();
-    server.meals = [meal({ imageUrl: "https://img.test/new.jpg" })];
-    void queryClient.invalidateQueries();
-    await waitFor(() =>
-      expect(picture()?.getAttribute("src")).toBe("https://img.test/new.jpg"),
-    );
-    expect(screen.getByTestId("week-plan-over-photo")).toBeTruthy();
-  });
-
-  it("writes on the card when there is no picture", async () => {
-    show();
-    await screen.findByText("Lemon salmon");
-    expect(screen.queryByTestId("week-plan-over-photo")).toBeNull();
-  });
-
-  it("writes on the card at large text sizes, one meal under another", async () => {
+  it("puts a meal's picture above its words at large text sizes", async () => {
     device.fontScale = 2;
-    server.meals = [meal({ imageUrl: PHOTO }), ...later];
     show();
-    await screen.findByText("Lemon salmon");
-    expect(screen.queryByTestId("week-plan-over-photo")).toBeNull();
-    await waitFor(() =>
-      expect(screen.getByTestId("week-plan-next").style.flexDirection).toBe(
-        "column",
-      ),
-    );
+    await openDay(/^Today, 1$/);
+    expect(
+      screen.getByLabelText(/^Dinner, Lemon salmon/).style.flexDirection,
+    ).toBe("column");
   });
 
   describe("Shop for it", () => {
@@ -232,7 +272,7 @@ describe("WeekPlan", () => {
       list: null,
       making: false,
       undoing: false,
-      shop: vi.fn(),
+      shop: vi.fn(() => true),
       open: vi.fn(),
       undo: vi.fn(() => true),
       ...over,
@@ -263,7 +303,7 @@ describe("WeekPlan", () => {
 
     it("shops for the week shown, where there is a list to make", async () => {
       show();
-      await screen.findByText("Lemon salmon");
+      await loaded();
       expect(screen.queryByText("Shop for it")).toBeNull();
       const value = shopping();
       showWith(value);
@@ -280,7 +320,7 @@ describe("WeekPlan", () => {
       server.down = true;
       showWith(shopping(), { meals: [meal({})] });
       await screen.findByText("Try again");
-      expect(screen.getByText("Lemon salmon")).toBeTruthy();
+      expect(await loaded()).toBeTruthy();
       expect(screen.queryByText("Shop for it")).toBeNull();
     });
 
@@ -310,6 +350,36 @@ describe("WeekPlan", () => {
       expect(value.open).toHaveBeenCalled();
       fireEvent.click(screen.getByText("Undo"));
       expect(value.undo).toHaveBeenCalled();
+    });
+
+    it("asks the chat to show the line, on the card that made the list", async () => {
+      const asked = { here: vi.fn(), there: vi.fn() };
+      const both = (value: WeekShopping) => (
+        <ShopWeekContext.Provider value={value}>
+          <CardPressContext.Provider value={asked.there}>
+            <WeekPlan />
+          </CardPressContext.Provider>
+          <CardPressContext.Provider value={asked.here}>
+            <WeekPlan />
+          </CardPressContext.Provider>
+        </ShopWeekContext.Provider>
+      );
+      const { rerender } = render(both(shopping()), {
+        wrapper: createQueryWrapper().wrapper,
+      });
+      await waitFor(() =>
+        expect(screen.getAllByText("Shop for it")).toHaveLength(2),
+      );
+      fireEvent.click(screen.getAllByText("Shop for it")[1]);
+      rerender(both(shopping({ making: true })));
+      expect(asked.here).not.toHaveBeenCalled();
+      rerender(both(shopping({ list })));
+      expect(asked.here).toHaveBeenCalledTimes(1);
+      const [line] = asked.here.mock.calls[0];
+      expect(
+        line.contains(screen.getAllByText("Grocery list made · 12 items")[1]),
+      ).toBe(true);
+      expect(asked.there).not.toHaveBeenCalled();
     });
 
     it("offers it again once a meal was added", async () => {

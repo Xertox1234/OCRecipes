@@ -91,8 +91,19 @@ vi.mock("../GroceryListCard", () => ({
   ),
 }));
 vi.mock("../WeekPlan", () => ({
-  default: (p: { snapshot: { meals: unknown[] } }) => (
-    <div data-testid="r-week-plan" data-meals={p.snapshot.meals.length} />
+  default: (p: {
+    snapshot: { meals: unknown[] };
+    live?: boolean;
+    cardKey?: string;
+    saidOn?: string;
+  }) => (
+    <div
+      data-testid="r-week-plan"
+      data-meals={p.snapshot.meals.length}
+      data-live={`${p.live}`}
+      data-key={p.cardKey ?? "none"}
+      data-said={p.saidOn}
+    />
   ),
 }));
 vi.mock("../RecipeHero", () => ({
@@ -229,9 +240,26 @@ describe("BlockRenderer", () => {
     };
     const old = renderComponent(<BlockRenderer block={block} />);
     expect(old.container.firstChild).toBeNull();
-    renderComponent(<BlockRenderer block={block} heroCards />);
-    const card = screen.getByTestId("r-week-plan");
-    expect(card.getAttribute("data-meals")).toBe("0");
+    const { rerender } = renderComponent(
+      <BlockRenderer
+        block={block}
+        heroCards
+        isActive
+        blockKey="4-0"
+        saidOn="2026-12-28"
+      />,
+    );
+    const card = () => ({ ...screen.getByTestId("r-week-plan").dataset });
+    expect(card()).toMatchObject({
+      meals: "0",
+      live: "true",
+      key: "4-0",
+      said: "2026-12-28",
+    });
+    rerender(
+      <BlockRenderer block={block} heroCards isActive={false} blockKey="4-0" />,
+    );
+    expect(card()).toMatchObject({ live: "false", key: "none" });
   });
 
   it("draws the grocery list in the new home only", () => {

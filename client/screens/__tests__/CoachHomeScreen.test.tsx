@@ -19,6 +19,7 @@ import { ComposedOpenContext } from "@/components/coach/composed-open-context";
 import { CardPressContext } from "@/components/coach/card-press-context";
 import { ShopWeekContext } from "@/components/coach/shop-week-context";
 import CoachHomeScreen from "../CoachHomeScreen";
+import { toLocalDateString } from "@shared/lib/date";
 import type { MessageLine } from "@/components/coach/MessageLine";
 import { DRAWER_AREAS } from "@/components/coach/coach-drawer-utils";
 import { runCoachBlockAction } from "@/components/coach/coach-block-actions";
@@ -369,6 +370,7 @@ vi.mock("@/components/coach/CoachCardHost", () => ({
     askText: string | null;
     blocks: readonly { type: string; status?: string }[];
     places?: readonly number[];
+    saidOn?: string;
     onAction: (action: Record<string, unknown>) => void;
   }) => (
     <div
@@ -376,6 +378,7 @@ vi.mock("@/components/coach/CoachCardHost", () => ({
       onClick={() => cards.action && p.onAction(cards.action)}
       data-testid="cards"
       data-places={p.places?.join()}
+      data-said={p.saidOn}
       data-content={p.content}
       data-ask={p.askText ?? "none"}
     >
@@ -3379,6 +3382,14 @@ describe("a composed card's buttons", () => {
     expect(
       places([{ type: "from_the_future" }, ...reply.metadata.blocks]),
     ).toBe("1");
+  });
+
+  it("know the day of their reply, on this phone's clock", () => {
+    render(<CoachHomeScreen />);
+    render(<>{list.props.renderMessage({ message: reply })}</>);
+    expect(screen.getByTestId("cards").dataset.said).toBe(
+      toLocalDateString(new Date(reply.createdAt)),
+    );
   });
 });
 
