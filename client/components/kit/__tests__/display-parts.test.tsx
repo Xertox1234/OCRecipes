@@ -21,6 +21,15 @@ describe("kit display parts", () => {
     expect(screen.getByLabelText("Calories, no value")).toBeDefined();
   });
 
+  // White on the white page, and the orange labels fail on a grey fill.
+  it("a Stat tile is outlined, with no fill", () => {
+    renderComponent(<Stat label="Protein" value={38} tile />);
+    const tile = screen.getByLabelText("Protein, 38").style;
+    expect(tile.borderWidth).toBe("1px");
+    expect(tile.borderColor).not.toBe("");
+    expect(tile.backgroundColor).toBe("");
+  });
+
   it("MacroBar reads every macro by name, not by colour", () => {
     renderComponent(<MacroBar protein={38} carbs={72} fat={21} />);
     expect(

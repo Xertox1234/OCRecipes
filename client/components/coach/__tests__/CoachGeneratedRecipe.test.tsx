@@ -5,6 +5,7 @@ import { AccessibilityInfo } from "react-native";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { renderComponent } from "../../../../test/utils/render-component";
+import { reactProps } from "../../../../test/utils/react-props";
 import { CoachGeneratedRecipe } from "../CoachGeneratedRecipe";
 import { generatedRecipe } from "../generated-recipe-utils";
 import { CardPressContext } from "../card-press-context";
@@ -101,6 +102,13 @@ describe("CoachGeneratedRecipe", () => {
     expect(screen.getByText("Smooth.")).toBeTruthy();
     expect(screen.getByText("Vegan")).toBeTruthy();
     expect(screen.getByText("Contains celery")).toBeTruthy();
+  });
+
+  it("never cuts the name of what Save saves", () => {
+    renderComponent(<CoachGeneratedRecipe {...props} />);
+    expect(
+      reactProps(screen.getByText("Roasted tomato soup")).numberOfLines,
+    ).toBeUndefined();
   });
 
   it("says one serving, and has no heading with nothing under it", () => {

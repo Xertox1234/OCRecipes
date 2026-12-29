@@ -13,7 +13,7 @@ export function DayMacros({
   tile,
 }: {
   macros: DayLogHead["macros"];
-  /** Each on a tile, for a filled card. */
+  /** Each with an outline of its own. */
   tile?: boolean;
 }) {
   const stacked = stackCardRow(useWindowDimensions().fontScale);

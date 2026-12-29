@@ -11,7 +11,7 @@ interface Props {
   onAction?: (action: Record<string, unknown>) => void;
   /** Tells the chat "Add to Meal Plan" was tapped (Coach roadmap C2). */
   onTap?: (control: "add_plan") => void;
-  /** Open with every day shown (the card sheet, Coach roadmap M1). */
+  /** Open with every day shown. Nothing passes it now. */
   initiallyExpanded?: boolean;
 }
 

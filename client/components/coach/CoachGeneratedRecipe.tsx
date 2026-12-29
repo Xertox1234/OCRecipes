@@ -167,6 +167,7 @@ function RecipeCard({
   return (
     <ExpandCard
       title={title}
+      wholeTitle
       detail={facts.join(" · ")}
       spoken={`Recipe: ${title}. ${facts.join(", ")}`}
       picture={

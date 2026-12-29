@@ -19,7 +19,7 @@ interface StatProps {
   decimals?: number;
   accent?: StatAccent;
   size?: "sm" | "lg";
-  /** "tile" puts the stat on a tile lighter than the Coach card around it. */
+  /** An outline of its own, as one of a row. */
   tile?: boolean;
 }
 
@@ -35,7 +35,7 @@ export function Stat({
   size = "sm",
   tile,
 }: StatProps) {
-  const { theme, isDark } = useTheme();
+  const { theme } = useTheme();
   const accentColor = {
     none: theme.textSecondary,
     calories: theme.calorieAccent,
@@ -43,9 +43,6 @@ export function Stat({
     carbs: theme.carbsAccent,
     fat: theme.fatAccent,
   }[accent];
-  // In dark mode `surface` is the Coach card's own fill, so a tile needs the
-  // next step up to show.
-  const tileFill = isDark ? theme.backgroundTertiary : theme.surface;
   const shown = formatStat(value, decimals);
   return (
     <View
@@ -57,7 +54,8 @@ export function Stat({
       }
       style={[
         styles.stat,
-        tile && [styles.tile, { backgroundColor: tileFill }],
+        // No fill: the orange label is under 4.5:1 on a grey one.
+        tile && [styles.tile, { borderColor: theme.border }],
       ]}
     >
       <ThemedText type="caption" style={{ color: accentColor }}>
@@ -77,5 +75,10 @@ export function Stat({
 
 const styles = StyleSheet.create({
   stat: { gap: 2 },
-  tile: { flex: 1, borderRadius: 10, padding: Spacing.sm },
+  tile: {
+    flex: 1,
+    borderWidth: 1,
+    borderRadius: 10,
+    padding: Spacing.sm,
+  },
 });

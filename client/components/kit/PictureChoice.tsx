@@ -71,7 +71,7 @@ function PictureCard({
   layout: "beside" | "tall" | "flat";
   onPress: () => void;
 }) {
-  const { theme, isDark } = useTheme();
+  const { theme } = useTheme();
   const haptic = useKitHaptics();
   const { animatedStyle, onPressIn, onPressOut } = usePressScale(0.98);
   const flat = layout === "flat";
@@ -97,9 +97,7 @@ function PictureCard({
           flat && styles.cardFlat,
           layout === "beside" && styles.fill,
           {
-            // In dark mode `surface` is the Coach card's own fill (see Stat).
-            backgroundColor: isDark ? theme.backgroundTertiary : theme.surface,
-            borderColor: picked ? theme.link : "transparent",
+            borderColor: picked ? theme.link : theme.border,
           },
           animatedStyle,
         ]}

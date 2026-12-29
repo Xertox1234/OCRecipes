@@ -145,11 +145,13 @@ describe("DayLog", () => {
     (scheme) => {
       device.scheme = scheme;
       draw();
-      const tile = screen.getByLabelText(/^Protein, /).style.backgroundColor;
-      expect(tile).not.toBe("");
-      expect(tile).not.toBe(
-        screen.getByTestId("day-log").style.backgroundColor,
+      const tile = screen.getByLabelText(/^Protein, /).style;
+      expect(tile.borderWidth).toBe("1px");
+      // The card's own line, which shows on the page in both.
+      expect(tile.borderColor).toBe(
+        screen.getByTestId("day-log").style.borderColor,
       );
+      expect(tile.borderColor).not.toBe("");
     },
   );
 
