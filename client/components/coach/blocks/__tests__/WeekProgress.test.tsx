@@ -3,6 +3,7 @@ import React from "react";
 import type { ViewInstance } from "react-native";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { createQueryWrapper } from "../../../../../test/utils/query-wrapper";
+import { onlineManager } from "@tanstack/react-query";
 import WeekProgress from "../WeekProgress";
 import { CardPressContext } from "../../card-press-context";
 import { clearCardMemory } from "@/components/kit/card-memory";
@@ -30,7 +31,8 @@ const LIVE = [2000, 2000, 0, 2000, 2000, 1250, 300];
 const FORTNIGHT = {
   endDate: "2026-11-20",
   calories: [...Array<number>(7).fill(1000), ...LIVE],
-  protein: Array<number>(14).fill(90),
+  // None on the day with nothing logged.
+  protein: [...Array<number>(9).fill(90), 0, 90, 90, 90, 90],
 };
 
 /** What the server answers; `down` for one that can't. */
@@ -55,9 +57,12 @@ const goals = {
   dailyCarbsGoal: 230,
   dailyFatGoal: 70,
 };
-function draw(props: Partial<React.ComponentProps<typeof WeekProgress>> = {}) {
+function draw(
+  props: Partial<React.ComponentProps<typeof WeekProgress>> = {},
+  readGoals = async () => goals,
+) {
   const { queryClient, wrapper } = createQueryWrapper();
-  queryClient.setQueryDefaults(["/api/goals"], { queryFn: async () => goals });
+  queryClient.setQueryDefaults(["/api/goals"], { queryFn: readGoals });
   return render(<WeekProgress block={block} newest {...props} />, { wrapper });
 }
 
@@ -104,7 +109,7 @@ describe("WeekProgress", () => {
     expect(
       await screen.findByText("Average of 12 days: 1,354 cal"),
     ).toBeTruthy();
-    expect(screen.getByText("Average of 13 days: 90 g")).toBeTruthy();
+    expect(screen.getByText("Average of 12 days: 90 g")).toBeTruthy();
     expect(
       screen.getByLabelText(
         /^Protein\. November 7 to Today\..*Goal 130 grams$/,
@@ -123,7 +128,21 @@ describe("WeekProgress", () => {
     });
     server.down = false;
     fireEvent.click(again);
-    expect(await screen.findByText("Average of 13 days: 90 g")).toBeTruthy();
+    expect(await screen.findByText("Average of 12 days: 90 g")).toBeTruthy();
+  });
+
+  it("counts a day with food and no protein as 0 grams", async () => {
+    server.two = { ...FORTNIGHT, protein: [0, ...FORTNIGHT.protein.slice(1)] };
+    draw();
+    fireEvent.click(await loaded());
+    press("Two weeks");
+    // Twelve days with food before today, one of them with 0 g.
+    expect(await screen.findByText("Average of 12 days: 83 g")).toBeTruthy();
+    expect(
+      screen.getByLabelText(
+        /^Protein\..* 13 of 14 days logged\. Lowest 0 grams/,
+      ),
+    ).toBeTruthy();
   });
 
   it("says two weeks didn't load when an older server answers with one", async () => {
@@ -138,10 +157,10 @@ describe("WeekProgress", () => {
     const first = draw({ cardKey: "4-0" });
     fireEvent.click(await loaded());
     press("Two weeks");
-    await screen.findByText("Average of 13 days: 90 g");
+    await screen.findByText("Average of 12 days: 90 g");
     first.unmount();
     draw({ cardKey: "4-0" });
-    expect(await screen.findByText("Average of 13 days: 90 g")).toBeTruthy();
+    expect(await screen.findByText("Average of 12 days: 90 g")).toBeTruthy();
     expect(twoWeeksAsked()).toBe(2);
   });
 
@@ -150,6 +169,33 @@ describe("WeekProgress", () => {
     draw({ saidOn: "2026-11-20" });
     expect(await screen.findByText(REPLY)).toBeTruthy();
     expect(screen.getByText("1,990 cal a day")).toBeTruthy();
+  });
+
+  it("keeps the reply's week, and says so, when the goals can't be read", async () => {
+    draw({ saidOn: "2026-11-20" }, async () => {
+      throw new ApiError("500: down", undefined, 500);
+    });
+    expect(await screen.findByText(REPLY)).toBeTruthy();
+    expect(screen.getByText("1,990 cal a day")).toBeTruthy();
+  });
+
+  describe("offline", () => {
+    beforeEach(() => onlineManager.setOnline(false));
+    afterEach(() => onlineManager.setOnline(true));
+
+    it("says the numbers are the reply's, also on its own day", async () => {
+      draw({ saidOn: "2026-11-20" });
+      expect(await screen.findByText(REPLY)).toBeTruthy();
+      expect(screen.getByText("1,990 cal a day")).toBeTruthy();
+    });
+
+    it("says two weeks didn't load, not that they are loading", async () => {
+      draw();
+      press(/^1,990 calories a day/);
+      press("Two weeks");
+      expect(await screen.findByText(/This didn't load/)).toBeTruthy();
+      expect(screen.queryByLabelText("Loading Two weeks")).toBeNull();
+    });
   });
 
   it("says whose numbers they are once the reply's day has passed", async () => {

@@ -90,11 +90,17 @@ export default function WeekProgress({
         />
         <Days
           label="Protein"
-          points={dayPoints(both.protein, twoDates, today)}
+          points={dayPoints(both.protein, twoDates, today, both.calories)}
           goal={proteinGoal}
           unit="g"
           spokenUnit="grams"
-          average={averageLine(both.protein, twoDates, today, "g")}
+          average={averageLine(
+            both.protein,
+            twoDates,
+            today,
+            "g",
+            both.calories,
+          )}
         />
         {endsToday ? <KitText variant="caption">{NOT_TODAY}</KitText> : null}
       </>

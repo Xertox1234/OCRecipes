@@ -227,7 +227,10 @@ export function useWeekProgress(block: WeekProgressBlock): WeekProgressView {
 
   const calories = liveWeek(week.data, week.isError, block.endDate);
   const goals = liveGoals(goalsQuery.data);
-  const failed = week.isError || goalsQuery.isError;
+  // Offline with nothing saved, a first read waits: not a load to watch.
+  const failed = [week, goalsQuery].some(
+    (read) => read.isError || (read.isPending && read.fetchStatus === "paused"),
+  );
   const rest = { today, dates, proteinGoal: goals?.protein || null, failed };
   // Live only when both reads came back and the latest of each worked;
   // otherwise the reply's week, all of it, so the caption is true.

@@ -117,6 +117,17 @@ describe("averages", () => {
     expect(averageLine(values, dates, "2026-11-26", "g")).toBeNull();
   });
 
+  it("count a day with food and no protein as 0 g, not as an empty day", () => {
+    const protein = [100, 0, 0, 0, 0, 0, 0];
+    const calories = [2000, 150, 0, 0, 0, 0, 0];
+    expect(averageLine(protein, dates, "2026-11-26", "g", calories)).toBe(
+      "Average of 2 days: 50 g",
+    );
+    expect(
+      dayPoints(protein, dates, "2026-11-26", calories).map((p) => p.value),
+    ).toEqual([100, 0, null, null, null, null, null]);
+  });
+
   it("say how many days they cover", () => {
     const line = (values: number[]) =>
       averageLine(values, dates, "2026-11-26", "g");

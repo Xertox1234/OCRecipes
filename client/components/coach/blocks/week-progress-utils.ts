@@ -67,14 +67,18 @@ export function liveTwoWeeks(
 
 /**
  * Leaves out `today`, a day still being logged, and days with nothing logged.
- * Null when none are left.
+ * Null when none are left. `calories` says which days had food, so one with
+ * no protein counts as 0 g.
  */
 export function averageOf(
   values: number[],
   dates: string[],
   today: string,
+  calories = values,
 ): { average: number; days: number } | null {
-  const counted = values.filter((v, i) => v > 0 && dates[i] !== today);
+  const counted = values.filter(
+    (v, i) => (v > 0 || calories[i] > 0) && dates[i] !== today,
+  );
   if (counted.length === 0) return null;
   const sum = counted.reduce((a, b) => a + b, 0);
   return { average: sum / counted.length, days: counted.length };
@@ -91,8 +95,9 @@ export function averageLine(
   dates: string[],
   today: string,
   unit: string,
+  calories = values,
 ): string | null {
-  const average = averageOf(values, dates, today);
+  const average = averageOf(values, dates, today, calories);
   if (!average) return null;
   return `${averageDays(average.days)}: ${formatStat(average.average)} ${unit}`;
 }
@@ -146,11 +151,15 @@ export function weekHead(
   };
 }
 
-/** A bar a day. A week has the days' names under it, a longer stretch dates. */
+/**
+ * A bar a day. A week has the days' names under it, a longer stretch dates.
+ * `calories` as in `averageOf`.
+ */
 export function dayPoints(
   values: number[],
   dates: string[],
   today: string,
+  calories = values,
 ): ChartPoint[] {
   const week = values.length <= 7;
   return values.map((value, i) => {
@@ -164,7 +173,7 @@ export function dayPoints(
       spoken: say(
         week ? { weekday: "long" } : { month: "long", day: "numeric" },
       ),
-      value: value > 0 ? value : null,
+      value: value > 0 || calories[i] > 0 ? value : null,
     };
   });
 }
