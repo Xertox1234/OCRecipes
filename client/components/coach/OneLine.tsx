@@ -5,7 +5,7 @@
  * `one-line-utils.ts`. The reply's own speech says the steps (useReplySpeech).
  * Spec: docs/superpowers/specs/2026-12-25-line-parts.md, One line.
  */
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { StyleSheet, useWindowDimensions, View } from "react-native";
 import Animated, {
   interpolateColor,
@@ -31,6 +31,8 @@ import { FIRST_WORDS } from "./Messages";
 import type { OneLineState } from "./one-line-utils";
 
 const WIDTH = 96;
+/** Where the line stands in its box while it draws a step. */
+const WAITING_TOP = 27;
 
 export function OneLine({
   line,
@@ -47,17 +49,22 @@ export function OneLine({
 
   const under = line.at === "under";
 
-  // Only the first words push it down; later it is under them already.
+  // Only the first words push it down, in the step that brings them. The glide
+  // is read a moment after that step, so it is not taken back before `restMs`;
+  // with a step still drawn there is no glide yet to wait for.
   const [pushed, setPushed] = useState(false);
   if (!words && pushed) setPushed(false);
+  if (words && !pushed && line.at === "waiting") setPushed(true);
   useEffect(() => {
     if (!words) return;
     const timer = setTimeout(() => setPushed(true), oneLineMotion.restMs);
     return () => clearTimeout(timer);
   }, [words]);
-  const glide = lineGlide(
-    reducedMotion,
-    pushed ? 0 : FIRST_WORDS.row * fontScale + FIRST_WORDS.gap,
+  const lift = pushed ? 0 : FIRST_WORDS.row * fontScale + FIRST_WORDS.gap;
+  // One glide for as long as it is the same, not one for each new word.
+  const glide = useMemo(
+    () => lineGlide(reducedMotion, { from: WAITING_TOP, lift }),
+    [reducedMotion, lift],
   );
 
   // From the line's own colour, so that it is seen to be the line that opens.
@@ -160,7 +167,7 @@ const styles = StyleSheet.create({
   // The flat drawing's own stroke, so that this box can open from it. The
   // margins are the rest of the drawing's height, and the room to the words.
   line: { width: 88, height: 3, marginLeft: 4 },
-  waiting: { marginTop: 27, marginBottom: 26 + Spacing.sm },
+  waiting: { marginTop: WAITING_TOP, marginBottom: 26 + Spacing.sm },
   under: { marginTop: 10, marginBottom: 10 },
   drawing: { position: "absolute", top: -27.3, left: -3.8 },
 });

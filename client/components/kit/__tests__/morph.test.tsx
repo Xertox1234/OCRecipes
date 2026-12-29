@@ -29,30 +29,34 @@ describe("lineGlide", () => {
     to: ReturnType<typeof at>,
     lift = 34,
   ) => {
-    const { initialValues, animations } = lineGlide(false, lift)!({
-      currentOriginX: 4,
-      currentOriginY: from.y,
-      currentWidth: from.width,
-      currentHeight: from.height,
-      targetOriginX: 4,
-      targetOriginY: to.y,
-      targetWidth: to.width,
-      targetHeight: to.height,
-    } as LayoutAnimationsValues);
+    const { initialValues, animations } = lineGlide(false, { from: 27, lift })!(
+      {
+        currentOriginX: 4,
+        currentOriginY: from.y,
+        currentWidth: from.width,
+        currentHeight: from.height,
+        targetOriginX: 4,
+        targetOriginY: to.y,
+        targetWidth: to.width,
+        targetHeight: to.height,
+      } as LayoutAnimationsValues,
+    );
     return { from: initialValues.originY, to: animations.originY };
   };
 
   it("starts where it was seen when the first words push it down", () => {
     expect(run(at(27), at(10))).toEqual({ from: 27 - 34, to: 10 });
+    // The card can be known before the first word: straight to its outline.
+    expect(run(at(27), at(0, 340, 64))).toEqual({ from: 27 - 34, to: 0 });
   });
 
-  it("starts in place when it goes back to drawing a step, or opens", () => {
+  it("starts in place from under the words", () => {
     expect(run(at(10), at(27))).toEqual({ from: 10, to: 27 });
     expect(run(at(10), at(0, 340, 64))).toEqual({ from: 10, to: 0 });
   });
 
   it("is simply there under Reduce Motion", () => {
-    expect(lineGlide(true, 34)).toBeUndefined();
+    expect(lineGlide(true, { from: 27, lift: 34 })).toBeUndefined();
   });
 });
 

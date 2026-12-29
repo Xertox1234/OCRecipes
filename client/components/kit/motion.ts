@@ -98,20 +98,21 @@ export function morphTransitions(reducedMotion: boolean) {
  * it goes from drawing to drawing, and opens with the `morph` spring as it
  * becomes a card's outline. The box itself has no glide, so new words carry the
  * line at once; one glide for both would trail behind the words, over them.
- * `lift`: how far the first words push the box down as they appear, taken off
- * the start so that the line leaves from where it was seen. Under Reduce Motion
- * it is simply there.
+ * The first words push the box down by `lift` as they appear; a line that then
+ * leaves the place it waited in (`from`) starts that much higher, where it was
+ * seen. Under Reduce Motion it is simply there.
  */
 export function lineGlide(
   reducedMotion: boolean,
-  lift: number,
+  { from, lift }: { from: number; lift: number },
 ): LayoutAnimationFunction | undefined {
   if (reducedMotion) return undefined;
   return (v) => {
     "worklet";
     const opens = v.targetHeight !== v.currentHeight;
     const spring = opens ? KIT_SPRINGS.morph : KIT_SPRINGS.settle;
-    const pushed = !opens && v.targetOriginY < v.currentOriginY ? lift : 0;
+    // Within a point: places are rounded to the screen's pixels.
+    const pushed = v.currentOriginY > from - 1 ? lift : 0;
     return {
       initialValues: {
         originX: v.currentOriginX,
