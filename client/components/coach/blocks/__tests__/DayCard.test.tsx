@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import React from "react";
+import type { ViewInstance } from "react-native";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { createQueryWrapper } from "../../../../../test/utils/query-wrapper";
 import DayCard from "../DayCard";
@@ -255,6 +256,22 @@ describe("DayCard", () => {
     draw();
     await openPart(/^Eaten, 0$/);
     expect(screen.getByText("Nothing logged yet.")).toBeTruthy();
+  });
+
+  it("is as it was left when the chat draws it again", async () => {
+    const first = draw({ cardKey: "4-0" });
+    await openPart(/^Planned, 1$/);
+    first.unmount();
+    draw({ cardKey: "4-0" });
+    await loaded();
+    expect(button("Log Lemon salmon")).toBeTruthy();
+  });
+
+  it("gives the chat its row", async () => {
+    const rowRef = React.createRef<ViewInstance>();
+    draw({ rowRef });
+    const row = await loaded();
+    expect(rowRef.current).toBe(row);
   });
 
   it("tells the chat when it changes size", async () => {
