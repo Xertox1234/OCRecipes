@@ -11,22 +11,19 @@ import {
 
 interface RecipeDietTagsProps {
   tags: string[];
-  /** Pill fill when the tags sit on a `backgroundSecondary` card, where the
-   *  default tint leaves the label under AA. */
-  fill?: string;
 }
 
-export function RecipeDietTags({ tags, fill }: RecipeDietTagsProps) {
+export function RecipeDietTags({ tags }: RecipeDietTagsProps) {
   return (
     <View style={styles.tagRow}>
       {tags.map((tag) => (
-        <TagPill key={tag} tag={tag} fill={fill} />
+        <TagPill key={tag} tag={tag} />
       ))}
     </View>
   );
 }
 
-function TagPill({ tag, fill }: { tag: string; fill?: string }) {
+function TagPill({ tag }: { tag: string }) {
   const { theme, isDark } = useTheme();
 
   return (
@@ -36,18 +33,11 @@ function TagPill({ tag, fill }: { tag: string; fill?: string }) {
         {
           backgroundColor:
             // Neutral: the allergen chips above carry the colour.
-            fill ?? withOpacity(theme.text, isDark ? 0.12 : 0.06),
+            withOpacity(theme.text, isDark ? 0.12 : 0.06),
         },
       ]}
     >
-      {/* A caller's own fill (the Coach chat card) keeps the link-coloured
-          label it had; the detail screen's neutral tag gets grey text. */}
-      <ThemedText
-        style={[
-          styles.tagText,
-          { color: fill ? theme.link : theme.textSecondary },
-        ]}
-      >
+      <ThemedText style={[styles.tagText, { color: theme.textSecondary }]}>
         {tag}
       </ThemedText>
     </View>

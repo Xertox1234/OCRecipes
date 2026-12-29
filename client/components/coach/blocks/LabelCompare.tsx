@@ -2,6 +2,7 @@ import React from "react";
 import { FontFamily, MAX_FONT_SCALE_CONSTRAINED } from "@/constants/theme";
 import { View, Text, StyleSheet } from "react-native";
 import { useTheme } from "@/hooks/useTheme";
+import { coachCardSurface } from "./coach-card-style";
 import type { LabelCompareBlock } from "@shared/schemas/coach-blocks";
 import { compareRows, compareSpoken, servingLine } from "./label-compare-utils";
 
@@ -21,7 +22,7 @@ const LabelCompare = React.memo(function LabelCompare({ block }: Props) {
   const rows = compareRows(block.items);
   return (
     <View
-      style={[styles.container, { backgroundColor: theme.backgroundSecondary }]}
+      style={[styles.container, coachCardSurface(theme)]}
       accessible={true}
       accessibilityLabel={compareSpoken(block.items)}
       testID="label-compare"
@@ -91,7 +92,7 @@ const LabelCompare = React.memo(function LabelCompare({ block }: Props) {
 export default LabelCompare;
 
 const styles = StyleSheet.create({
-  container: { borderRadius: 12, padding: 12, marginTop: 8 },
+  container: { padding: 12, marginTop: 8 },
   row: { flexDirection: "row", alignItems: "flex-start" },
   dataRow: {
     borderTopWidth: StyleSheet.hairlineWidth,

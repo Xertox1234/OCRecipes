@@ -89,7 +89,6 @@ function Home({ block: b }: { block: WriteCardBlock }) {
         kept = e;
         setEdits(e);
       }}
-      home
     />
   );
 }

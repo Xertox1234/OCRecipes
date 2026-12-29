@@ -10,6 +10,7 @@ import { act, screen, fireEvent } from "@testing-library/react";
 import { describe, it, expect, vi } from "vitest";
 import { FadeInUp } from "react-native-reanimated";
 import { renderComponent } from "../../../../../test/utils/render-component";
+import { reactProps } from "../../../../../test/utils/react-props";
 import { resetKeptReplies, useReplyKept } from "@/lib/kept-replies";
 import BlockRenderer from "../index";
 import type { CoachBlock } from "@shared/schemas/coach-blocks";
@@ -152,9 +153,6 @@ vi.mock("../RecipeHero", () => ({
     </div>
   ),
 }));
-vi.mock("../RecipeCard", () => ({
-  default: () => <div data-testid="r-recipe" />,
-}));
 vi.mock("../MealPlanCard", () => ({
   default: ({ initiallyExpanded }: { initiallyExpanded?: boolean }) => (
     <div
@@ -213,7 +211,7 @@ describe("BlockRenderer", () => {
     ["inline_chart", "r-chart"],
     ["commitment_card", "r-commitment"],
     ["quick_replies", "r-quick"],
-    ["recipe_card", "r-recipe"],
+    ["recipe_card", "r-hero"],
     ["meal_plan_card", "r-mealplan"],
   ])("renders the %s block", (type, testId) => {
     renderComponent(<BlockRenderer block={blocks[type]} />);
@@ -256,19 +254,15 @@ describe("BlockRenderer", () => {
     },
   );
 
-  // Both Coaches read one chat, and only the new home asks for this card.
-  it("draws the week plan in the new home only", () => {
+  it("draws the week plan", () => {
     const block: CoachBlock = {
       type: "week_plan",
       startDate: "2026-12-22",
       snapshot: { meals: [] },
     };
-    const old = renderComponent(<BlockRenderer block={block} />);
-    expect(old.container.firstChild).toBeNull();
     const { rerender } = renderComponent(
       <BlockRenderer
         block={block}
-        heroCards
         isActive
         blockKey="4-0"
         saidOn="2026-12-28"
@@ -281,24 +275,19 @@ describe("BlockRenderer", () => {
       key: "4-0",
       said: "2026-12-28",
     });
-    rerender(
-      <BlockRenderer block={block} heroCards isActive={false} blockKey="4-0" />,
-    );
+    rerender(<BlockRenderer block={block} isActive={false} blockKey="4-0" />);
     expect(card()).toMatchObject({ live: "false", key: "none" });
   });
 
-  it("draws the grocery list in the new home only", () => {
+  it("draws the grocery list", () => {
     const block: CoachBlock = {
       type: "grocery_list",
       listId: 9,
       snapshot: { title: "This week", openCount: 0, boughtCount: 0, items: [] },
     };
-    const old = renderComponent(<BlockRenderer block={block} />);
-    expect(old.container.firstChild).toBeNull();
     const { rerender } = renderComponent(
       <BlockRenderer
         block={block}
-        heroCards
         isActive
         blockKey="4-0"
         saidOn="2026-12-28"
@@ -312,13 +301,11 @@ describe("BlockRenderer", () => {
       said: "2026-12-28",
     });
     // An older one that was opened folds again out of sight.
-    rerender(
-      <BlockRenderer block={block} heroCards isActive={false} blockKey="4-0" />,
-    );
+    rerender(<BlockRenderer block={block} isActive={false} blockKey="4-0" />);
     expect(card()).toMatchObject({ live: "false", key: "none" });
   });
 
-  it("draws the user's own recipe in the new home only", () => {
+  it("draws the user's own recipe", () => {
     const block: CoachBlock = {
       type: "my_recipe",
       recipe: {
@@ -330,9 +317,7 @@ describe("BlockRenderer", () => {
         imageUrl: null,
       },
     };
-    const old = renderComponent(<BlockRenderer block={block} />);
-    expect(old.container.firstChild).toBeNull();
-    renderComponent(<BlockRenderer block={block} heroCards />);
+    renderComponent(<BlockRenderer block={block} />);
     expect(screen.getByTestId("r-hero").getAttribute("data-type")).toBe(
       "my_recipe",
     );
@@ -344,7 +329,6 @@ describe("BlockRenderer", () => {
     const hero = (isActive: boolean) => (
       <BlockRenderer
         block={blocks.recipe_card}
-        heroCards
         isActive={isActive}
         blockKey="4-0"
         rowRef={rowRef}
@@ -369,7 +353,6 @@ describe("BlockRenderer", () => {
       <>
         <BlockRenderer
           block={blocks.recipe_card}
-          heroCards
           isActive
           messageId={4}
           blockIndex={0}
@@ -490,8 +473,15 @@ describe("BlockRenderer write_card", () => {
         onWriteCardEdit={onWriteCardEdit}
       />,
     );
-    expect(screen.getByRole("button", { name: "Log 144 cal" })).toBeDefined();
-    fireEvent.click(screen.getByLabelText("More Large eggs"));
+    expect(screen.getByRole("button", { name: /144 calories$/ })).toBeDefined();
+    fireEvent.click(screen.getByRole("button", { name: /^2 Large eggs/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^Foods/ }));
+    act(() =>
+      (
+        reactProps(screen.getByLabelText("Large eggs"))
+          .onAccessibilityAction as (e: object) => void
+      )({ nativeEvent: { actionName: "increment" } }),
+    );
     expect(onWriteCardEdit).toHaveBeenCalledWith(
       "6f1c2b9e-1a2b-4c3d-8e9f-0a1b2c3d4e5f",
       { counts: [3] },
@@ -524,10 +514,10 @@ describe("BlockRenderer write_card Undo", () => {
       },
     };
     const { rerender } = renderComponent(<BlockRenderer block={block} />);
-    fireEvent.click(screen.getByRole("button", { name: "Log 144 cal" }));
-    await screen.findByRole("button", { name: "Undo" });
+    fireEvent.click(screen.getByRole("button", { name: /144 calories$/ }));
+    await screen.findByRole("button", { name: /^Undo/ }, { timeout: 5000 });
     rerender(<BlockRenderer block={block} replyInFlight />);
-    expect(screen.queryByRole("button", { name: "Undo" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Undo/ })).toBeNull();
   });
 });
 
@@ -607,7 +597,7 @@ describe("BlockRenderer — layout_panel", () => {
   });
 });
 
-describe("BlockRenderer — in the card sheet (Coach roadmap M1)", () => {
+describe("BlockRenderer — the day, the week and a meal plan", () => {
   const plan = { type: "meal_plan_card", title: "m", days: [] } as CoachBlock;
 
   describe("day_log", () => {
@@ -618,11 +608,10 @@ describe("BlockRenderer — in the card sheet (Coach roadmap M1)", () => {
       snapshot: { totals, goals: totals, items: [], planned: [] },
     };
 
-    it("is the day log in the new home, acting only on the live card", () => {
+    it("is the day card, acting only on the live card", () => {
       renderComponent(
         <BlockRenderer
           block={dayLog}
-          heroCards
           isActive
           blockKey="4-0"
           saidOn="2026-12-22"
@@ -640,13 +629,7 @@ describe("BlockRenderer — in the card sheet (Coach roadmap M1)", () => {
       const Kept = () => <p>{useReplyKept(4) ? "kept" : "not kept"}</p>;
       renderComponent(
         <>
-          <BlockRenderer
-            block={dayLog}
-            heroCards
-            isActive
-            messageId={4}
-            blockIndex={0}
-          />
+          <BlockRenderer block={dayLog} isActive messageId={4} blockIndex={0} />
           <Kept />
         </>,
       );
@@ -658,25 +641,12 @@ describe("BlockRenderer — in the card sheet (Coach roadmap M1)", () => {
 
     it("only shows on an older reply", () => {
       renderComponent(
-        <BlockRenderer
-          block={dayLog}
-          heroCards
-          isActive={false}
-          blockKey="4-0"
-        />,
+        <BlockRenderer block={dayLog} isActive={false} blockKey="4-0" />,
       );
       expect(screen.getByTestId("r-daylog").dataset).toMatchObject({
         act: "false",
         key: "none",
       });
-    });
-
-    it("is the plain day card in today's Coach", () => {
-      renderComponent(<BlockRenderer block={dayLog} isActive />);
-      expect(screen.queryByTestId("r-daylog")).toBeNull();
-      expect(screen.getByTestId("r-dayprogress").dataset.date).toBe(
-        "2026-12-22",
-      );
     });
   });
 
@@ -705,11 +675,6 @@ describe("BlockRenderer — in the card sheet (Coach roadmap M1)", () => {
       expect(rowRef.current).toBe(week);
     },
   );
-
-  it("opens a meal plan with every day shown", () => {
-    renderComponent(<BlockRenderer block={plan} presentation="sheet" />);
-    expect(screen.getByTestId("r-mealplan").dataset.expanded).toBe("yes");
-  });
 
   it("keeps a meal plan collapsed in the chat", () => {
     renderComponent(<BlockRenderer block={plan} />);

@@ -19,7 +19,6 @@ import WeeklyReportCard from "./WeeklyReportCard";
 import CommitmentCard from "./CommitmentCard";
 import QuickReplies from "./QuickReplies";
 import FormBlock from "./FormBlock";
-import RecipeCard from "./RecipeCard";
 import RecipeHero from "./RecipeHero";
 import { recipeAskKey, sentRecipeAsks } from "./recipe-hero-utils";
 import MealPlanCard from "./MealPlanCard";
@@ -88,8 +87,6 @@ interface BlockRendererProps {
   onWriteCardEdit?: (cardId: string, edits: WriteCardEdits) => void;
   /** Coach v2 home: "Ask again" on a save card that closed unsaved. */
   askAgain?: AskAgain;
-  /** Coach v2 home: draw the hero forms of cards (the meal estimate). */
-  heroCards?: boolean;
   /** A chat reply is on its way (the user sent the next message). */
   replyInFlight?: boolean;
   /**
@@ -106,8 +103,6 @@ interface BlockRendererProps {
   ) => void;
   messageId?: number;
   blockIndex?: number;
-  /** Drawn in the card sheet (Coach roadmap M1): a plan opens with every day shown. */
-  presentation?: "inline" | "sheet";
 }
 
 type CardTapReporter = (control: CardTapControl, itemIndex?: number) => void;
@@ -171,8 +166,6 @@ function renderBlock(
     writeCardEdits,
     onWriteCardEdit,
     replyInFlight,
-    presentation,
-    heroCards,
     askAgain,
   }: Omit<
     BlockRendererProps,
@@ -193,9 +186,7 @@ function renderBlock(
     case "day_progress":
       return <DayProgress block={block} />;
     case "day_log":
-      // Asked for by the new home only, but both Coaches read one chat:
-      // today's Coach draws a saved one as its own day card.
-      return heroCards ? (
+      return (
         <DayCard
           date={block.date}
           snapshot={block.snapshot}
@@ -205,22 +196,9 @@ function renderBlock(
           rowRef={rowRef}
           saidOn={saidOn}
         />
-      ) : (
-        <DayProgress
-          block={{
-            type: "day_progress",
-            date: block.date,
-            snapshot: {
-              totals: block.snapshot.totals,
-              goals: block.snapshot.goals,
-            },
-          }}
-        />
       );
     case "week_plan":
-      // Asked for by the new home only. Today's Coach has no card like it, so
-      // it shows the reply's text alone.
-      return heroCards ? (
+      return (
         <WeekPlan
           snapshot={block.snapshot}
           live={!!isActive}
@@ -229,10 +207,9 @@ function renderBlock(
           rowRef={rowRef}
           saidOn={saidOn}
         />
-      ) : null;
+      );
     case "grocery_list":
-      // As the week plan: the new home's only.
-      return heroCards ? (
+      return (
         <GroceryListCard
           listId={block.listId}
           snapshot={block.snapshot}
@@ -242,7 +219,7 @@ function renderBlock(
           rowRef={rowRef}
           saidOn={saidOn}
         />
-      ) : null;
+      );
     case "week_progress":
       return (
         <WeekProgress
@@ -257,8 +234,8 @@ function renderBlock(
     case "layout_panel":
       return <LayoutPanel block={block} />;
     case "composed_card":
-      // As the week plan: the new home's only, where every card is saved.
-      return heroCards && place && blockKey ? (
+      // Its buttons are kept by its place in a saved reply.
+      return place && blockKey ? (
         <LiveComposedCard
           block={block}
           cardKey={blockKey}
@@ -300,9 +277,7 @@ function renderBlock(
       );
     case "recipe_card":
     case "my_recipe":
-      // The new Coach home draws the recipe hero; today's Coach keeps its
-      // card, which opens community recipes only.
-      return heroCards ? (
+      return (
         <RecipeHero
           block={block}
           live={!!isActive}
@@ -322,18 +297,9 @@ function renderBlock(
           asked={sentRecipeAsks(usedKeys, blockKey ?? "")}
           busy={replyInFlight}
         />
-      ) : block.type === "recipe_card" ? (
-        <RecipeCard block={block} onAction={onAction} onTap={onTap} />
-      ) : null;
-    case "meal_plan_card":
-      return (
-        <MealPlanCard
-          block={block}
-          onAction={onAction}
-          onTap={onTap}
-          initiallyExpanded={presentation === "sheet"}
-        />
       );
+    case "meal_plan_card":
+      return <MealPlanCard block={block} onAction={onAction} onTap={onTap} />;
     case "write_card":
       return (
         <WriteCard
@@ -342,7 +308,6 @@ function renderBlock(
           onEdit={(e) => onWriteCardEdit?.(block.cardId, e)}
           replyInFlight={replyInFlight}
           isActive={isActive}
-          home={heroCards}
           askAgain={askAgain}
         />
       );

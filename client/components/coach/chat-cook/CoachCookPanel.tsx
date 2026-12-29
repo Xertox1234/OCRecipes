@@ -47,7 +47,7 @@ import { timerSecondsLeft } from "@/lib/chat-cook-timers";
 import { stepIngredients } from "@/lib/step-ingredients";
 import { CookRingNote } from "./CookRingNote";
 import { CookTimerButton } from "./CookTimerButton";
-import { cookFill, spokenSeconds, type CookWord } from "./cook-panel-utils";
+import { spokenSeconds, type CookWord } from "./cook-panel-utils";
 import { stopCooking } from "./stopCooking";
 import { useSecondsClock } from "./useSecondsClock";
 
@@ -65,7 +65,7 @@ function OtherTimer({
   timer: CookTimer;
   onPress: () => void;
 }) {
-  const { theme, isDark } = useTheme();
+  const { theme } = useTheme();
   const now = useSecondsClock("endsAt" in timer);
   const left = timerSecondsLeft(timer, now);
   return (
@@ -74,7 +74,7 @@ function OtherTimer({
       accessibilityRole="button"
       accessibilityLabel={`Step ${timer.stepNumber} timer, ${spokenSeconds(left)} left`}
       accessibilityHint="Goes to that step"
-      style={[styles.other, { backgroundColor: cookFill(theme, isDark) }]}
+      style={[styles.other, { backgroundColor: theme.backgroundSecondary }]}
     >
       <ThemedText
         type="small"
@@ -107,7 +107,7 @@ export default function CoachCookPanel({
   /** The word last said into the microphone here; `n` counts them. */
   heard: { word: CookWord; n: number } | null;
 }) {
-  const { theme, isDark } = useTheme();
+  const { theme } = useTheme();
   const { reducedMotion } = useKitMotion();
   const { screenReaderEnabled } = useAccessibility();
   const { speak, stop, isSpeaking } = useTTS();
@@ -247,7 +247,7 @@ export default function CoachCookPanel({
     card === undefined ? (
       <View style={styles.message}>
         {isLoading ? (
-          <SkeletonCard label="Getting the recipe" lines={4} />
+          <SkeletonCard label="Getting the recipe" lines={4} within />
         ) : isOffline ? (
           // It loads by itself; the arrow above goes back to the chat.
           <KitText>{trouble}</KitText>
@@ -310,7 +310,7 @@ export default function CoachCookPanel({
                     key={line}
                     style={[
                       styles.pill,
-                      { backgroundColor: cookFill(theme, isDark) },
+                      { backgroundColor: theme.backgroundSecondary },
                     ]}
                   >
                     <ThemedText type="small">{line}</ThemedText>
@@ -441,7 +441,7 @@ export default function CoachCookPanel({
                 style={[
                   styles.action,
                   styles.back,
-                  { backgroundColor: cookFill(theme, isDark) },
+                  { backgroundColor: theme.backgroundSecondary },
                 ]}
               >
                 <ThemedText
@@ -462,7 +462,7 @@ export default function CoachCookPanel({
               style={[
                 styles.action,
                 styles.repeat,
-                { backgroundColor: cookFill(theme, isDark) },
+                { backgroundColor: theme.backgroundSecondary },
                 quiet && styles.off,
               ]}
             >

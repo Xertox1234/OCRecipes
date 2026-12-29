@@ -270,10 +270,13 @@ export function CoachHomeReply({
   });
 
   return (
-    // Not accessible: a grouped row would hide its cards' own buttons.
+    // Not accessible: a grouped row would hide its cards' own buttons. Android
+    // still makes a stop of what can be held, and reads the loose text in it
+    // first: "no" leaves only what is inside.
     <Pressable
       testID={`reply-press-${message.id}`}
       accessible={false}
+      importantForAccessibility="no"
       onLongPress={hold}
     >
       {words ? (

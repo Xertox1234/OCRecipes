@@ -143,7 +143,7 @@ export function foodParts(props: Props): ExpandCardPart[] {
   ];
 }
 
-/** The old Coach's food card: the same controls, all at once. */
+/** The same controls all at once. Nothing draws it: the card uses `foodParts`. */
 export function FoodWriteCard(props: Props) {
   return (
     <View>

@@ -2,6 +2,7 @@ import React from "react";
 import { FontFamily } from "@/constants/theme";
 import { View, Text, StyleSheet } from "react-native";
 import { useTheme } from "@/hooks/useTheme";
+import { coachCardSurface } from "./coach-card-style";
 import type { DayProgressBlock } from "@shared/schemas/coach-blocks";
 import { dayProgressSpoken } from "./day-progress-utils";
 import { useDayProgress } from "./useLivingCards";
@@ -22,7 +23,7 @@ const DayProgress = React.memo(function DayProgress({ block }: Props) {
 
   return (
     <View
-      style={[styles.container, { backgroundColor: theme.backgroundSecondary }]}
+      style={[styles.container, coachCardSurface(theme)]}
       accessible={true}
       accessibilityLabel={dayProgressSpoken(title, rows, live)}
       testID="day-progress"
@@ -64,7 +65,7 @@ const DayProgress = React.memo(function DayProgress({ block }: Props) {
 export default DayProgress;
 
 const styles = StyleSheet.create({
-  container: { borderRadius: 12, padding: 12, marginTop: 8, gap: 8 },
+  container: { padding: 12, marginTop: 8, gap: 8 },
   title: { fontFamily: FontFamily.semiBold, fontSize: 13, fontWeight: "600" },
   row: { gap: 4 },
   rowText: {

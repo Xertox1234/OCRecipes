@@ -3,7 +3,7 @@ import { StyleSheet, View, useWindowDimensions } from "react-native";
 import { ThemedText } from "@/components/ThemedText";
 import { useTheme } from "@/hooks/useTheme";
 import { Spacing } from "@/constants/theme";
-import { rowDivider } from "./WriteCardShell";
+import { rowDivider } from "../coach-card-style";
 import { stackCardRow } from "./write-card-utils";
 
 interface Props {

@@ -306,9 +306,7 @@ export const RecipeAdjust = React.memo(function RecipeAdjust({
             !isActive && styles.inactive,
           ]}
         >
-          <ThemedText
-            style={[styles.buttonText, { color: theme.linkOnSecondary }]}
-          >
+          <ThemedText style={[styles.buttonText, { color: theme.link }]}>
             Cancel
           </ThemedText>
         </PressableScale>

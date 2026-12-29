@@ -4,6 +4,7 @@ import { View, Text, StyleSheet } from "react-native";
 import { useNavigation } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { useTheme } from "@/hooks/useTheme";
+import { coachCardSurface } from "./coach-card-style";
 import { PressableScale } from "@/components/PressableScale";
 import type { RootStackParamList } from "@/navigation/RootStackNavigator";
 import type { WeeklyReportBlock } from "@shared/schemas/coach-blocks";
@@ -53,7 +54,7 @@ const WeeklyReportCard = React.memo(function WeeklyReportCard({
       accessibilityLabel={reportSpoken(block)}
       accessibilityHint="Opens the full report"
       testID="weekly-report-card"
-      style={[styles.container, { backgroundColor: theme.backgroundSecondary }]}
+      style={[styles.container, coachCardSurface(theme)]}
     >
       {/* No text-size caps: the card is a column that grows with its text. */}
       <Text style={[styles.eyebrow, { color: theme.textSecondary }]}>
@@ -69,9 +70,7 @@ const WeeklyReportCard = React.memo(function WeeklyReportCard({
           </Text>
         ))}
       </View>
-      <Text style={[styles.cta, { color: theme.linkOnSecondary }]}>
-        Read your week
-      </Text>
+      <Text style={[styles.cta, { color: theme.link }]}>Read your week</Text>
     </PressableScale>
   );
 });
@@ -79,7 +78,7 @@ const WeeklyReportCard = React.memo(function WeeklyReportCard({
 export default WeeklyReportCard;
 
 const styles = StyleSheet.create({
-  container: { borderRadius: 12, padding: 12, marginTop: 8, gap: 6 },
+  container: { padding: 12, marginTop: 8, gap: 6 },
   eyebrow: {
     fontFamily: FontFamily.semiBold,
     fontSize: 11,

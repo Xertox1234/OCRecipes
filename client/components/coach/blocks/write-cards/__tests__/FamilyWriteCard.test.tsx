@@ -36,6 +36,9 @@ function Harness({ b = block }: { b?: WriteCardBlock }) {
 
 const group = (name: string) => screen.getByRole("radiogroup", { name });
 
+/** A save shows its tick, then green, then the line: over a second. */
+const FOLDED = { timeout: 5000 };
+
 describe("FamilyWriteCard", () => {
   beforeEach(() => mockApiRequest.mockReset());
 
@@ -82,9 +85,9 @@ describe("FamilyWriteCard", () => {
     expect(mockApiRequest.mock.calls[0][2]).toEqual({
       edits: { severities: ["severe", "mild"] },
     });
-    await waitFor(() =>
-      expect(screen.getByText("Sam added to your family")).toBeDefined(),
-    );
+    expect(
+      await screen.findByText("Sam added to your family", {}, FOLDED),
+    ).toBeDefined();
   });
 
   it("names the allergy on each severity, and says how many are left to pick", () => {
@@ -117,7 +120,7 @@ describe("FamilyWriteCard", () => {
   it("names the person on a replaced card", () => {
     renderComponent(<Harness b={{ ...block, status: "replaced" }} />);
     expect(
-      screen.getByLabelText("Replaced card: Sam, family member"),
+      screen.getByLabelText("Sam, family member. Replaced by a newer card"),
     ).toBeDefined();
   });
   describe("add allergies to someone already in the family (A4)", () => {
@@ -158,15 +161,15 @@ describe("FamilyWriteCard", () => {
       expect(mockApiRequest.mock.calls[0][2]).toEqual({
         edits: { severities: ["moderate"] },
       });
-      await waitFor(() =>
-        expect(screen.getByText("Allergies added for Sam")).toBeDefined(),
-      );
+      expect(
+        await screen.findByText("Allergies added for Sam", {}, FOLDED),
+      ).toBeDefined();
     });
 
     it("names the person and the action on a replaced card", () => {
       renderComponent(<Harness b={{ ...existing, status: "replaced" }} />);
       expect(
-        screen.getByLabelText("Replaced card: Sam, add allergies"),
+        screen.getByLabelText("Sam, add allergies. Replaced by a newer card"),
       ).toBeDefined();
     });
   });

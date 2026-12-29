@@ -192,6 +192,23 @@ describe("PictureChoice", () => {
     expect(selection).toHaveBeenCalledTimes(1);
   });
 
+  it("outlines the ones not picked too, so each shows on the page", () => {
+    renderComponent(
+      <PictureChoice
+        label="Dinner"
+        options={options.slice(0, 2)}
+        selected={0}
+        onChange={vi.fn()}
+      />,
+    );
+    const [picked, other] = screen
+      .getAllByRole("radio")
+      .map((radio) => (radio.firstElementChild as HTMLElement).style);
+    expect(other.borderColor).not.toBe("transparent");
+    expect(other.borderColor).not.toBe(picked.borderColor);
+    expect(other.backgroundColor).toBe("");
+  });
+
   it.each([
     [2, 1, "row"],
     [3, 1, "column"],

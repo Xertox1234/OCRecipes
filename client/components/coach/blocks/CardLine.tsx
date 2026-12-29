@@ -59,9 +59,7 @@ export function CardLine({
           <Feather
             name={icon}
             size={16}
-            color={
-              icon === "check" ? theme.successOnSecondary : theme.textSecondary
-            }
+            color={icon === "check" ? theme.success : theme.textSecondary}
           />
           <View style={styles.shrink}>
             <ThemedText type="small">{text}</ThemedText>
@@ -72,7 +70,6 @@ export function CardLine({
           <Button
             variant="ghost"
             size="compact"
-            onSecondary
             onPress={button.onPress}
             disabled={button.disabled}
             // Older cards in the chat can show the same button.
@@ -82,7 +79,7 @@ export function CardLine({
           </Button>
         ) : null}
       </View>
-      {error ? <InlineError message={error} onSecondary /> : null}
+      {error ? <InlineError message={error} /> : null}
     </View>
   );
 }

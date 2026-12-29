@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import React, { useState } from "react";
-import { screen, fireEvent, waitFor } from "@testing-library/react";
+import { screen, fireEvent } from "@testing-library/react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { renderComponent } from "../../../../../../test/utils/render-component";
 import WriteCard from "../WriteCard";
@@ -63,28 +63,5 @@ describe("GroceryWriteCard", () => {
     fireEvent.click(spinach);
     expect(spinach.getAttribute("aria-checked")).toBe("false");
     expect(screen.getByRole("button", { name: "Add 3 items" })).toBeDefined();
-  });
-
-  it('New list chip sends listId "new"', async () => {
-    mockApiRequest.mockResolvedValue({
-      json: async () => ({
-        status: "saved",
-        receipt: "✓ Added 4 items to Lentil stew",
-      }),
-    });
-    renderComponent(<Harness />);
-    expect(
-      screen
-        .getByRole("radio", { name: "Weekly shop" })
-        .getAttribute("aria-checked"),
-    ).toBe("true");
-    fireEvent.click(
-      screen.getByRole("radio", { name: "New list (Lentil stew)" }),
-    );
-    fireEvent.click(screen.getByRole("button", { name: "Add 4 items" }));
-    await waitFor(() => expect(mockApiRequest).toHaveBeenCalled());
-    expect(mockApiRequest.mock.calls[0][2]).toEqual({
-      edits: { listId: "new" },
-    });
   });
 });

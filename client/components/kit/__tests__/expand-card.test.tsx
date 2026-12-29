@@ -381,3 +381,19 @@ describe("ExpandCard", () => {
     expect(screen.queryByText("Boil")).toBeNull();
   });
 });
+
+describe("what must not be missed", () => {
+  it("shows between the row and the headings, open or not", () => {
+    draw({ underRow: <Text>Contains celery</Text> });
+    const warning = screen.getByText("Contains celery");
+    // Read by itself, not as part of the row's button.
+    expect(warning.closest("[role=button]")).toBeNull();
+    press(ROW);
+    press(/^Ingredients/);
+    const follows = Node.DOCUMENT_POSITION_FOLLOWING;
+    expect(button(ROW).compareDocumentPosition(warning)).toBe(follows);
+    expect(warning.compareDocumentPosition(button(/^Ingredients/))).toBe(
+      follows,
+    );
+  });
+});

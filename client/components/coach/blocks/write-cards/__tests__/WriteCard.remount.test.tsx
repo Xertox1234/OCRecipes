@@ -1,9 +1,11 @@
 // @vitest-environment jsdom
 import React, { useState } from "react";
-import { screen, fireEvent, waitFor, act } from "@testing-library/react";
+import { screen, fireEvent, act } from "@testing-library/react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { renderComponent } from "../../../../../../test/utils/render-component";
 import WriteCard from "../WriteCard";
+import { resetWriteCardSessions } from "../write-card-session";
+import { clearCardMemory } from "@/components/kit/card-memory";
 import type {
   WriteCardBlock,
   WriteCardEdits,
@@ -66,51 +68,56 @@ function deferred() {
   return { promise, resolve, reject };
 }
 
+/** A save shows its tick, then green, then the line: over a second. */
+const FOLDED = { timeout: 5000 };
+
 describe("WriteCard keeps what the user did across a remount (L34)", () => {
   beforeEach(() => {
     mockApiRequest.mockReset();
+    clearCardMemory();
+    resetWriteCardSessions();
   });
 
   it("keeps Undo after a save when the saved row takes over", async () => {
     mockApiRequest.mockResolvedValue(ok({ status: "saved", receipt: RECEIPT }));
     const first = renderComponent(<Harness initial={block()} />);
-    fireEvent.click(screen.getByRole("button", { name: "Log 72 cal" }));
-    await screen.findByRole("button", { name: "Undo" });
+    fireEvent.click(screen.getByRole("button", { name: /72 calories$/ }));
+    await screen.findByRole("button", { name: /^Undo/ }, FOLDED);
     first.unmount();
 
     // The saved row: the refetch already says saved.
     renderComponent(
       <Harness initial={block({ status: "saved", receipt: RECEIPT })} />,
     );
-    expect(screen.getByRole("button", { name: "Undo" })).toBeDefined();
+    expect(screen.getByRole("button", { name: /^Undo/ })).toBeDefined();
   });
 
   it("a save still in flight lands in the new copy, and a second tap does not save again", async () => {
     const save = deferred();
     mockApiRequest.mockReturnValue(save.promise);
     const first = renderComponent(<Harness initial={block()} />);
-    fireEvent.click(screen.getByRole("button", { name: "Log 72 cal" }));
+    fireEvent.click(screen.getByRole("button", { name: /72 calories$/ }));
     first.unmount();
 
     renderComponent(<Harness initial={block()} />);
-    const button = screen.queryByRole("button", { name: "Log 72 cal" });
+    const button = screen.queryByRole("button", { name: /72 calories$/ });
     if (button) fireEvent.click(button);
     expect(mockApiRequest).toHaveBeenCalledTimes(1);
 
     await act(async () => {
       save.resolve(ok({ status: "saved", receipt: RECEIPT }));
     });
-    await waitFor(() =>
-      expect(screen.getByText(RECEIPT.replace("✓ ", ""))).toBeDefined(),
-    );
-    expect(screen.getByRole("button", { name: "Undo" })).toBeDefined();
+    expect(
+      await screen.findByText(RECEIPT.replace("✓ ", ""), {}, FOLDED),
+    ).toBeDefined();
+    expect(screen.getByRole("button", { name: /^Undo/ })).toBeDefined();
   });
 
   it("a save that fails in flight shows its error in the new copy", async () => {
     const save = deferred();
     mockApiRequest.mockReturnValue(save.promise);
     const first = renderComponent(<Harness initial={block()} />);
-    fireEvent.click(screen.getByRole("button", { name: "Log 72 cal" }));
+    fireEvent.click(screen.getByRole("button", { name: /72 calories$/ }));
     first.unmount();
 
     renderComponent(<Harness initial={block()} />);
@@ -119,20 +126,23 @@ describe("WriteCard keeps what the user did across a remount (L34)", () => {
     });
     expect(
       await screen.findByText(
-        "Couldn't save. Check your connection and try again.",
+        "Can't tell if that saved. Check your connection and try again: it won't be added twice.",
       ),
     ).toBeDefined();
   });
 
-  it("a newer server status wins over what this device did", async () => {
+  // Only a card that was never saved is replaced, so this is the chat's copy
+  // being behind: it must not say nothing was saved.
+  it("still says it was saved when a newer card closes it", async () => {
     mockApiRequest.mockResolvedValue(ok({ status: "saved", receipt: RECEIPT }));
     const first = renderComponent(<Harness initial={block()} />);
-    fireEvent.click(screen.getByRole("button", { name: "Log 72 cal" }));
-    await screen.findByRole("button", { name: "Undo" });
+    fireEvent.click(screen.getByRole("button", { name: /72 calories$/ }));
+    await screen.findByRole("button", { name: /^Undo/ }, FOLDED);
     first.unmount();
 
     renderComponent(<Harness initial={block({ status: "replaced" })} />);
-    expect(screen.queryByRole("button", { name: "Undo" })).toBeNull();
+    expect(screen.getByText(RECEIPT.replace("✓ ", ""))).toBeDefined();
+    expect(screen.queryByText("Replaced by a newer card")).toBeNull();
   });
 });
 

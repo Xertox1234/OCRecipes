@@ -243,6 +243,7 @@ export const Pressable = React.forwardRef<unknown, Record<string, unknown>>(
         onMouseUp: disabled ? undefined : onPressOut,
         disabled: disabled || undefined,
         "data-testid": testID,
+        "data-important-for-accessibility": importantForAccessibility,
         role: accessibilityRole ?? "button",
         "aria-label": accessibilityLabel,
         "aria-hint": accessibilityHint,

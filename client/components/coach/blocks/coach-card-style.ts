@@ -1,23 +1,22 @@
 /**
- * One look for every Coach card: the sand fill with one corner and no
- * outline, and one button shape and height. Pure values, no React or RN
- * dependencies.
- *
- * Text on this fill: use `linkOnSecondary` and `successOnSecondary`, and
- * pass `onSecondary` to Button and InlineError; `link`, `success` and
- * `error` are under AA here in light mode. Chip needs nothing: its selected
- * fill is the opaque `linkTintSolid` on every surface.
+ * One look for every Coach card: the kit's outline over the page, with no
+ * fill, and one button shape and height. Nothing on a card may use the page's
+ * own colour to stand out (`backgroundDefault`, light `surface`): it would not
+ * show.
  */
-import { BorderRadius, Colors, FontFamily, Spacing } from "@/constants/theme";
+import { StyleSheet } from "react-native";
+import {
+  BorderRadius,
+  type Colors,
+  FontFamily,
+  Spacing,
+  withOpacity,
+} from "@/constants/theme";
+import { cardOutline } from "@/components/kit/card-outline";
 
 type Theme = (typeof Colors)[keyof typeof Colors];
 
-export function coachCardSurface(theme: Theme) {
-  return {
-    backgroundColor: theme.backgroundSecondary,
-    borderRadius: BorderRadius.sm,
-  };
-}
+export const coachCardSurface = (theme: Theme) => cardOutline(theme);
 
 /** For a card's own pressable; cards that use `Button` pass `size="compact"`. */
 export const coachCardButton = {
@@ -35,3 +34,9 @@ export const coachCardButton = {
     fontWeight: "600",
   },
 } as const;
+
+/** A line between a card's rows. */
+export const rowDivider = (color: string) => ({
+  borderBottomWidth: StyleSheet.hairlineWidth,
+  borderBottomColor: withOpacity(color, 0.6),
+});

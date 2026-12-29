@@ -7,7 +7,7 @@
  *
  * Plan and grocery adds are writes: they ask the Coach, which answers with
  * its plan or grocery card for the user to confirm. No allergen label, as the
- * block carries no ingredient data (see RecipeCard.tsx). Draws a community
+ * block carries no ingredient data. Draws a community
  * recipe (`recipe_card`) and one of the user's own (`my_recipe`), which are
  * read and opened by different ids.
  * Spec: docs/superpowers/specs/2026-12-24-line-redesign-design.md, section 6
@@ -60,6 +60,7 @@ import {
   yieldChoices,
   type RecipeAsk,
 } from "./recipe-hero-utils";
+import { ingredientsPart, stepsPart } from "./recipe-parts";
 
 type OpenScreen = (action: Record<string, unknown>) => void;
 
@@ -111,7 +112,7 @@ export default function RecipeHero({
   const [tapped, setTapped] = useState<ReadonlySet<RecipeAsk>>(new Set());
   const asked = (which: RecipeAsk) =>
     tapped.has(which) || (sentAsks?.has(which) ?? false);
-  // Every `recipe_card` source is a community recipe id (as in RecipeCard).
+  // Every `recipe_card` source is a community recipe id.
   const own = block.type === "my_recipe";
   // A card with no real id has no recipe to read, save or open.
   const readable = recipe.recipeId > 0;
@@ -203,46 +204,8 @@ export default function RecipeHero({
       ),
     });
   }
-  if (lines.length > 0) {
-    parts.push({
-      id: "ingredients",
-      title: "Ingredients",
-      count: String(lines.length),
-      content: (
-        <>
-          {lines.map((line, i) => (
-            <View key={i} style={styles.line}>
-              <KitText>{line}</KitText>
-            </View>
-          ))}
-        </>
-      ),
-    });
-  }
-  if (steps.length > 0) {
-    parts.push({
-      id: "steps",
-      title: "Steps",
-      count: String(steps.length),
-      content: (
-        <>
-          {steps.map((step, i) => (
-            <View
-              key={i}
-              style={[styles.line, styles.step]}
-              accessible
-              accessibilityLabel={`Step ${i + 1}. ${step}`}
-            >
-              <KitText variant="secondary">{`${i + 1}`}</KitText>
-              <View style={styles.share}>
-                <KitText>{step}</KitText>
-              </View>
-            </View>
-          ))}
-        </>
-      ),
-    });
-  }
+  if (lines.length > 0) parts.push(ingredientsPart(lines));
+  if (steps.length > 0) parts.push(stepsPart(steps));
   if (fullRecipe && lines.length === 0 && steps.length === 0) {
     parts.push({
       id: "none",
@@ -479,8 +442,6 @@ function UnderCard({
 
 const styles = StyleSheet.create({
   photo: { width: 60, height: 60, borderRadius: 30 },
-  line: { paddingVertical: Spacing.xs },
-  step: { flexDirection: "row", gap: Spacing.sm },
   share: { flex: 1 },
   doRow: {
     minHeight: 48,

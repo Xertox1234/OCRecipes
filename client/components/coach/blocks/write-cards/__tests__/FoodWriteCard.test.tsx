@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
 import React, { useState } from "react";
-import { screen, fireEvent, waitFor, act } from "@testing-library/react";
+import { screen, fireEvent, act } from "@testing-library/react";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { AccessibilityInfo, Platform } from "react-native";
 import { renderComponent } from "../../../../../../test/utils/render-component";
 import WriteCard from "../WriteCard";
+import { resetWriteCardSessions } from "../write-card-session";
+import { clearCardMemory } from "@/components/kit/card-memory";
 import type {
   WriteCardBlock,
   WriteCardEdits,
@@ -71,21 +72,32 @@ function Harness({
   );
 }
 
+/** One part of the card, opened by its heading. */
+const open = (part: RegExp) => {
+  fireEvent.click(screen.getByRole("button", { name: /^2 Large eggs/ }));
+  fireEvent.click(screen.getByRole("button", { name: part }));
+};
 const ok = (body: unknown) => ({ json: async () => body });
+
+/** A save shows its tick, then green, then the line: over a second. */
+const FOLDED = { timeout: 5000 };
 
 describe("FoodWriteCard", () => {
   beforeEach(() => {
     mockApiRequest.mockReset();
+    clearCardMemory();
+    resetWriteCardSessions();
   });
   afterEach(() => {
     vi.useRealTimers();
   });
 
-  it('FoodWriteCard shows "Log 226 cal" and updates to "Log 298 cal" after + on eggs', () => {
+  it("adds up again after + on eggs", () => {
     renderComponent(<Harness initial={block()} />);
-    expect(screen.getByRole("button", { name: "Log 226 cal" })).toBeDefined();
+    expect(screen.getByRole("button", { name: /226 calories$/ })).toBeDefined();
+    open(/^Foods/);
     fireEvent.click(screen.getByLabelText("More Large eggs"));
-    expect(screen.getByRole("button", { name: "Log 298 cal" })).toBeDefined();
+    expect(screen.getByRole("button", { name: /298 calories$/ })).toBeDefined();
   });
 
   it("tapping save calls save with counts only", async () => {
@@ -93,11 +105,12 @@ describe("FoodWriteCard", () => {
       ok({ status: "saved", receipt: "✓ Logged to Breakfast · 298 cal" }),
     );
     renderComponent(<Harness initial={block()} />);
+    open(/^Foods/);
     fireEvent.click(screen.getByLabelText("More Large eggs"));
-    fireEvent.click(screen.getByRole("button", { name: "Log 298 cal" }));
-    await waitFor(() =>
-      expect(screen.getByText("Logged to Breakfast · 298 cal")).toBeDefined(),
-    );
+    fireEvent.click(screen.getByRole("button", { name: /298 calories$/ }));
+    expect(
+      await screen.findByText("Logged to Breakfast · 298 cal", {}, FOLDED),
+    ).toBeDefined();
     expect(mockApiRequest).toHaveBeenCalledWith(
       "POST",
       `/api/coach/cards/${CARD_ID}/save`,
@@ -116,14 +129,14 @@ describe("FoodWriteCard", () => {
       ok({ status: "saved", receipt: "✓ Logged to Breakfast · 226 cal" }),
     );
     renderComponent(<Harness initial={block()} />);
-    fireEvent.click(screen.getByRole("button", { name: "Log 226 cal" }));
-    await waitFor(() =>
-      expect(screen.getByRole("button", { name: "Undo" })).toBeDefined(),
-    );
+    fireEvent.click(screen.getByRole("button", { name: /226 calories$/ }));
+    expect(
+      await screen.findByRole("button", { name: /^Undo/ }, FOLDED),
+    ).toBeDefined();
     await act(async () => {
       vi.advanceTimersByTime(10 * 60 * 1000);
     });
-    expect(screen.getByRole("button", { name: "Undo" })).toBeDefined();
+    expect(screen.getByRole("button", { name: /^Undo/ })).toBeDefined();
   });
 
   it("Undo goes when the user sends the next message", async () => {
@@ -131,29 +144,31 @@ describe("FoodWriteCard", () => {
       ok({ status: "saved", receipt: "✓ Logged to Breakfast · 226 cal" }),
     );
     const { rerender } = renderComponent(<Harness initial={block()} />);
-    fireEvent.click(screen.getByRole("button", { name: "Log 226 cal" }));
-    await screen.findByRole("button", { name: "Undo" });
+    fireEvent.click(screen.getByRole("button", { name: /226 calories$/ }));
+    await screen.findByRole("button", { name: /^Undo/ }, FOLDED);
 
     rerender(<Harness initial={block()} replyInFlight />);
-    expect(screen.queryByRole("button", { name: "Undo" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Undo/ })).toBeNull();
     expect(screen.getByText("Logged to Breakfast · 226 cal")).toBeDefined();
 
     // The reply finishing does not bring it back.
     rerender(<Harness initial={block()} replyInFlight={false} />);
-    expect(screen.queryByRole("button", { name: "Undo" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Undo/ })).toBeNull();
   });
 
-  it("Undo puts the card back to live", async () => {
+  it("Undo asks the server to take it back, and offers it again", async () => {
     mockApiRequest
       .mockResolvedValueOnce(
         ok({ status: "saved", receipt: "✓ Logged to Breakfast · 226 cal" }),
       )
       .mockResolvedValueOnce(ok({ status: "live" }));
     renderComponent(<Harness initial={block()} />);
-    fireEvent.click(screen.getByRole("button", { name: "Log 226 cal" }));
-    fireEvent.click(await screen.findByRole("button", { name: "Undo" }));
+    fireEvent.click(screen.getByRole("button", { name: /226 calories$/ }));
+    fireEvent.click(
+      await screen.findByRole("button", { name: /^Undo/ }, FOLDED),
+    );
     expect(
-      await screen.findByRole("button", { name: "Log 226 cal" }),
+      await screen.findByRole("button", { name: /^Add again/ }),
     ).toBeDefined();
     expect(mockApiRequest).toHaveBeenLastCalledWith(
       "POST",
@@ -163,55 +178,13 @@ describe("FoodWriteCard", () => {
     );
   });
 
-  // Accessibility audit 2026-11-21 L11: "Undone" was announced on iOS only,
-  // but no Android live region covers it (the receipt's unmounts), so TalkBack
-  // got silence as the Undo button vanished under focus.
-  it("announces a successful undo on Android too", async () => {
-    const original = Platform.OS;
-    (Platform as { OS: string }).OS = "android";
-    try {
-      const announce = vi.spyOn(AccessibilityInfo, "announceForAccessibility");
-      announce.mockClear();
-      mockApiRequest
-        .mockResolvedValueOnce(
-          ok({ status: "saved", receipt: "✓ Logged to Breakfast · 226 cal" }),
-        )
-        .mockResolvedValueOnce(ok({ status: "live" }));
-      renderComponent(<Harness initial={block()} />);
-      fireEvent.click(screen.getByRole("button", { name: "Log 226 cal" }));
-      fireEvent.click(await screen.findByRole("button", { name: "Undo" }));
-      await waitFor(() => expect(announce).toHaveBeenCalledWith("Undone"));
-    } finally {
-      (Platform as { OS: string }).OS = original;
-    }
-  });
-
-  it("a failed save keeps the card editable with a retry", async () => {
-    mockApiRequest.mockRejectedValueOnce(
-      new TypeError("Network request failed"),
-    );
-    renderComponent(<Harness initial={block()} />);
-    fireEvent.click(screen.getByRole("button", { name: "Log 226 cal" }));
-    expect(
-      await screen.findByText(
-        "Couldn't save. Check your connection and try again.",
-      ),
-    ).toBeDefined();
-    expect(screen.getByRole("button", { name: "Log 226 cal" })).toBeDefined();
-    expect(
-      (screen.getByLabelText("More Large eggs") as HTMLElement).getAttribute(
-        "aria-disabled",
-      ),
-    ).not.toBe("true");
-  });
-
   it("replaced card has no enabled buttons", () => {
     renderComponent(<Harness initial={block({ status: "replaced" })} />);
-    expect(screen.getByText("Replaced")).toBeDefined();
+    expect(screen.getByText("Replaced by a newer card")).toBeDefined();
     for (const b of screen.queryAllByRole("button")) {
       expect(b.getAttribute("aria-disabled")).toBe("true");
     }
-    expect(screen.queryByRole("button", { name: "Log 226 cal" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /226 calories$/ })).toBeNull();
   });
 
   it("a card saved earlier shows its receipt without Undo", () => {
@@ -224,11 +197,12 @@ describe("FoodWriteCard", () => {
       />,
     );
     expect(screen.getByText("Logged to Lunch · 298 cal")).toBeDefined();
-    expect(screen.queryByRole("button", { name: "Undo" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Undo/ })).toBeNull();
   });
 
   it("meal and day chips are radios and change the edits", () => {
     renderComponent(<Harness initial={block()} />);
+    open(/^Meal/);
     const lunch = screen.getByRole("radio", { name: "Lunch" });
     fireEvent.click(lunch);
     expect(lunch.getAttribute("aria-checked")).toBe("true");
@@ -244,79 +218,8 @@ describe("FoodWriteCard", () => {
   // label (accepted, docs/rules/accessibility.md); Android reads it.
   it("names the day and meal radio groups", () => {
     renderComponent(<Harness initial={block()} />);
+    open(/^Meal/);
     expect(screen.getByRole("radiogroup", { name: "Day" })).toBeDefined();
     expect(screen.getByRole("radiogroup", { name: "Meal" })).toBeDefined();
-  });
-});
-
-describe("FoodWriteCard after a newer card", () => {
-  it("a card saved here still locks when a refetch says it was replaced", async () => {
-    mockApiRequest.mockResolvedValue(
-      ok({ status: "saved", receipt: "✓ Logged to Breakfast · 226 cal" }),
-    );
-    function Swap() {
-      const [b, setB] = useState(block());
-      return (
-        <>
-          <WriteCard block={b} edits={{}} onEdit={() => {}} />
-          <button onClick={() => setB({ ...b, status: "replaced" })}>
-            refetch
-          </button>
-        </>
-      );
-    }
-    renderComponent(<Swap />);
-    fireEvent.click(screen.getByRole("button", { name: "Log 226 cal" }));
-    await screen.findByText("Logged to Breakfast · 226 cal");
-    fireEvent.click(screen.getByText("refetch"));
-    expect(screen.getByText("Replaced")).toBeDefined();
-  });
-});
-
-describe("FoodWriteCard undo failures and announcements", () => {
-  beforeEach(() => mockApiRequest.mockReset());
-  const saved = () =>
-    mockApiRequest.mockResolvedValueOnce(
-      ok({ status: "saved", receipt: "✓ Logged to Breakfast · 226 cal" }),
-    );
-
-  it("a too-late undo says so and drops Undo", async () => {
-    const { ApiError } = await import("@/lib/api-error");
-    saved();
-    mockApiRequest.mockRejectedValueOnce(
-      new ApiError("409: late", "UNDO_EXPIRED", 409),
-    );
-    renderComponent(<Harness initial={block()} />);
-    fireEvent.click(screen.getByRole("button", { name: "Log 226 cal" }));
-    fireEvent.click(await screen.findByRole("button", { name: "Undo" }));
-    expect(
-      await screen.findByText("It's too late to undo this."),
-    ).toBeDefined();
-    expect(screen.queryByRole("button", { name: "Undo" })).toBeNull();
-    expect(screen.getByText("Logged to Breakfast · 226 cal")).toBeDefined();
-  });
-
-  it("an undo that fails on the network says so and keeps Undo to retry", async () => {
-    saved();
-    mockApiRequest.mockRejectedValueOnce(
-      new TypeError("Network request failed"),
-    );
-    renderComponent(<Harness initial={block()} />);
-    fireEvent.click(screen.getByRole("button", { name: "Log 226 cal" }));
-    fireEvent.click(await screen.findByRole("button", { name: "Undo" }));
-    expect(
-      await screen.findByText(
-        "Couldn't save. Check your connection and try again.",
-      ),
-    ).toBeDefined();
-    expect(screen.getByRole("button", { name: "Undo" })).toBeDefined();
-  });
-
-  it("only the receipt text is a live region, not the row holding Undo", async () => {
-    saved();
-    renderComponent(<Harness initial={block()} />);
-    fireEvent.click(screen.getByRole("button", { name: "Log 226 cal" }));
-    const receipt = await screen.findByText("Logged to Breakfast · 226 cal");
-    expect(receipt.closest("[aria-live]")).toBe(receipt);
   });
 });

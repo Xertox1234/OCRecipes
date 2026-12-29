@@ -77,7 +77,6 @@ const onQuickReply = vi.fn(async () => true);
 const row = (block: ComposedCardBlock, over: RowProps = {}) => (
   <BlockRenderer
     block={composedCardBlockSchema.parse(block)}
-    heroCards
     isActive
     messageId={lastMessage}
     blockIndex={3}

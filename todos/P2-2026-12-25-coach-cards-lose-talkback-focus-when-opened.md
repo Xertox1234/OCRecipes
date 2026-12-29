@@ -3,7 +3,7 @@ title: "Older Coach cards lose TalkBack's place when a receipt opens into its ca
 status: backlog
 priority: medium
 created: 2026-12-25
-updated: 2026-12-28
+updated: 2026-12-29
 assignee:
 labels: [deferred, accessibility]
 github_issue:
@@ -25,6 +25,8 @@ Update 2026-12-28 (stage 4, PR 1): `CoachCardHost` now aims at the recipe card's
 
 Update 2026-12-28 (stage 4, PR 2): `SaveCardFrame` aims at the card's row, a button, after "Add again", once the card has faded in, and keeps focus on the line after "Ask again". Covered by tests; still to be tried with TalkBack and VoiceOver.
 
+Update 2026-12-29 (stage 4, PR 8): `CoachGeneratedRecipe` aims at the card's row, a button, once it has faded in. Still open in `CoachCardHost`: only the day, week, grocery, progress and recipe cards have a row to aim at. The others (such as `composed_card`, `meal_plan_card`, `recipe_results`, the charts, and a save card on an older reply) still use the wrapper. Covered by tests; still to be tried with TalkBack and VoiceOver. The area around a reply that can be held is no longer a stop of its own on Android: it read a card's loose text before the card's name.
+
 ## Acceptance Criteria
 
 - [ ] With TalkBack on, opening a folded card in `CoachCardHost` moves the focus box into the opened card
@@ -34,6 +36,6 @@ Update 2026-12-28 (stage 4, PR 2): `SaveCardFrame` aims at the card's row, a but
 
 ## Implementation Notes
 
-- `client/components/coach/CoachCardHost.tsx` (`openedRef`), `client/components/coach/CoachGeneratedRecipe.tsx` (`cardRef`), `client/components/coach/blocks/write-cards/SaveCardFrame.tsx` (`rowRef`, `lineRef`)
+- `client/components/coach/CoachCardHost.tsx` (`openedRef`), `client/components/coach/CoachGeneratedRecipe.tsx` (`rowRef`), `client/components/coach/blocks/write-cards/SaveCardFrame.tsx` (`rowRef`, `lineRef`)
 - Aim at an accessible element inside the card (its title), not at the wrapper. Making the wrapper itself `accessible` would hide the card's buttons.
 - Rule: `docs/solutions/logic-errors/screen-reader-focus-moves-need-the-modal-gone-and-a-real-native-view-2026-12-19.md`

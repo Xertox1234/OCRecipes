@@ -9,6 +9,7 @@ import {
 } from "react-native";
 import Animated from "react-native-reanimated";
 import { useTheme } from "@/hooks/useTheme";
+import { coachCardSurface } from "./coach-card-style";
 import { PressableScale } from "@/components/PressableScale";
 import { useSuccessPop } from "@/hooks/useSuccessAnimation";
 import { useCoachNotesOff } from "@/hooks/useHealthConsent";
@@ -81,10 +82,7 @@ const CommitmentCard = React.memo(function CommitmentCard({
   if (dismissed) {
     return (
       <View
-        style={[
-          styles.container,
-          { backgroundColor: theme.backgroundSecondary, opacity: 0.5 },
-        ]}
+        style={[styles.container, coachCardSurface(theme), { opacity: 0.5 }]}
       >
         <Text style={[styles.title, { color: theme.textSecondary }]}>
           {block.title}
@@ -98,7 +96,7 @@ const CommitmentCard = React.memo(function CommitmentCard({
 
   return (
     <View
-      style={[styles.container, { backgroundColor: theme.backgroundSecondary }]}
+      style={[styles.container, coachCardSurface(theme)]}
       role="group"
       accessibilityLabel={`${accepted ? "Accepted commitment" : "Commitment"}: ${block.title}. ${block.followUpText}${!accepted && notesOff ? ` ${NOTES_OFF_TEXT}` : ""}`}
     >
@@ -191,7 +189,7 @@ const CommitmentCard = React.memo(function CommitmentCard({
 export default CommitmentCard;
 
 const styles = StyleSheet.create({
-  container: { borderRadius: 12, padding: 12, marginTop: 8 },
+  container: { padding: 12, marginTop: 8 },
   header: { flexDirection: "row", alignItems: "center", gap: 8 },
   checkbox: {
     width: 20,

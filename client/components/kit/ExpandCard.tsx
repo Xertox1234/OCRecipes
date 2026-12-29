@@ -17,6 +17,7 @@ import { SkeletonBox, SkeletonProvider } from "@/components/SkeletonLoader";
 import { ThemedText } from "@/components/ThemedText";
 import { FontFamily, Spacing } from "@/constants/theme";
 import { useTheme } from "@/hooks/useTheme";
+import { cardOutline } from "./card-outline";
 import { focusForScreenReader } from "@/lib/a11y-focus";
 import { useCardOpen, type CardStart } from "./card-memory";
 import { stackCardRow } from "./display-utils";
@@ -49,6 +50,8 @@ interface ExpandCardProps {
   spoken?: string;
   /** 60 round. */
   picture?: React.ReactNode;
+  /** What must not be missed: under the row, before the parts, always. */
+  underRow?: React.ReactNode;
   parts: ExpandCardPart[];
   /** Under the outline, whether the card is open or not. */
   actions?: React.ReactNode;
@@ -79,6 +82,7 @@ export function ExpandCard({
   detail,
   spoken,
   picture,
+  underRow,
   parts,
   actions,
   aboveActions,
@@ -160,11 +164,7 @@ export function ExpandCard({
       <View
         ref={outline}
         pointerEvents={locked ? "none" : "auto"}
-        style={[
-          styles.outline,
-          { borderColor: theme.border },
-          locked && styles.locked,
-        ]}
+        style={[styles.outline, cardOutline(theme), locked && styles.locked]}
       >
         {opens ? (
           <Pressable
@@ -193,6 +193,7 @@ export function ExpandCard({
             {lead}
           </View>
         )}
+        {underRow ? <View style={styles.underRow}>{underRow}</View> : null}
         {parts.map((part) => (
           <Part
             key={part.id}
@@ -388,7 +389,7 @@ function Arrow({ open }: { open: boolean }) {
 
 const styles = StyleSheet.create({
   actions: { paddingTop: Spacing.sm },
-  outline: { borderWidth: 1, borderRadius: 16, overflow: "hidden" },
+  outline: { overflow: "hidden" },
   locked: { opacity: 0.6 },
   row: {
     flexDirection: "row",
@@ -397,6 +398,7 @@ const styles = StyleSheet.create({
     padding: Spacing.md,
     minHeight: 44,
   },
+  underRow: { paddingHorizontal: Spacing.md, paddingBottom: Spacing.md },
   lead: {
     flex: 1,
     flexDirection: "row",

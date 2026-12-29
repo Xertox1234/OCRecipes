@@ -1,10 +1,9 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useRef } from "react";
 import { notifyManager } from "@tanstack/react-query";
-import { AccessibilityInfo, Platform } from "react-native";
+import { AccessibilityInfo } from "react-native";
 import * as Haptics from "expo-haptics";
 import { useHaptics } from "@/hooks/useHaptics";
 import { useWriteCard } from "@/hooks/useWriteCard";
-import { ApiError } from "@/lib/api-error";
 import {
   bigNumber,
   foodCounts,
@@ -38,7 +37,6 @@ import {
   WriteCardEdits,
   WriteCardStatus,
 } from "@shared/schemas/coach-write-cards";
-import { WriteCardShell } from "./WriteCardShell";
 import { SaveCardFrame } from "./SaveCardFrame";
 import {
   alreadyUndone,
@@ -69,11 +67,9 @@ import { RemindersWriteCard } from "./RemindersWriteCard";
 import { FamilyWriteCard } from "./FamilyWriteCard";
 import {
   atOnceUndoShown,
-  cardUiState,
   mealChipLabel,
   receiptParts,
   receiptWithSavedBy,
-  saveErrorMessage,
 } from "./write-card-utils";
 
 export interface AskAgain {
@@ -94,14 +90,7 @@ interface Props {
    * reply still coming in). Undo on a log applied at once shows only there.
    */
   isActive?: boolean;
-  /**
-   * Coach v2 home: the card arrives as a row, folds to one line once saved
-   * and can be added again; food is logged with a slide, and a meal photo's
-   * card is drawn as an estimate (range, portion, oil question, "Just
-   * curious"). The old Coach left it off.
-   */
-  home?: boolean;
-  /** Home: sends the closed card's request again (a Coach message). */
+  /** Sends the closed card's request again (a Coach message). */
   askAgain?: AskAgain;
 }
 
@@ -205,7 +194,6 @@ function cardBody(
   block: WriteCardBlock,
   edits: WriteCardEdits,
   onEdit: (edits: WriteCardEdits) => void,
-  home: boolean,
 ) {
   switch (block.kind) {
     case "food":
@@ -238,7 +226,6 @@ function cardBody(
           payload={block.payload as AllergyCardPayload}
           edits={edits as AllergyCardEdits}
           onEdit={onEdit}
-          titled={home}
         />
       );
     case "goals":
@@ -255,7 +242,6 @@ function cardBody(
           payload={block.payload as FamilyCardPayload}
           edits={edits as FamilyCardEdits}
           onEdit={onEdit}
-          titled={home}
         />
       );
     case "reminders":
@@ -328,7 +314,7 @@ function cardParts(
               ).length,
             )
           : undefined,
-      content: cardBody(block, edits, onEdit, true),
+      content: cardBody(block, edits, onEdit),
     },
   ];
 }
@@ -344,11 +330,12 @@ const READ_AGAIN = { unsure: null, status: null, actedOn: null } as const;
 const UNDONE = { undone: true, unsure: null, error: null, retry: false };
 
 /**
- * A Coach write card (spec 2026-11-09): the controls for its kind inside the
- * shared shell, with Save, then Undo. Nothing is written until the user taps
- * Save, except a small food log the Coach applied at once (Coach roadmap
- * T2), which arrives saved with Undo. Undo has no timer (WCAG 2.2.1): it stays until the user sends the
- * next message or leaves the screen (the server still refuses it after 60 s).
+ * A Coach write card (spec 2026-11-09): the controls for its kind in
+ * `SaveCardFrame`, with Save, then Undo. Nothing is written until the user
+ * taps Save, except a small food log the Coach applied at once (Coach roadmap
+ * T2), which arrives saved with Undo. Undo has no timer (WCAG 2.2.1): it
+ * stays until the user sends the next message or leaves the screen (the
+ * server still refuses it after 60 s).
  */
 export default function WriteCard({
   block,
@@ -356,7 +343,6 @@ export default function WriteCard({
   onEdit,
   replyInFlight = false,
   isActive,
-  home = false,
   askAgain,
 }: Props) {
   const haptics = useHaptics();
@@ -372,14 +358,6 @@ export default function WriteCard({
   const session = useWriteCardSession(block.cardId);
   const update = (patch: Partial<WriteCardSession>) =>
     updateWriteCardSession(block.cardId, patch);
-  // A card that mounts already saved (a log applied at once, the saved copy
-  // taking over from the streamed one, a reopened chat) does not fade in:
-  // only a save made on this card does.
-  const [mountedSaved] = useState(
-    () =>
-      effectiveCardStatus(block.status, getWriteCardSession(block.cardId)) ===
-      "saved",
-  );
   // Sending the next message ends Undo, also for a log applied at once (a
   // failed send does not bring it back).
   useEffect(() => {
@@ -420,12 +398,8 @@ export default function WriteCard({
     if (getWriteCardSession(block.cardId).busy) return;
     update({ busy: true, saving: true, error: null, retry: false });
     const actedOn = block.status;
-    // At home the screen reader is moved to the line instead. Outside the
-    // `try`: React Compiler cannot lower `&&` in one, and would skip this
-    // whole component.
-    const announce = Platform.OS === "ios" && !home;
     // The slide buzzes as its tick comes in.
-    const slides = home && block.kind === "food";
+    const slides = block.kind === "food";
     try {
       const result = await save(edits as Record<string, unknown>);
       update({
@@ -438,29 +412,22 @@ export default function WriteCard({
       if (!slides) {
         haptics.notification(Haptics.NotificationFeedbackType.Success);
       }
-      if (announce) {
-        AccessibilityInfo.announceForAccessibility(result.receipt);
-      }
       update({ undoVisible: true });
     } catch (err) {
       haptics.notification(Haptics.NotificationFeedbackType.Error);
-      if (home) {
-        const { message, retry, stale } = saveFailure(err);
-        update({ error: message, retry });
-        // Refused, or no answer: read how the card really stands. Undo is
-        // ready in case it turns out to be saved.
-        if (stale) {
-          // What it says now, not at the tap: a read that came while saving
-          // was not about this save.
-          update({
-            unsure: latestSaid.current,
-            receipt: undefined,
-            undoVisible: true,
-          });
-          void reread().then(trustServer);
-        }
-      } else {
-        update({ error: saveErrorMessage(err) });
+      const { message, retry, stale } = saveFailure(err);
+      update({ error: message, retry });
+      // Refused, or no answer: read how the card really stands. Undo is
+      // ready in case it turns out to be saved.
+      if (stale) {
+        // What it says now, not at the tap: a read that came while saving
+        // was not about this save.
+        update({
+          unsure: latestSaid.current,
+          receipt: undefined,
+          undoVisible: true,
+        });
+        void reread().then(trustServer);
       }
     }
     // No `finally`: React Compiler cannot lower try/finally and would skip
@@ -483,27 +450,18 @@ export default function WriteCard({
     try {
       const result = await undo();
       update({ ...UNDONE, status: result.status, actedOn });
-      // Both platforms: the receipt's live region unmounts with the undo, so
-      // nothing else tells TalkBack (and focus goes with the Undo button).
-      if (!home) AccessibilityInfo.announceForAccessibility("Undone");
     } catch (err) {
-      const done = home ? alreadyUndone(err) : false;
+      const done = alreadyUndone(err);
       if (!done) {
         haptics.notification(Haptics.NotificationFeedbackType.Error);
       }
       if (done) {
         update({ ...UNDONE, status: "live", actedOn });
         void refresh();
-      } else if (home) {
+      } else {
         const { message, retry, stale } = undoFailure(err);
         update({ undoError: message, undoVisible: retry });
         if (stale) void refresh();
-      } else {
-        update({ undoError: saveErrorMessage(err) });
-        // Too late is final; anything else (a dropped connection) can retry.
-        if (!(err instanceof ApiError && err.code === "UNDO_EXPIRED")) {
-          update({ undoVisible: true });
-        }
       }
     }
     update({ busy: false });
@@ -514,7 +472,6 @@ export default function WriteCard({
   const receipt =
     session.receipt ?? receiptWithSavedBy(block.receipt, block.savedBy);
   const { saving, error, undoError, undoVisible, atOnceClosed } = session;
-  const state = cardUiState(status, { saving, error });
   // A food log the Coach applied at once (T2) arrives saved: Undo with no
   // Save tap, on the newest reply only.
   const showUndo =
@@ -526,7 +483,7 @@ export default function WriteCard({
       replyInFlight,
       closed: atOnceClosed,
     });
-  const asEstimate = home && isMealEstimateCard(block);
+  const asEstimate = isMealEstimateCard(block);
   const estimate = asEstimate
     ? mealEstimateRange(
         block.payload as FoodCardPayload,
@@ -553,92 +510,73 @@ export default function WriteCard({
       </Stack>
     );
   }
-  if (home) {
-    const words = SAVE_CARD_WORDS[block.kind];
-    const slides = block.kind === "food";
-    const row = saveCardRow(block, edits);
-    // What goes in the log. A photo's row only has a range, so its slide
-    // says the number.
-    const calories = slides
-      ? foodTotal(block.payload as FoodCardPayload, edits as FoodCardEdits)
-      : 0;
-    return (
-      <SaveCardFrame
-        view={saveCardView(status, session)}
-        // The server's id: the streamed copy and the saved row share it.
-        cardKey={`save-${block.cardId}`}
-        row={row}
-        parts={cardParts(block, edits, onEdit)}
-        {...saveCardStart(block)}
-        save={slides ? "slide" : "button"}
-        slideLabel={
-          asEstimate && canSave(block, edits)
-            ? `Slide to log ${bigNumber(calories)} cal`
-            : undefined
-        }
-        beside={
-          asEstimate
-            ? {
-                label: "Just curious",
-                onPress: () => {
-                  update({ curious: true });
-                  AccessibilityInfo.announceForAccessibility(
-                    "Estimated, not logged. Log it after all is below.",
-                  );
-                },
-              }
-            : undefined
-        }
-        savedWords={words.saved}
-        receipt={receiptParts(receipt ?? "Saved").text}
-        onUndo={showUndo ? handleUndo : undefined}
-        undoError={undoError}
-        undoneWords={words.undone}
-        // Not once a newer card took its place, or its day is over.
-        // The answer to Undo says so before the chat is read again.
-        onAddAgain={
-          status === "live" && session.status !== "expired"
-            ? () => update({ undone: false })
-            : undefined
-        }
-        summary={lockedSummary(block)}
-        closedWords={
-          status === "replaced"
-            ? "Replaced by a newer card"
-            : "Closed · nothing was saved"
-        }
-        askAgain={status === "expired" ? askAgain : undefined}
-        saving={saving}
-        canSave={canSave(block, edits)}
-        buttonLabel={
-          slides
-            ? canSave(block, edits)
-              ? `Log ${row.title}, ${calories} calories`
-              : "Nothing selected to log"
-            : writeCardButtonLabel(block.kind, block.payload, edits)
-        }
-        error={error}
-        unsure={session.unsure !== null}
-        retry={session.retry}
-        onSave={handleSave}
-      />
-    );
-  }
+  const words = SAVE_CARD_WORDS[block.kind];
+  const slides = block.kind === "food";
+  const row = saveCardRow(block, edits);
+  // What goes in the log. A photo's row only has a range, so its slide
+  // says the number.
+  const calories = slides
+    ? foodTotal(block.payload as FoodCardPayload, edits as FoodCardEdits)
+    : 0;
   return (
-    <WriteCardShell
-      state={state}
-      receipt={receipt}
-      undoVisible={showUndo}
-      fadeInSaved={!mountedSaved}
-      buttonLabel={writeCardButtonLabel(block.kind, block.payload, edits)}
+    <SaveCardFrame
+      view={saveCardView(status, session)}
+      // The server's id: the streamed copy and the saved row share it.
+      cardKey={`save-${block.cardId}`}
+      row={row}
+      parts={cardParts(block, edits, onEdit)}
+      {...saveCardStart(block)}
+      save={slides ? "slide" : "button"}
+      slideLabel={
+        asEstimate && canSave(block, edits)
+          ? `Slide to log ${bigNumber(calories)} cal`
+          : undefined
+      }
+      beside={
+        asEstimate
+          ? {
+              label: "Just curious",
+              onPress: () => {
+                update({ curious: true });
+                AccessibilityInfo.announceForAccessibility(
+                  "Estimated, not logged. Log it after all is below.",
+                );
+              },
+            }
+          : undefined
+      }
+      savedWords={words.saved}
+      receipt={receiptParts(receipt ?? "Saved").text}
+      onUndo={showUndo ? handleUndo : undefined}
+      undoError={undoError}
+      undoneWords={words.undone}
+      // Not once a newer card took its place, or its day is over.
+      // The answer to Undo says so before the chat is read again.
+      onAddAgain={
+        status === "live" && session.status !== "expired"
+          ? () => update({ undone: false })
+          : undefined
+      }
+      summary={lockedSummary(block)}
+      closedWords={
+        status === "replaced"
+          ? "Replaced by a newer card"
+          : "Closed · nothing was saved"
+      }
+      askAgain={status === "expired" ? askAgain : undefined}
+      saving={saving}
       canSave={canSave(block, edits)}
-      error={status === "saved" ? null : error}
-      undoError={status === "saved" ? undoError : null}
+      buttonLabel={
+        slides
+          ? canSave(block, edits)
+            ? `Log ${row.title}, ${calories} calories`
+            : "Nothing selected to log"
+          : writeCardButtonLabel(block.kind, block.payload, edits)
+      }
+      error={error}
+      unsure={session.unsure !== null}
+      retry={session.retry}
       onSave={handleSave}
-      onUndo={handleUndo}
-      lockedSummary={lockedSummary(block)}
-    >
-      {cardBody(block, edits, onEdit, false)}
-    </WriteCardShell>
+    />
   );
 }

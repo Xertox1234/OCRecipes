@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import { FontFamily } from "@/constants/theme";
 import { View, Text, Pressable, StyleSheet } from "react-native";
 import { useTheme } from "@/hooks/useTheme";
+import { coachCardSurface } from "./coach-card-style";
 import { PressableScale } from "@/components/PressableScale";
 import type { MealPlanCard as MealPlanCardType } from "@shared/schemas/coach-blocks";
 
@@ -10,7 +11,7 @@ interface Props {
   onAction?: (action: Record<string, unknown>) => void;
   /** Tells the chat "Add to Meal Plan" was tapped (Coach roadmap C2). */
   onTap?: (control: "add_plan") => void;
-  /** Open with every day shown (the card sheet, Coach roadmap M1). */
+  /** Open with every day shown. Nothing passes it now. */
   initiallyExpanded?: boolean;
 }
 
@@ -25,7 +26,7 @@ const MealPlanCard = React.memo(function MealPlanCard({
 
   return (
     <View
-      style={[styles.container, { backgroundColor: theme.backgroundSecondary }]}
+      style={[styles.container, coachCardSurface(theme)]}
       role="group"
       accessibilityLabel={`Meal plan: ${block.title}`}
     >
@@ -94,7 +95,7 @@ const MealPlanCard = React.memo(function MealPlanCard({
 export default MealPlanCard;
 
 const styles = StyleSheet.create({
-  container: { borderRadius: 12, marginTop: 8, overflow: "hidden" },
+  container: { marginTop: 8, overflow: "hidden" },
   header: {
     flexDirection: "row",
     justifyContent: "space-between",

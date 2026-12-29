@@ -1,7 +1,6 @@
 /**
- * Coach v2 Phase 4: one meal on the new home's plan card. A picture, the day
- * and the dish; tapping it opens the other choices and Remove. (Today's Coach
- * keeps the rows in `PlanWriteCard`.) Spec:
+ * Coach v2 Phase 4: one meal on the plan card. A picture, the day and the dish;
+ * tapping it opens the other choices and Remove. Spec:
  * docs/superpowers/specs/2026-12-22-coach-v2-phase4-mini-apps-design.md, 4.
  */
 import React, { useEffect, useRef } from "react";
@@ -26,7 +25,7 @@ import { useTheme } from "@/hooks/useTheme";
 import { focusForScreenReader } from "@/lib/a11y-focus";
 import { resolveImageUrl } from "@/lib/query-client";
 import type { PlanCardPayload } from "@shared/schemas/coach-write-cards";
-import { rowDivider } from "./WriteCardShell";
+import { rowDivider } from "../coach-card-style";
 import { mealChipLabel, planDayLabel } from "./write-card-utils";
 
 interface Props {
@@ -127,7 +126,6 @@ export function PlanMealRow({
         <Button
           variant="ghost"
           size="compact"
-          onSecondary
           onPress={() => remove(false)}
           accessibilityLabel={`Add back ${recipe.title}`}
         >
@@ -189,7 +187,6 @@ export function PlanMealRow({
           <Button
             variant="ghost"
             size="compact"
-            onSecondary
             onPress={() => remove(true)}
             accessibilityLabel={`Remove ${recipe.title}`}
           >

@@ -10,14 +10,11 @@ import type {
   FamilyCardEdits,
   FamilyCardPayload,
 } from "@shared/schemas/coach-write-cards";
-import { saveCardTitle } from "./save-card-utils";
 
 interface Props {
   payload: FamilyCardPayload;
   edits: FamilyCardEdits;
   onEdit: (e: FamilyCardEdits) => void;
-  /** The card's heading says it already (the new home). */
-  titled?: boolean;
 }
 
 const SEVERITY_LABEL = {
@@ -36,7 +33,7 @@ const allergenLabel = (id: string) =>
  * chooses, as on the allergy card. The card cannot be saved until every one
  * is picked.
  */
-export function FamilyWriteCard({ payload, edits, onEdit, titled }: Props) {
+export function FamilyWriteCard({ payload, edits, onEdit }: Props) {
   const { theme } = useTheme();
   const severities = payload.allergens.map(
     (_, i) => edits.severities?.[i] ?? null,
@@ -45,11 +42,6 @@ export function FamilyWriteCard({ payload, edits, onEdit, titled }: Props) {
 
   return (
     <View>
-      {titled ? null : (
-        <ThemedText type="body">
-          {saveCardTitle("family", payload, edits)}
-        </ThemedText>
-      )}
       {payload.allergens.length === 0 ? (
         <ThemedText type="caption" style={{ color: theme.textSecondary }}>
           No allergies listed
@@ -84,7 +76,7 @@ export function FamilyWriteCard({ payload, edits, onEdit, titled }: Props) {
                     // apart on both platforms.
                     accessibilityLabel={`${SEVERITY_LABEL[severity]}, ${label} allergy`}
                     // Grey "filter" chips look switched off beside the other cards.
-                    variant={titled ? "outline" : "filter"}
+                    variant="outline"
                     selected={severities[i] === severity}
                     accessibilityRole="radio"
                     style={styles.chip}
