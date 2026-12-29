@@ -278,6 +278,15 @@ const {
 }));
 
 const mockUnread = vi.hoisted(() => ({ recipe: false }));
+/** Null: the test machine's own. */
+const clock = vi.hoisted(() => ({ zone: null as string | null }));
+vi.mock("@/lib/timezone", async (importOriginal) => {
+  const real = await importOriginal<typeof import("@/lib/timezone")>();
+  return {
+    ...real,
+    getDeviceTimezone: () => clock.zone ?? real.getDeviceTimezone(),
+  };
+});
 vi.mock("@/hooks/useGeneratedRecipeNotices", () => ({
   useHasUnreadGeneratedRecipe: () => mockUnread.recipe,
 }));
@@ -369,6 +378,7 @@ vi.mock("@/components/coach/CoachCardHost", () => ({
     askText: string | null;
     blocks: readonly { type: string; status?: string }[];
     places?: readonly number[];
+    saidOn?: string;
     onAction: (action: Record<string, unknown>) => void;
   }) => (
     <div
@@ -376,6 +386,7 @@ vi.mock("@/components/coach/CoachCardHost", () => ({
       onClick={() => cards.action && p.onAction(cards.action)}
       data-testid="cards"
       data-places={p.places?.join()}
+      data-said={p.saidOn}
       data-content={p.content}
       data-ask={p.askText ?? "none"}
     >
@@ -3379,6 +3390,15 @@ describe("a composed card's buttons", () => {
     expect(
       places([{ type: "from_the_future" }, ...reply.metadata.blocks]),
     ).toBe("1");
+  });
+
+  it("know the day of their reply, on this phone's clock", () => {
+    // Where noon in UTC is already the next day.
+    clock.zone = "Pacific/Kiritimati";
+    render(<CoachHomeScreen />);
+    render(<>{list.props.renderMessage({ message: reply })}</>);
+    expect(screen.getByTestId("cards").dataset.said).toBe("2026-12-23");
+    clock.zone = null;
   });
 });
 

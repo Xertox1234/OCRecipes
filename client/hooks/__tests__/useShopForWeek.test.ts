@@ -70,7 +70,7 @@ const start = () => {
 };
 const made = async () => {
   const hook = start();
-  act(() => hook.result.current.shop(START, "1,2"));
+  act(() => void hook.result.current.shop(START, "1,2"));
   await waitFor(() => expect(hook.result.current.list).not.toBeNull());
   return hook;
 };
@@ -83,7 +83,7 @@ describe("useShopForWeek", () => {
   it("has the calendar count the list, and count again once undone", async () => {
     const hook = start();
     hook.queryClient.setQueryData(COACH_DAYS_KEY, []);
-    act(() => hook.result.current.shop(START, "1,2"));
+    act(() => void hook.result.current.shop(START, "1,2"));
     await waitFor(() => expect(hook.result.current.list).not.toBeNull());
     expect(recounted(hook.queryClient)).toBe(true);
     hook.queryClient.setQueryData(COACH_DAYS_KEY, []);
@@ -98,8 +98,9 @@ describe("useShopForWeek", () => {
   it("makes one list for the seven days, however often it is tapped", async () => {
     const { result } = start();
     act(() => {
-      result.current.shop(START, "1,2");
-      result.current.shop(START, "1,2");
+      expect(result.current.shop(START, "1,2")).toBe(true);
+      // Did not begin: the first is still running.
+      expect(result.current.shop(START, "1,2")).toBe(false);
     });
     expect(result.current.making).toBe(true);
     await waitFor(() => expect(result.current.making).toBe(false));
@@ -167,7 +168,7 @@ describe("useShopForWeek", () => {
     api.mockImplementation(async (method: string) =>
       method === "POST" ? list(12) : new Promise(() => {}),
     );
-    act(() => hook.result.current.shop(START, "1,2"));
+    act(() => void hook.result.current.shop(START, "1,2"));
     await waitFor(() => expect(hook.result.current.list?.id).toBe(9));
   });
 
@@ -308,7 +309,7 @@ describe("useShopForWeek", () => {
   it("leaves no empty list behind when the meals need nothing", async () => {
     api.mockImplementation(respond(0));
     const { result } = start();
-    act(() => result.current.shop(START, "1"));
+    act(() => void result.current.shop(START, "1"));
     await waitFor(() =>
       expect(toast.info).toHaveBeenCalledWith(
         "Nothing to shop for: these meals have no ingredients saved.",
@@ -324,20 +325,20 @@ describe("useShopForWeek", () => {
       new ApiError("400: many", ErrorCode.LIMIT_REACHED, 400),
     );
     const { result } = start();
-    act(() => result.current.shop(START, "1"));
+    act(() => void result.current.shop(START, "1"));
     await waitFor(() =>
       expect(toast.error).toHaveBeenCalledWith(
         "This week needs too many items for one list. Choose fewer days in Groceries.",
       ),
     );
     api.mockRejectedValueOnce(new ApiError("500: down", undefined, 500));
-    act(() => result.current.shop(START, "1"));
+    act(() => void result.current.shop(START, "1"));
     await waitFor(() =>
       expect(toast.error).toHaveBeenLastCalledWith(
         "Couldn't make the grocery list. Try again.",
       ),
     );
-    act(() => result.current.shop(START, "1"));
+    act(() => void result.current.shop(START, "1"));
     await waitFor(() => expect(result.current.list?.id).toBe(9));
   });
 
@@ -346,7 +347,7 @@ describe("useShopForWeek", () => {
       new ApiError("400: full", ErrorCode.GROCERY_LISTS_FULL, 400),
     );
     const { result } = start();
-    act(() => result.current.shop(START, "1"));
+    act(() => void result.current.shop(START, "1"));
     await waitFor(() =>
       expect(toast.error).toHaveBeenCalledWith(
         "You have 50 grocery lists, the most you can keep. Delete one in Groceries first.",
@@ -357,7 +358,7 @@ describe("useShopForWeek", () => {
   it("makes nothing offline, now or once back online", async () => {
     onlineManager.setOnline(false);
     const { result } = start();
-    act(() => result.current.shop(START, "1"));
+    act(() => void result.current.shop(START, "1"));
     expect(toast.error).toHaveBeenCalledWith(
       "You're offline. Connect to make a grocery list.",
     );

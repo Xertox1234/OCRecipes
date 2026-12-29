@@ -1,6 +1,5 @@
 /** Which saved card-eval replies are worth a picture, and what each shows. */
 import type { CardPicture } from "../../shared/lib/card-pictures";
-import { weekHighlights } from "../../shared/lib/meal-plan/week-highlights";
 import type { CardTurnReply } from "./card-turn";
 
 export interface SavedCardRun {
@@ -29,7 +28,13 @@ function noteFor(reply: SavedCardRun["results"][number]): string | null {
     blocks.some(
       (b) =>
         b.type === "week_plan" &&
-        !weekHighlights(b.snapshot.meals, b.startDate).hero,
+        // As `weekCardDays`, which draws the card.
+        !b.snapshot.meals.some(
+          (m) =>
+            !m.eaten &&
+            m.audience !== "profile" &&
+            m.plannedDate >= b.startDate,
+        ),
     )
   )
     return "The week plan has no meals coming up, so it stays on loading here";

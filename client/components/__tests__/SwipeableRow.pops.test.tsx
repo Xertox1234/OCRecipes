@@ -131,6 +131,16 @@ describe("SwipeableRow that pops", () => {
     expect(buzz.kit).toHaveBeenCalledTimes(1);
   });
 
+  it("does not buzz as a row that was flicked back closes", () => {
+    draw(true);
+    act(() => props().onSwipeableOpenStartDrag?.(RIGHT));
+    drag(130);
+    buzz.kit.mockClear();
+    act(() => props().onSwipeableWillClose?.(RIGHT));
+    drag(80);
+    expect(buzz.kit).not.toHaveBeenCalled();
+  });
+
   it("counts from the same 100, with the row under the finger until then", () => {
     const { left, right } = draw(true);
     expect(props()).toMatchObject({

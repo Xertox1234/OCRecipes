@@ -14,9 +14,9 @@ import { useWeekPlan } from "@/hooks/useWeekPlan";
 import { useWeekCalories } from "@/hooks/useWeekCalories";
 import { GOALS_QUERY_KEY } from "@/hooks/useCalorieGoal";
 import { useLocalToday } from "@/hooks/useLocalToday";
+import { weekCardDays } from "./week-plan-utils";
 import { ApiError } from "@/lib/api-error";
 import { ErrorCode } from "@shared/constants/error-codes";
-import { weekHighlights } from "@shared/lib/meal-plan/week-highlights";
 import type {
   DayLogBlock,
   DayProgressBlock,
@@ -165,7 +165,7 @@ export function useWeekPlanView(
     const status = failed ? "stale" : "live";
     return { meals: read.data.meals, status, failed, retry };
   }
-  if (snapshot && weekHighlights(snapshot.meals, startDate).hero) {
+  if (snapshot && weekCardDays(snapshot.meals, startDate).summary) {
     return { meals: snapshot.meals, status: "reply", failed, retry };
   }
   return { meals: null, status: failed ? "failed" : "loading", failed, retry };

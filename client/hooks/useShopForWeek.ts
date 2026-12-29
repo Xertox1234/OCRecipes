@@ -30,7 +30,8 @@ export interface WeekShopping {
   } | null;
   making: boolean;
   undoing: boolean;
-  shop: (startDate: string, meals: string) => void;
+  /** False when it did not begin (offline, or busy). */
+  shop: (startDate: string, meals: string) => boolean;
   /** `opener` is the button pressed. */
   open: (opener: RefObject<ViewInstance | null>) => void;
   /** False when it did not begin (offline, or busy). */
@@ -194,7 +195,9 @@ export function useShopForWeek(
     making: working === "making",
     undoing: working === "undoing",
     shop: (startDate, meals) => {
-      if (free("make")) void run("making", () => make(startDate, meals));
+      if (!free("make")) return false;
+      void run("making", () => make(startDate, meals));
+      return true;
     },
     open: (opener) => {
       if (list) onOpen(list.id, opener);
