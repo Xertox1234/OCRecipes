@@ -151,6 +151,17 @@ describe("CoachCardHost", () => {
     expect(screen.getByText("card quick_replies active")).toBeTruthy();
   });
 
+  // The chat says it at the very moment the saved copy takes over.
+  it("lands a card in the outline it had, once, and nothing else", () => {
+    const { rerender } = renderComponent(host(true));
+    expect(screen.queryByTestId("landing-outline")).toBeNull();
+    rerender(React.cloneElement(host(true), { landing: true }));
+    expect(screen.queryByTestId("landing-outline")).toBeNull();
+    rerender(React.cloneElement(host(true), { key: "b", landing: true }));
+    // The recipe card's; the quick replies had none.
+    expect(screen.getAllByTestId("landing-outline")).toHaveLength(1);
+  });
+
   // Shown under the reply as "From your notebook", not as a card.
   it("draws no card for the notes a reply used", () => {
     const only = (live: boolean, shown: unknown[]) => (

@@ -156,6 +156,10 @@ describe("topVisibleDay", () => {
   it("is null with nothing visible", () => {
     expect(topVisibleDay([])).toBeNull();
   });
+  // The first question ever, on its way: no message has given it a day yet.
+  it("is null for a row that has no day", () => {
+    expect(topVisibleDay([{ index: 0, item: { day: "" } }])).toBeNull();
+  });
 });
 
 describe("newestMessageId", () => {

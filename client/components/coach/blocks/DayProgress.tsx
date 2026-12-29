@@ -65,7 +65,7 @@ const DayProgress = React.memo(function DayProgress({ block }: Props) {
 export default DayProgress;
 
 const styles = StyleSheet.create({
-  container: { padding: 12, marginTop: 8, gap: 8 },
+  container: { padding: 12, gap: 8 },
   title: { fontFamily: FontFamily.semiBold, fontSize: 13, fontWeight: "600" },
   row: { gap: 4 },
   rowText: {

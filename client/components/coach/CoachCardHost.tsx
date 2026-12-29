@@ -20,6 +20,8 @@ import {
 } from "react-native";
 
 import BlockRenderer, { type FinderContext } from "@/components/coach/blocks";
+import { CardLanding } from "@/components/coach/CardLanding";
+import { outlineFor } from "@/components/coach/blocks/pending-card-utils";
 import { CardPressContext } from "@/components/coach/card-press-context";
 import type { AdjustChoicesStore } from "@/components/recipe-finder/recipe-offer-utils";
 import { Morph } from "@/components/kit/Morph";
@@ -76,6 +78,7 @@ function CoachCardHostInner({
   adjustChoices,
   askText = null,
   saidOn,
+  landing = false,
 }: {
   messageId: number;
   blocks: readonly CoachBlock[];
@@ -107,6 +110,9 @@ function CoachCardHostInner({
   askText?: string | null;
   /** The local day of the reply, "2026-12-28". */
   saidOn?: string;
+  /** Its answer was on its way a moment ago. Read as the cards are first
+   *  drawn, so a change of it redraws nothing. */
+  landing?: boolean;
 }) {
   const [opened, setOpened] = useState<ReadonlySet<number>>(new Set());
   // The receipt a screen reader was on is replaced by the card: follow it.
@@ -241,7 +247,9 @@ function CoachCardHostInner({
           // One slot per block: when it folds to a receipt or opens again,
           // it morphs in place instead of jumping.
           <Morph key={`${messageId}-${index}`} stage={stage}>
-            {node}
+            <CardLanding from={landing ? outlineFor(block) : null}>
+              {node}
+            </CardLanding>
           </Morph>
         );
         if (isLiveCard(block)) {

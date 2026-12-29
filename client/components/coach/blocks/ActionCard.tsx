@@ -125,7 +125,6 @@ export default ActionCard;
 const styles = StyleSheet.create({
   container: {
     padding: 12,
-    marginTop: 8,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",

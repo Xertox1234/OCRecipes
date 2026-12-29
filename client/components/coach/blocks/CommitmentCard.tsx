@@ -189,7 +189,7 @@ const CommitmentCard = React.memo(function CommitmentCard({
 export default CommitmentCard;
 
 const styles = StyleSheet.create({
-  container: { padding: 12, marginTop: 8 },
+  container: { padding: 12 },
   header: { flexDirection: "row", alignItems: "center", gap: 8 },
   checkbox: {
     width: 20,

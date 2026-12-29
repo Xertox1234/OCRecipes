@@ -222,6 +222,10 @@ export const CoachWords = memo(function CoachWords({
   );
 });
 
+/** One row of the newest reply's opening sentence, and the room under it: how
+ *  far the first words push down what stands below them. */
+export const FIRST_WORDS = { row: 26, gap: Spacing.sm };
+
 const styles = StyleSheet.create({
   yours: {
     alignItems: "flex-end",
@@ -253,8 +257,12 @@ const styles = StyleSheet.create({
   again: { minHeight: 44, minWidth: 44, justifyContent: "center" },
   againText: { fontFamily: FontFamily.semiBold, fontWeight: "600" },
   pressed: { opacity: 0.6 },
-  coach: { gap: 6, marginBottom: Spacing.sm },
-  lead: { fontFamily: FontFamily.medium, fontSize: 18, lineHeight: 26 },
+  coach: { gap: 6, marginBottom: FIRST_WORDS.gap },
+  lead: {
+    fontFamily: FontFamily.medium,
+    fontSize: 18,
+    lineHeight: FIRST_WORDS.row,
+  },
   rest: { fontFamily: FontFamily.medium, fontSize: 16, lineHeight: 24 },
   older: { fontFamily: FontFamily.medium, fontSize: 14, lineHeight: 21 },
 });

@@ -190,7 +190,6 @@ export default function FormBlock({
 const styles = StyleSheet.create({
   card: {
     padding: Spacing.md,
-    marginTop: Spacing.sm,
   },
   closed: { opacity: 0.6 },
   title: {

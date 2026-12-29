@@ -234,6 +234,8 @@ type ComposedView = (typeof COMPOSED_VIEWS)[number];
 /** What the day takes at the top of the chat, for what opens under it. */
 const DAY_ROOM = 44 + Spacing.xs;
 
+/** Long enough for a saved reply's row to be drawn. */
+const LANDED_MS = 500;
 const NO_BLOCKS: readonly CoachBlock[] = [];
 const NO_TEXTS: ReadonlyMap<number, string> = new Map();
 const NO_ROWS: TimelineRow[] = [];
@@ -554,13 +556,28 @@ export default function CoachHomeScreen() {
   const cookOpen = useCookStepOpen();
   const [dockFocus, setDockFocus] = useState(false);
   const [wasSending, setWasSending] = useState(false);
+  /** The reply that just took over from the one on its way. */
+  const [landedId, setLandedId] = useState<number | null>(null);
+  const [replyAtSend, setReplyAtSend] = useState<number | null>(null);
   const sending = sentText !== null;
   // Over: the new answer is in the chat, or the old one is still there.
   if (replaced && !sending) setReplaced(null);
-  if (sending !== wasSending) {
+  // At the end only once that is so: until then the newest is the old one.
+  if (sending !== wasSending && (sending || !replaced)) {
     setWasSending(sending);
-    if (sending) setDockFocus(false);
+    if (sending) {
+      setDockFocus(false);
+      setReplyAtSend(liveReplyId);
+    }
+    // No new reply (it failed, or was stopped): nothing takes over.
+    setLandedId(sending || liveReplyId === replyAtSend ? null : liveReplyId);
   }
+  useEffect(() => {
+    if (landedId === null) return;
+    // Its row can be drawn anew later, scrolled away and back.
+    const timer = setTimeout(() => setLandedId(null), LANDED_MS);
+    return () => clearTimeout(timer);
+  }, [landedId]);
   useEffect(() => {
     if (!sending) return;
     setCookStepOpen(false);
@@ -1196,6 +1213,7 @@ export default function CoachHomeScreen() {
             adjustChoices={adjustChoices}
             askText={askTexts.get(m.id) ?? null}
             saidOn={dayKey(m.createdAt, tz)}
+            landing={m.id === landedId}
           />
           {remembered ? <MemoryRefsTag ids={remembered} /> : null}
           {made ? (
@@ -1243,6 +1261,7 @@ export default function CoachHomeScreen() {
       canRetry,
       onRetry,
       tz,
+      landedId,
     ],
   );
   const renderMessage = useCallback(
@@ -1565,6 +1584,7 @@ export default function CoachHomeScreen() {
                                 dayLines={dayLines}
                                 stay={olderMenuOpen || held !== null}
                                 footer={past ? null : liveFooter}
+                                landedId={past ? null : landedId}
                                 onLoadOlder={past ? past.loadOlder : loadOlder}
                                 past={
                                   past

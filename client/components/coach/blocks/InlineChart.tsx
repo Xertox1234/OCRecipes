@@ -150,7 +150,7 @@ function hitWords(hit: boolean | undefined): string {
 export default InlineChart;
 
 const styles = StyleSheet.create({
-  container: { padding: 12, marginTop: 8 },
+  container: { padding: 12 },
   title: {
     fontFamily: FontFamily.semiBold,
     fontSize: 13,
