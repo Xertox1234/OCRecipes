@@ -55,7 +55,6 @@ const LITERAL_CAP_ALLOWED: Record<string, number> = {
   // Ring value, label and "of" line inside the ring row; sparkline edge labels.
   "components/coach/blocks/MoreCharts.tsx": 8,
   // The seven day cells' value and day letter.
-  "components/coach/blocks/WeekProgress.tsx": 2,
 };
 
 describe("Coach text style guard", () => {

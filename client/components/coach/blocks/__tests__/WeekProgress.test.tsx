@@ -1,21 +1,22 @@
 // @vitest-environment jsdom
 import React from "react";
-import { act, screen } from "@testing-library/react";
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { renderComponent } from "../../../../../test/utils/render-component";
+import type { ViewInstance } from "react-native";
+import { act, fireEvent, render, screen } from "@testing-library/react";
+import { createQueryWrapper } from "../../../../../test/utils/query-wrapper";
 import WeekProgress from "../WeekProgress";
+import { CardPressContext } from "../../card-press-context";
+import { clearCardMemory } from "@/components/kit/card-memory";
+import { ApiError } from "@/lib/api-error";
 import type { WeekProgressBlock } from "@shared/schemas/coach-blocks";
-import { useWeekCalories } from "@/hooks/useWeekCalories";
 
-vi.mock("@/hooks/useWeekCalories", () => ({ useWeekCalories: vi.fn() }));
-
-const { goalsResult } = vi.hoisted(() => ({
-  goalsResult: { current: { data: undefined, isError: false } as unknown },
+const { api, clock } = vi.hoisted(() => ({
+  api: vi.fn(),
+  clock: { today: "2026-11-20" },
 }));
-vi.mock("@tanstack/react-query", async (orig) => ({
-  ...(await orig<typeof import("@tanstack/react-query")>()),
-  useQuery: () => goalsResult.current,
+vi.mock("@/lib/query-client", () => ({
+  apiRequest: (...args: unknown[]) => api(...args),
 }));
+vi.mock("@/hooks/useLocalToday", () => ({ useLocalToday: () => clock.today }));
 
 const block: WeekProgressBlock = {
   type: "week_progress",
@@ -25,97 +26,171 @@ const block: WeekProgressBlock = {
     calorieGoal: 2000,
   },
 };
-
-const weekRead = (data: unknown, isError = false) =>
-  ({ data, isError }) as unknown as ReturnType<typeof useWeekCalories>;
-const loaded = (calories: number[]) =>
-  weekRead({ endDate: "2026-11-20", calories });
-
-const GOALS = {
-  dailyCalorieGoal: 2200,
-  dailyProteinGoal: 150,
-  dailyCarbsGoal: 250,
-  dailyFatGoal: 67,
-  goalsCalculatedAt: null,
+const LIVE = [2000, 2000, 0, 2000, 2000, 1250, 300];
+const FORTNIGHT = {
+  endDate: "2026-11-20",
+  calories: [...Array<number>(7).fill(1000), ...LIVE],
+  protein: Array<number>(14).fill(90),
 };
 
+/** What the server answers; `down` for one that can't. */
+let server: { down: boolean; two: unknown };
+beforeEach(() => {
+  vi.clearAllMocks();
+  clearCardMemory();
+  clock.today = "2026-11-20";
+  server = { down: false, two: FORTNIGHT };
+  api.mockImplementation(async (_method: string, url: string) => {
+    if (server.down) throw new ApiError("500: down", undefined, 500);
+    const body = url.includes("days=14")
+      ? server.two
+      : { endDate: "2026-11-20", calories: LIVE };
+    return { json: async () => body };
+  });
+});
+
+const goals = {
+  dailyCalorieGoal: 2200,
+  dailyProteinGoal: 130,
+  dailyCarbsGoal: 230,
+  dailyFatGoal: 70,
+};
+function draw(props: Partial<React.ComponentProps<typeof WeekProgress>> = {}) {
+  const { queryClient, wrapper } = createQueryWrapper();
+  queryClient.setQueryDefaults(["/api/goals"], { queryFn: async () => goals });
+  return render(<WeekProgress block={block} newest {...props} />, { wrapper });
+}
+
+const button = (name: string | RegExp) => screen.getByRole("button", { name });
+const press = (name: string | RegExp) => fireEvent.click(button(name));
+/** The row, once the live week is there: today and the empty day left out. */
+const loaded = () =>
+  screen.findByRole("button", {
+    name: "1,850 calories a day. Average of 5 days",
+  });
+const REPLY = "As of the Coach's reply";
+const twoWeeksAsked = () =>
+  api.mock.calls.filter(([, url]) => String(url).includes("days=14")).length;
+
 describe("WeekProgress", () => {
-  beforeEach(() => {
-    vi.mocked(useWeekCalories).mockReturnValue(weekRead(undefined));
-    goalsResult.current = { data: undefined, isError: false };
+  it("is one row with the average and seven small bars, on the reply's numbers until the week loads", async () => {
+    draw();
+    expect(screen.getByText("1,990 cal a day")).toBeTruthy();
+    expect(screen.getByText("Average of 5 days")).toBeTruthy();
+    expect(screen.getAllByTestId("small-bar")).toHaveLength(7);
+    // The reply is today's: it needs no words about its age.
+    expect(screen.queryByText(REPLY)).toBeNull();
+    expect(await loaded()).toBeTruthy();
   });
 
-  it("reads the block's seven days, and shows the reply's numbers until they load", () => {
-    renderComponent(<WeekProgress block={block} />);
-    expect(useWeekCalories).toHaveBeenCalledWith("2026-11-20");
-    expect(screen.getByText("1,800")).toBeTruthy();
-    expect(
-      screen.getByText("Average 1,895 cal over 6 days logged · goal 2,000"),
-    ).toBeTruthy();
-    expect(screen.getByText("As of the Coach's reply")).toBeTruthy();
-  });
-
-  it("shows the week as it is now once every read arrives", () => {
-    vi.mocked(useWeekCalories).mockReturnValue(
-      loaded([2000, 2000, 2000, 2000, 2000, 2000, 2300]),
-    );
-    goalsResult.current = { data: GOALS, isError: false };
-    renderComponent(<WeekProgress block={block} />);
-    expect(screen.getByText("2,300")).toBeTruthy();
-    expect(
-      screen.getByText("Average 2,043 cal over 7 days logged · goal 2,200"),
-    ).toBeTruthy();
-    expect(screen.getByText("Updates as you log")).toBeTruthy();
-  });
-
-  it("keeps the reply's week when the latest read failed", () => {
-    // A refetch that failed keeps older data: not shown as if it were live.
-    vi.mocked(useWeekCalories).mockReturnValue(
-      weekRead(
-        { endDate: "2026-11-20", calories: [1, 1, 1, 1, 1, 1, 1] },
-        true,
-      ),
-    );
-    goalsResult.current = { data: GOALS, isError: false };
-    renderComponent(<WeekProgress block={block} />);
-    expect(screen.getByText("1,800")).toBeTruthy();
-    expect(screen.getByText("As of the Coach's reply")).toBeTruthy();
-  });
-
-  it("keeps the reply's week when the goals can't be read", () => {
-    vi.mocked(useWeekCalories).mockReturnValue(loaded([1, 1, 1, 1, 1, 1, 1]));
-    goalsResult.current = { data: GOALS, isError: true };
-    renderComponent(<WeekProgress block={block} />);
-    expect(screen.getByText("As of the Coach's reply")).toBeTruthy();
-  });
-
-  it("is one stop for VoiceOver that reads every day", () => {
-    renderComponent(<WeekProgress block={block} />);
+  it("opens to a bar a day, read as one", async () => {
+    draw();
+    fireEvent.click(await loaded());
+    press("This week");
     expect(
       screen.getByLabelText(
-        /^7 days to Fri, Nov 20\. .*Monday: nothing logged\. .*Wednesday: 2,400 calories, over the goal\. .*As of the Coach's reply\.$/,
+        /^Calories\. Saturday, 2,000 calories\. Sunday, 2,000 calories\. Monday, nothing logged\..* Today, 300 calories\. Goal 2,200 calories$/,
       ),
     ).toBeTruthy();
+    expect(screen.getByText("Averages leave out today.")).toBeTruthy();
+    expect(twoWeeksAsked()).toBe(0);
   });
 
-  describe("when the day turns while the card is on screen", () => {
-    beforeEach(() => {
-      vi.useFakeTimers();
-      vi.setSystemTime(new Date(2026, 10, 20, 23, 50, 0));
-    });
-    afterEach(() => {
-      vi.useRealTimers();
-    });
+  it("reads two weeks only when they are opened, and says each average", async () => {
+    draw();
+    fireEvent.click(await loaded());
+    press("Two weeks");
+    expect(screen.getByLabelText("Loading Two weeks")).toBeTruthy();
+    expect(
+      await screen.findByText("Average of 12 days: 1,354 cal"),
+    ).toBeTruthy();
+    expect(screen.getByText("Average of 13 days: 90 g")).toBeTruthy();
+    expect(
+      screen.getByLabelText(
+        /^Protein\. November 7 to Today\..*Goal 130 grams$/,
+      ),
+    ).toBeTruthy();
+    expect(twoWeeksAsked()).toBe(1);
+  });
 
-    it("stops calling it the last seven days without leaving the chat", () => {
-      renderComponent(<WeekProgress block={block} />);
-      expect(screen.getByText("Last 7 days")).toBeTruthy();
-
-      act(() => {
-        vi.advanceTimersByTime(11 * 60 * 1000);
-      });
-      expect(screen.getByText("7 days to Fri, Nov 20")).toBeTruthy();
-      expect(screen.queryByText("Last 7 days")).toBeNull();
+  it("offers another try when two weeks don't load", async () => {
+    draw();
+    fireEvent.click(await loaded());
+    server.down = true;
+    press("Two weeks");
+    const again = await screen.findByRole("button", {
+      name: "This didn't load. Try again",
     });
+    server.down = false;
+    fireEvent.click(again);
+    expect(await screen.findByText("Average of 13 days: 90 g")).toBeTruthy();
+  });
+
+  it("says two weeks didn't load when an older server answers with one", async () => {
+    server.two = { endDate: "2026-11-20", calories: LIVE };
+    draw();
+    fireEvent.click(await loaded());
+    press("Two weeks");
+    expect(await screen.findByText(/This didn't load/)).toBeTruthy();
+  });
+
+  it("reads two weeks when it comes back open at them", async () => {
+    const first = draw({ cardKey: "4-0" });
+    fireEvent.click(await loaded());
+    press("Two weeks");
+    await screen.findByText("Average of 13 days: 90 g");
+    first.unmount();
+    draw({ cardKey: "4-0" });
+    expect(await screen.findByText("Average of 13 days: 90 g")).toBeTruthy();
+    expect(twoWeeksAsked()).toBe(2);
+  });
+
+  it("keeps the reply's week, and says so, when the read fails", async () => {
+    server.down = true;
+    draw({ saidOn: "2026-11-20" });
+    expect(await screen.findByText(REPLY)).toBeTruthy();
+    expect(screen.getByText("1,990 cal a day")).toBeTruthy();
+  });
+
+  it("says whose numbers they are once the reply's day has passed", async () => {
+    clock.today = "2026-11-21";
+    draw({ saidOn: "2026-11-20" });
+    expect(screen.getByText(REPLY)).toBeTruthy();
+    // The week is over, so its last day counts.
+    expect(
+      await screen.findByRole("button", {
+        name: "1,592 calories a day. Average of 6 days to Fri, Nov 20",
+      }),
+    ).toBeTruthy();
+    expect(screen.queryByText(REPLY)).toBeNull();
+  });
+
+  it("stops calling it this week when the day turns, and is open at its headings on an older reply", async () => {
+    const view = draw({ newest: false });
+    await loaded();
+    press("This week");
+    clock.today = "2026-11-21";
+    act(() => view.rerender(<WeekProgress block={block} newest={false} />));
+    expect(button("7 days to Fri, Nov 20")).toBeTruthy();
+    expect(screen.queryByText("Averages leave out today.")).toBeNull();
+  });
+
+  it("gives the chat its row, and tells it when it changes size", async () => {
+    const pressed = vi.fn();
+    const rowRef = React.createRef<ViewInstance>();
+    const { queryClient, wrapper } = createQueryWrapper();
+    queryClient.setQueryDefaults(["/api/goals"], {
+      queryFn: async () => goals,
+    });
+    render(
+      <CardPressContext.Provider value={pressed}>
+        <WeekProgress block={block} newest rowRef={rowRef} />
+      </CardPressContext.Provider>,
+      { wrapper },
+    );
+    const row = await loaded();
+    expect(rowRef.current).toBe(row);
+    fireEvent.click(row);
+    expect(pressed).toHaveBeenCalledTimes(1);
   });
 });

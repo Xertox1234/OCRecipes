@@ -641,9 +641,17 @@ describe("BlockRenderer — in the card sheet (Coach roadmap M1)", () => {
 
     it("only shows on an older reply", () => {
       renderComponent(
-        <BlockRenderer block={dayLog} heroCards isActive={false} />,
+        <BlockRenderer
+          block={dayLog}
+          heroCards
+          isActive={false}
+          blockKey="4-0"
+        />,
       );
-      expect(screen.getByTestId("r-daylog").dataset.act).toBe("false");
+      expect(screen.getByTestId("r-daylog").dataset).toMatchObject({
+        act: "false",
+        key: "none",
+      });
     });
 
     it("is the plain day card in today's Coach", () => {

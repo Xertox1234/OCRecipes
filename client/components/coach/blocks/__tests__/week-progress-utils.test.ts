@@ -1,17 +1,22 @@
 import { describe, it, expect } from "vitest";
-import type { WeekCaloriesResponse } from "@/hooks/useWeekCalories";
+import type {
+  TwoWeeksResponse,
+  WeekCaloriesResponse,
+} from "@/hooks/useWeekCalories";
 import {
+  averageLine,
+  averageOf,
+  datesTo,
+  dayPoints,
+  liveTwoWeeks,
   liveWeek,
-  weekBars,
-  weekDates,
-  weekSpoken,
-  weekSummary,
+  weekHead,
   weekTitle,
 } from "../week-progress-utils";
 
-describe("weekDates", () => {
+describe("datesTo", () => {
   it("is the last day and the six before it, oldest first", () => {
-    expect(weekDates("2026-11-26")).toEqual([
+    expect(datesTo("2026-11-26", 7)).toEqual([
       "2026-11-20",
       "2026-11-21",
       "2026-11-22",
@@ -23,7 +28,7 @@ describe("weekDates", () => {
   });
 
   it("crosses a month and a year", () => {
-    expect(weekDates("2026-01-02")).toEqual([
+    expect(datesTo("2026-01-02", 7)).toEqual([
       "2025-12-27",
       "2025-12-28",
       "2025-12-29",
@@ -36,7 +41,7 @@ describe("weekDates", () => {
 
   it("crosses a clock change without losing or repeating a day", () => {
     // US clocks went back on 2026-11-01.
-    const dates = weekDates("2026-11-04");
+    const dates = datesTo("2026-11-04", 7);
     expect(dates[0]).toBe("2026-10-29");
     expect(new Set(dates).size).toBe(7);
   });
@@ -71,111 +76,106 @@ describe("liveWeek", () => {
   });
 });
 
-describe("weekBars", () => {
-  const dates = weekDates("2026-11-26");
+describe("liveTwoWeeks", () => {
+  const days = Array.from({ length: 14 }, (_, i) => i + 1);
+  const read = { endDate: "2026-11-20", calories: days, protein: days };
 
-  it("labels each day, names today, and marks a day well over the goal", () => {
-    const bars = weekBars(
-      [1800, 2100, 0, 1950, 2400, 1700, 1420],
-      2000,
-      dates,
-      "2026-11-26",
-    );
-    expect(bars.map((b) => b.label)).toEqual([
-      "Fri",
-      "Sat",
-      "Sun",
-      "Mon",
-      "Tue",
-      "Wed",
-      "Today",
-    ]);
-    expect(bars.map((b) => b.over)).toEqual([
-      false,
-      false,
-      false,
-      false,
-      true,
-      false,
-      false,
-    ]);
-    expect(bars[2]).toMatchObject({ logged: false, text: "—", height: 0 });
-    expect(bars[0].text).toBe("1,800");
+  it("is both once the read for its own days is in", () => {
+    expect(liveTwoWeeks(read, false, "2026-11-20")).toEqual({
+      calories: days,
+      protein: days,
+    });
+    expect(liveTwoWeeks(undefined, false, "2026-11-20")).toBeUndefined();
+    expect(liveTwoWeeks(read, true, "2026-11-20")).toBeUndefined();
+    expect(liveTwoWeeks(read, false, "2026-11-21")).toBeUndefined();
   });
 
-  it("scales to the tallest bar, or to the goal when every day is under it", () => {
-    const over = weekBars([2400, 1200, 0, 0, 0, 0, 0], 2000, dates, "x");
-    expect(over[0].height).toBe(1);
-    expect(over[1].height).toBe(0.5);
-    const under = weekBars([1000, 0, 0, 0, 0, 0, 0], 2000, dates, "x");
-    expect(under[0].height).toBe(0.5);
-  });
-
-  it("counts a day as over only past 10% over, as the weekly report does", () => {
-    const over = (value: number) =>
-      weekBars([value, 0, 0, 0, 0, 0, 0], 1900, dates, "x")[0];
-    expect(over(1960).over).toBe(false);
-    expect(over(1960).spoken).toBe("Friday: 1,960 calories");
-    expect(over(2090).over).toBe(false);
-    // Not for a fraction of a calorie.
-    expect(over(2090.4).over).toBe(false);
-    expect(over(2091).over).toBe(true);
-    expect(over(2091).spoken).toBe("Friday: 2,091 calories, over the goal");
+  it("is nothing when an older server answers with a week", () => {
+    const week = { endDate: "2026-11-20", calories: days.slice(7) };
+    expect(
+      liveTwoWeeks(week as unknown as TwoWeeksResponse, false, "2026-11-20"),
+    ).toBeUndefined();
   });
 });
 
-describe("goal line and summary", () => {
-  it("averages only the days with something logged", () => {
-    const s = weekSummary([1800, 2200, 0, 0, 2000, 0, 0], 2000, false);
-    expect(s.text).toBe("Average 2,000 cal over 3 days logged · goal 2,000");
-    expect(s.goalAt).toBe(2000 / 2200);
-  });
+const dates = datesTo("2026-11-26", 7);
 
-  it("leaves today out of the average while the week ends today", () => {
-    // A breakfast-only today would pull the average down.
-    expect(weekSummary([1800, 2200, 0, 0, 2000, 0, 400], 2000, true).text).toBe(
-      "Average 2,000 cal over 3 days logged, not counting today · goal 2,000",
-    );
-    expect(weekSummary([0, 0, 0, 0, 0, 0, 400], 2000, true).text).toBe(
-      "Nothing logged before today · goal 2,000",
+describe("averages", () => {
+  it("leave out today and the days with nothing logged", () => {
+    expect(
+      averageOf([1800, 2200, 0, 2000, 1500, 1500, 400], dates, "2026-11-26"),
+    ).toEqual({ average: 1800, days: 5 });
+    // Today isn't among these days, so the last one counts.
+    expect(averageOf([0, 0, 0, 0, 0, 1000, 2000], dates, "2026-11-30")).toEqual(
+      { average: 1500, days: 2 },
     );
   });
 
-  it("puts the goal line at the top when no day passes it", () => {
-    expect(weekSummary([1000, 0, 0, 0, 0, 0, 0], 2000, false).goalAt).toBe(1);
+  it("are nothing with only today logged", () => {
+    const values = [0, 0, 0, 0, 0, 0, 400];
+    expect(averageOf(values, dates, "2026-11-26")).toBeNull();
+    expect(averageLine(values, dates, "2026-11-26", "g")).toBeNull();
   });
 
-  it("says one day, and says when nothing was logged", () => {
-    expect(weekSummary([1500, 0, 0, 0, 0, 0, 0], 2000, false).text).toBe(
-      "Average 1,500 cal over 1 day logged · goal 2,000",
+  it("say how many days they cover", () => {
+    const line = (values: number[]) =>
+      averageLine(values, dates, "2026-11-26", "g");
+    expect(line([90, 110, 0, 0, 0, 0, 0])).toBe("Average of 2 days: 100 g");
+    expect(line([90, 0, 0, 0, 0, 0, 0])).toBe("Average of 1 day: 90 g");
+  });
+});
+
+describe("weekHead", () => {
+  const calories = [1800, 2200, 0, 2000, 1500, 1750, 400];
+
+  it("is the average, and says its days", () => {
+    expect(weekHead(calories, dates, "2026-11-26")).toEqual({
+      title: "1,850 cal a day",
+      detail: "Average of 5 days",
+      spoken: "1,850 calories a day. Average of 5 days",
+    });
+  });
+
+  it("says when a week that is over ended", () => {
+    expect(weekHead(calories, dates, "2026-11-30").detail).toBe(
+      "Average of 6 days to Thu, Nov 26",
     );
-    expect(weekSummary([0, 0, 0, 0, 0, 0, 0], 2000, false).text).toBe(
-      "Nothing logged these seven days · goal 2,000",
+  });
+
+  it("says when there is nothing to average", () => {
+    const none = [0, 0, 0, 0, 0, 0, 0];
+    expect(weekHead(none, dates, "2026-11-26")).toEqual({
+      title: "Nothing logged before today",
+      detail: undefined,
+      spoken: "Nothing logged before today",
+    });
+    expect(weekHead(none, dates, "2026-11-30").spoken).toBe(
+      "Nothing logged these seven days. 7 days to Thu, Nov 26",
     );
   });
 });
 
-describe("weekTitle and weekSpoken", () => {
-  it("is the last seven days when it ends today, else names the last day", () => {
-    expect(weekTitle("2026-11-26", "2026-11-26")).toBe("Last 7 days");
+describe("weekTitle", () => {
+  it("is this week when it ends today, else names the last day", () => {
+    expect(weekTitle("2026-11-26", "2026-11-26")).toBe("This week");
     expect(weekTitle("2026-11-20", "2026-11-26")).toBe("7 days to Fri, Nov 20");
   });
+});
 
-  it("reads every day, the summary, and says when it is the reply's numbers", () => {
-    const dates = weekDates("2026-11-26");
-    const calories = [1800, 2100, 0, 1950, 2400, 1700, 1420];
-    const bars = weekBars(calories, 2000, dates, "2026-11-26");
-    const summary = weekSummary(calories, 2000, true);
-    const live = weekSpoken("Last 7 days", bars, summary.text, true);
-    expect(live).toContain("Last 7 days. ");
-    expect(live).toContain("Friday: 1,800 calories");
-    expect(live).toContain("Saturday: 2,100 calories. ");
-    expect(live).toContain("Sunday: nothing logged");
-    expect(live).toContain("Tuesday: 2,400 calories, over the goal");
-    expect(live).toContain("Today: 1,420 calories");
-    expect(live).not.toContain("As of the Coach's reply");
-    expect(weekSpoken("Last 7 days", bars, summary.text, false)).toMatch(
-      /As of the Coach's reply\.$/,
+describe("dayPoints", () => {
+  it("has a week's days by name, and nothing for one not logged", () => {
+    const points = dayPoints([1800, 0, 1, 1, 1, 1, 400], dates, "2026-11-26");
+    expect(points[0]).toEqual({ label: "Fri", spoken: "Friday", value: 1800 });
+    expect(points[1].value).toBeNull();
+    expect(points[6]).toEqual({ label: "Today", spoken: "Today", value: 400 });
+  });
+
+  it("has a longer stretch by date", () => {
+    const [first] = dayPoints(
+      Array<number>(14).fill(100),
+      datesTo("2026-11-26", 14),
+      "2026-11-26",
     );
+    expect(first).toMatchObject({ label: "Nov 13", spoken: "November 13" });
   });
 });

@@ -98,7 +98,7 @@ export function Chart({
                   testID="chart-bar"
                   style={[
                     styles.bar,
-                    { height, backgroundColor: theme.successOnSecondary },
+                    { height, backgroundColor: theme.control },
                     inside && {
                       paddingTop: numberInset(height, goalAt, room),
                     },

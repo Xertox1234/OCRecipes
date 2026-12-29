@@ -5,7 +5,7 @@ import { fireEvent, screen } from "@testing-library/react";
 import { renderComponent } from "../../../../test/utils/render-component";
 import { contrastRatio } from "../../../../test/utils/wcag-contrast";
 import { reactProps } from "../../../../test/utils/react-props";
-import { Colors } from "@/constants/theme";
+import { ACCENT_IDS, themeFor } from "@/constants/accents";
 import { Button, Chart, ListRow, Picture, PictureChoice } from "..";
 
 const { selection } = vi.hoisted(() => ({ selection: vi.fn() }));
@@ -86,18 +86,18 @@ describe("Chart", () => {
     expect(screen.queryByText("1,001")).toBeNull();
   });
 
-  it.each(["light", "dark"] as const)(
-    "has readable numbers in the bars in %s mode",
-    (mode) => {
-      const c = Colors[mode];
-      expect(
-        contrastRatio(c.backgroundRoot, c.successOnSecondary),
-      ).toBeGreaterThanOrEqual(4.5);
-      expect(
-        contrastRatio(c.successOnSecondary, c.backgroundSecondary),
-      ).toBeGreaterThanOrEqual(4.5);
-    },
-  );
+  it.each(
+    ACCENT_IDS.flatMap((id) => [["light", id] as const, ["dark", id] as const]),
+  )("has readable numbers in the bars in %s mode with %s", (mode, accent) => {
+    const c = themeFor(mode, accent);
+    expect(contrastRatio(c.backgroundRoot, c.control)).toBeGreaterThanOrEqual(
+      4.5,
+    );
+    // A bar carries no words of the card's own: 3:1, as any graphic.
+    expect(
+      contrastRatio(c.control, c.backgroundSecondary),
+    ).toBeGreaterThanOrEqual(3);
+  });
 });
 
 describe("ListRow", () => {

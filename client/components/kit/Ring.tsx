@@ -53,7 +53,7 @@ export function Ring({
     trackColor: theme.backgroundTertiary,
   };
   // The same colour over the goal: nothing beside it says why it changed.
-  if (bare) return <ProgressRing {...ring} strokeColor={theme.link} />;
+  if (bare) return <ProgressRing {...ring} strokeColor={theme.control} />;
   return (
     <View
       accessible

@@ -73,7 +73,7 @@ describe("CardResultsScreen", () => {
     await wait(0);
     expect(screen.getByText("asked week")).toBeTruthy();
     expect(screen.getByText("a note")).toBeTruthy();
-    expect(document.body.textContent).toMatch(/985/);
+    expect(document.body.textContent).toMatch(/1,557 cal a day/);
     expect(new Date().toDateString()).toBe("Wed Feb 10 2027");
     expect(fetched).toHaveBeenCalledTimes(1);
     expect(JSON.stringify(logged.mock.calls)).not.toMatch(/queryFn/);
