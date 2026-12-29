@@ -9,13 +9,11 @@ import {
   AccessibilityInfo,
   ActivityIndicator,
 } from "react-native";
-import { Feather, Ionicons } from "@expo/vector-icons";
+import { Feather } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
-import Animated from "react-native-reanimated";
 
 import { useTheme } from "@/hooks/useTheme";
 import { useHaptics } from "@/hooks/useHaptics";
-import { useSuccessPop } from "@/hooks/useSuccessAnimation";
 import {
   withOpacity,
   Spacing,
@@ -29,6 +27,7 @@ import { RecipeDietTags } from "@/components/recipe-detail/RecipeDietTags";
 import type { StreamingRecipe } from "@/hooks/useChat";
 import { formatIngredientLine } from "@/lib/format";
 import { recipeCardColors } from "./recipe-card-style";
+import { RecipeHeart } from "./RecipeHeart";
 
 // Enable LayoutAnimation on Android
 if (
@@ -81,8 +80,6 @@ function RecipeCardInner({
 }: RecipeCardProps) {
   const { theme } = useTheme();
   const haptics = useHaptics();
-  const { trigger: triggerHeartPop, animatedStyle: heartPopStyle } =
-    useSuccessPop(1.4);
   const [ingredientsExpanded, setIngredientsExpanded] = useState(false);
   const [instructionsExpanded, setInstructionsExpanded] = useState(false);
 
@@ -118,19 +115,6 @@ function RecipeCardInner({
     haptics.impact(Haptics.ImpactFeedbackStyle.Medium);
     onSave();
   }, [isSaved, isSaving, onSave, haptics]);
-
-  const handleFavourite = useCallback(() => {
-    if (isSaving || !onFavourite) return;
-    // A saved recipe's heart flips at tap (optimistic toggle), so it pops —
-    // the pop fires its own Success haptic. An unsaved one saves first and
-    // the save is the Success moment, so it keeps the light tap.
-    if (isSaved && !isFavourited) {
-      triggerHeartPop();
-    } else {
-      haptics.impact(Haptics.ImpactFeedbackStyle.Light);
-    }
-    onFavourite();
-  }, [isSaving, onFavourite, isSaved, isFavourited, triggerHeartPop, haptics]);
 
   const cardColors = recipeCardColors(theme);
 
@@ -372,33 +356,13 @@ function RecipeCardInner({
             </Pressable>
           )}
           {onFavourite && (
-            <Pressable
-              onPress={handleFavourite}
-              disabled={isSaving}
-              style={[
-                styles.heartButton,
-                { backgroundColor: withOpacity(theme.text, 0.06) },
-              ]}
-              accessibilityRole="button"
-              accessibilityLabel={
-                isFavourited
-                  ? `Remove ${recipe.title} from favourites`
-                  : `Add ${recipe.title} to favourites`
-              }
-              accessibilityState={{
-                selected: !!isFavourited,
-                disabled: !!isSaving,
-              }}
-            >
-              <Animated.View style={heartPopStyle}>
-                <Ionicons
-                  name={isFavourited ? "heart" : "heart-outline"}
-                  size={20}
-                  color={isFavourited ? theme.error : theme.text}
-                  accessible={false}
-                />
-              </Animated.View>
-            </Pressable>
+            <RecipeHeart
+              title={recipe.title}
+              isSaved={!!isSaved}
+              isSaving={!!isSaving}
+              isFavourited={!!isFavourited}
+              onPress={onFavourite}
+            />
           )}
         </View>
       )}
@@ -487,13 +451,6 @@ const styles = StyleSheet.create({
     gap: Spacing.sm,
     marginHorizontal: Spacing.md,
     marginBottom: Spacing.md,
-  },
-  heartButton: {
-    width: 44,
-    height: 44,
-    borderRadius: BorderRadius.button,
-    alignItems: "center",
-    justifyContent: "center",
   },
   saveButton: {
     flex: 1,

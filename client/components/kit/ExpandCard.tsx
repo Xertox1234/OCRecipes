@@ -50,6 +50,8 @@ interface ExpandCardProps {
   spoken?: string;
   /** 60 round. */
   picture?: React.ReactNode;
+  /** What must not be missed: under the row, before the parts, always. */
+  underRow?: React.ReactNode;
   parts: ExpandCardPart[];
   /** Under the outline, whether the card is open or not. */
   actions?: React.ReactNode;
@@ -80,6 +82,7 @@ export function ExpandCard({
   detail,
   spoken,
   picture,
+  underRow,
   parts,
   actions,
   aboveActions,
@@ -190,6 +193,7 @@ export function ExpandCard({
             {lead}
           </View>
         )}
+        {underRow ? <View style={styles.underRow}>{underRow}</View> : null}
         {parts.map((part) => (
           <Part
             key={part.id}
@@ -394,6 +398,7 @@ const styles = StyleSheet.create({
     padding: Spacing.md,
     minHeight: 44,
   },
+  underRow: { paddingHorizontal: Spacing.md, paddingBottom: Spacing.md },
   lead: {
     flex: 1,
     flexDirection: "row",
