@@ -710,7 +710,8 @@ X-Timezone: America/Los_Angeles
 **Query Parameters**
 | Parameter | Type | Default | Description |
 |-----------|------|---------|-------------|
-| end | `YYYY-MM-DD` | today in `X-Timezone` | The last of the seven days |
+| end | `YYYY-MM-DD` | today in `X-Timezone` | The last of the days |
+| days | `14` | left out: seven days | Two weeks, with each day's protein too |
 
 **Response** `200 OK`
 
@@ -721,9 +722,11 @@ X-Timezone: America/Los_Angeles
 }
 ```
 
-| Status | Description                  |
-| ------ | ---------------------------- |
-| 400    | `end` is not a calendar date |
+With `days=14`, `calories` has 14 numbers and `protein` (grams) has 14 more.
+
+| Status | Description                                       |
+| ------ | ------------------------------------------------- |
+| 400    | `end` is not a calendar date, or `days` is not 14 |
 
 ---
 

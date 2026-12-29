@@ -5,6 +5,7 @@
  * Child cards are mocked to thin doubles so this isolates the switch logic.
  */
 import React from "react";
+import type { ViewInstance } from "react-native";
 import { act, screen, fireEvent } from "@testing-library/react";
 import { describe, it, expect, vi } from "vitest";
 import { FadeInUp } from "react-native-reanimated";
@@ -52,6 +53,22 @@ vi.mock("../DayCard", () => ({
       data-date={p.date}
       data-act={`${p.canAct}`}
       onClick={p.onLog}
+    />
+  ),
+}));
+vi.mock("../WeekProgress", () => ({
+  default: (p: {
+    newest?: boolean;
+    cardKey?: string;
+    saidOn?: string;
+    rowRef?: React.Ref<HTMLDivElement>;
+  }) => (
+    <div
+      ref={p.rowRef}
+      data-testid="r-week"
+      data-newest={`${p.newest}`}
+      data-key={p.cardKey ?? "none"}
+      data-said={p.saidOn}
     />
   ),
 }));
@@ -641,9 +658,17 @@ describe("BlockRenderer — in the card sheet (Coach roadmap M1)", () => {
 
     it("only shows on an older reply", () => {
       renderComponent(
-        <BlockRenderer block={dayLog} heroCards isActive={false} />,
+        <BlockRenderer
+          block={dayLog}
+          heroCards
+          isActive={false}
+          blockKey="4-0"
+        />,
       );
-      expect(screen.getByTestId("r-daylog").dataset.act).toBe("false");
+      expect(screen.getByTestId("r-daylog").dataset).toMatchObject({
+        act: "false",
+        key: "none",
+      });
     });
 
     it("is the plain day card in today's Coach", () => {
@@ -654,6 +679,32 @@ describe("BlockRenderer — in the card sheet (Coach roadmap M1)", () => {
       );
     });
   });
+
+  it.each([
+    { isActive: true, newest: "true", key: "4-0" },
+    { isActive: false, newest: "false", key: "none" },
+  ])(
+    "gives the week of calories its row, and its memory only on the newest reply ($isActive)",
+    ({ isActive, newest, key }) => {
+      const rowRef = React.createRef<ViewInstance>();
+      renderComponent(
+        <BlockRenderer
+          block={{
+            type: "week_progress",
+            endDate: "2026-12-22",
+            snapshot: { calories: [1, 2, 3, 4, 5, 6, 7], calorieGoal: 2000 },
+          }}
+          isActive={isActive}
+          blockKey="4-0"
+          rowRef={rowRef}
+          saidOn="2026-12-22"
+        />,
+      );
+      const week = screen.getByTestId("r-week");
+      expect(week.dataset).toMatchObject({ newest, key, said: "2026-12-22" });
+      expect(rowRef.current).toBe(week);
+    },
+  );
 
   it("opens a meal plan with every day shown", () => {
     renderComponent(<BlockRenderer block={plan} presentation="sheet" />);

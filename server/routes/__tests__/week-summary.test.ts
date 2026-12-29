@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import express from "express";
 import request from "supertest";
 import { storage } from "../../storage";
+import { civilDateString } from "../../lib/civil-date";
 import { register } from "../week-summary";
 
 vi.mock("../../storage", () => ({
@@ -70,6 +71,44 @@ describe("GET /api/daily-summary/week", () => {
         .get(`/api/daily-summary/week?end=${end}`)
         .set("Authorization", "Bearer token");
       expect(res.status).toBe(400);
+      expect(storage.getDailySummary).not.toHaveBeenCalled();
+    },
+  );
+
+  it("is two weeks of calories and protein, oldest first, when asked for 14 days", async () => {
+    // Each day's numbers come from its date, so the order shows.
+    vi.mocked(storage.getDailySummary).mockImplementation(
+      async (_user, at, tz) => {
+        const day = Number(civilDateString(at, tz).slice(8));
+        return { ...summary(String(day)), totalProtein: day * 10 };
+      },
+    );
+    const res = await request(createApp())
+      .get("/api/daily-summary/week?end=2026-11-20&days=14")
+      .set("Authorization", "Bearer token")
+      .set("X-Timezone", "America/Los_Angeles");
+    const dates = Array.from({ length: 14 }, (_, i) => i + 7);
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({
+      endDate: "2026-11-20",
+      calories: dates,
+      protein: dates.map((day) => day * 10),
+    });
+    expect(storage.getDailySummary).toHaveBeenCalledTimes(14);
+    // Nobody else's days.
+    for (const call of vi.mocked(storage.getDailySummary).mock.calls) {
+      expect(call[0]).toBe("1");
+    }
+  });
+
+  it.each(["days=7", "days=0", "days=365", "days=", "days=14&days=14"])(
+    "rejects %s (400)",
+    async (query) => {
+      const res = await request(createApp())
+        .get(`/api/daily-summary/week?end=2026-11-20&${query}`)
+        .set("Authorization", "Bearer token");
+      expect(res.status).toBe(400);
+      expect(res.body.code).toBe("VALIDATION_ERROR");
       expect(storage.getDailySummary).not.toHaveBeenCalled();
     },
   );

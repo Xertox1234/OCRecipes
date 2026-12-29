@@ -369,7 +369,7 @@ export const subscriptionRateLimit = createRateLimiter({
 });
 
 /**
- * The Coach's week card (one request reads seven days). Its own count, not
+ * The Coach's week card (one request reads seven days, or fourteen). Its own count, not
  * pantryRateLimit's: that one is shared with logging food, which a card's
  * refresh after every log must never use up.
  */

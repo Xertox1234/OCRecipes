@@ -66,6 +66,8 @@ interface ExpandCardProps {
   rowRef?: React.Ref<ViewInstance>;
   /** The card changed size, so the chat can keep it in view. */
   onOpenChange?: (pressed: ViewInstance, space: ViewInstance) => void;
+  /** A part is open, from the start or by a press: for one read only then. */
+  onPartOpen?: (id: string) => void;
 }
 
 const NONE: string[] = [];
@@ -86,6 +88,7 @@ export function ExpandCard({
   start = "row",
   rowRef,
   onOpenChange,
+  onPartOpen,
 }: ExpandCardProps) {
   const { theme } = useTheme();
   const haptic = useKitHaptics();
@@ -104,6 +107,11 @@ export function ExpandCard({
   useEffect(() => {
     if (showing !== null) writeDown(showing);
   }, [showing]);
+
+  const partOpened = useEffectEvent((id: string) => onPartOpen?.(id));
+  useEffect(() => {
+    if (open.partId !== null) partOpened(open.partId);
+  }, [open.partId]);
 
   /** With no parts the row is all there is. */
   const opens = parts.length > 0;

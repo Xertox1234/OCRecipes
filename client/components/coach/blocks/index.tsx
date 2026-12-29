@@ -244,7 +244,16 @@ function renderBlock(
         />
       ) : null;
     case "week_progress":
-      return <WeekProgress block={block} />;
+      return (
+        <WeekProgress
+          block={block}
+          newest={!!isActive}
+          // As the recipe card: an older one remembers nothing.
+          cardKey={isActive ? blockKey : undefined}
+          rowRef={rowRef}
+          saidOn={saidOn}
+        />
+      );
     case "layout_panel":
       return <LayoutPanel block={block} />;
     case "composed_card":

@@ -38,14 +38,7 @@ import {
   savedGroceryHead,
   type GroceryHead,
 } from "./grocery-list-utils";
-import {
-  liveWeek,
-  weekBars,
-  weekDates,
-  weekSummary,
-  weekTitle,
-  type WeekBar,
-} from "./week-progress-utils";
+import { datesTo, liveWeek } from "./week-progress-utils";
 
 export interface DayProgressView {
   title: string;
@@ -213,31 +206,40 @@ export function useGroceryListView(
 }
 
 export interface WeekProgressView {
-  title: string;
-  bars: WeekBar[];
-  summary: { text: string; goalAt: number };
+  /** The phone's day. */
+  today: string;
+  /** The seven days, oldest first, with each one's calories. */
+  dates: string[];
+  calories: number[];
+  goal: number;
+  /** Null without one, or until the goals load: the reply has none. */
+  proteinGoal: number | null;
   live: boolean;
+  /** The latest read didn't work, so these are the reply's numbers. */
+  failed: boolean;
 }
 
 export function useWeekProgress(block: WeekProgressBlock): WeekProgressView {
-  const dates = useMemo(() => weekDates(block.endDate), [block.endDate]);
+  const dates = useMemo(() => datesTo(block.endDate, 7), [block.endDate]);
   const week = useWeekCalories(block.endDate);
   const goalsQuery = useQuery<GoalsResponse>({ queryKey: GOALS_QUERY_KEY });
   const today = useLocalToday();
 
-  const liveCalories = liveWeek(week.data, week.isError, block.endDate);
-  const liveGoal = liveGoals(goalsQuery.data)?.calories;
+  const calories = liveWeek(week.data, week.isError, block.endDate);
+  const goals = liveGoals(goalsQuery.data);
+  // Offline with nothing saved, a first read waits: not a load to watch.
+  const failed = [week, goalsQuery].some(
+    (read) => read.isError || (read.isPending && read.fetchStatus === "paused"),
+  );
+  const rest = { today, dates, proteinGoal: goals?.protein || null, failed };
   // Live only when both reads came back and the latest of each worked;
   // otherwise the reply's week, all of it, so the caption is true.
-  const live = !!liveCalories && !!liveGoal && !goalsQuery.isError;
-  const calories =
-    live && liveCalories ? liveCalories : block.snapshot.calories;
-  const goal = live && liveGoal ? liveGoal : block.snapshot.calorieGoal;
-
-  return {
-    title: weekTitle(block.endDate, today),
-    bars: weekBars(calories, goal, dates, today),
-    summary: weekSummary(calories, goal, block.endDate === today),
-    live,
-  };
+  return calories && goals && !failed
+    ? { ...rest, calories, goal: goals.calories, live: true }
+    : {
+        ...rest,
+        calories: block.snapshot.calories,
+        goal: block.snapshot.calorieGoal,
+        live: false,
+      };
 }

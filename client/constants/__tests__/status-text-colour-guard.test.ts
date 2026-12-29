@@ -36,7 +36,6 @@ const FILL_ALLOWED = new Set([
   "components/coach/CoachGrocerySheet.tsx", // progress bar fill
   "components/coach/blocks/DayProgress.tsx", // progress bar fill
   "components/coach/blocks/DayLog.tsx", // progress bar fill
-  "components/coach/blocks/WeekProgress.tsx", // progress bar fill
   "components/coach/blocks/InlineChart.tsx", // progress bar fill
 ]);
 const FILL_COLOUR =

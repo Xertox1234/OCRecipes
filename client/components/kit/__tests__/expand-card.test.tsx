@@ -163,7 +163,12 @@ describe("ExpandCard", () => {
 
   it("takes a title of its own making, with words to read for it", () => {
     draw({ title: <Text>1,170 left</Text>, spoken: "1,170 calories left" });
-    expect(screen.getByText("1,170 left")).toBeTruthy();
+    // As it is: not inside the words' own style, or their two lines.
+    let at: HTMLElement | null = screen.getByText("1,170 left");
+    for (; at && at !== button(/left/); at = at.parentElement) {
+      expect(reactProps(at).numberOfLines).toBeUndefined();
+      expect(at.style.fontSize).toBe("");
+    }
     expect(button("1,170 calories left")).toBeTruthy();
   });
 
@@ -187,6 +192,16 @@ describe("ExpandCard", () => {
     expect(isOpen("Steps")).toBe("true");
     expect(screen.getByText("Boil")).toBeDefined();
     expect(focus).not.toHaveBeenCalled();
+  });
+
+  it("says which part is open, from the start and at each press", () => {
+    const onPartOpen = vi.fn();
+    draw({ start: { part: "a" }, onPartOpen });
+    expect(onPartOpen.mock.calls).toEqual([["a"]]);
+    press("Steps");
+    expect(onPartOpen.mock.calls).toEqual([["a"], ["b"]]);
+    press("Steps");
+    expect(onPartOpen).toHaveBeenCalledTimes(2);
   });
 
   it("can start at its headings, with no part open", () => {

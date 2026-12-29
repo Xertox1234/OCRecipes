@@ -100,10 +100,11 @@ const goalsData = {
 function draw(props: Partial<React.ComponentProps<typeof DayCard>> = {}) {
   const { queryClient, wrapper } = createQueryWrapper();
   queryClient.setQueryDefaults(goalsKey, { queryFn: async () => goalsData });
-  return render(
+  const view = render(
     <DayCard date="2026-12-22" snapshot={snapshot} canAct {...props} />,
     { wrapper },
   );
+  return { ...view, queryClient };
 }
 
 const button = (name: string | RegExp) => screen.getByRole("button", { name });
@@ -241,6 +242,15 @@ describe("DayCard", () => {
     fireEvent.click(again);
     await loaded();
     expect(isOff("Log Lemon salmon")).toBe(false);
+  });
+
+  it("says its numbers may be out of date when a later read fails, and can't log", async () => {
+    const { queryClient } = draw();
+    await openPart(/^Planned, 1$/);
+    server.down = true;
+    void queryClient.invalidateQueries();
+    expect(await screen.findByText("This may be out of date.")).toBeTruthy();
+    expect(isOff("Log Lemon salmon")).toBe(true);
   });
 
   it("without a reply's numbers, offers another try when the day fails", async () => {
