@@ -6,6 +6,7 @@ import { useHaptics } from "@/hooks/useHaptics";
 import { useWriteCard } from "@/hooks/useWriteCard";
 import { ApiError } from "@/lib/api-error";
 import {
+  bigNumber,
   foodCounts,
   foodTotal,
   groceryKept,
@@ -547,7 +548,7 @@ export default function WriteCard({
         save={slides ? "slide" : "button"}
         slideLabel={
           asEstimate && canSave(block, edits)
-            ? `Slide to log ${calories.toLocaleString("en-US")} cal`
+            ? `Slide to log ${bigNumber(calories)} cal`
             : undefined
         }
         beside={

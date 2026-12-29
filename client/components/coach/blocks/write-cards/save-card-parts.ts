@@ -8,6 +8,7 @@
 import { COMMON_ALLERGENS } from "@/constants/dietary-options";
 import type { SlideToLogState } from "@/components/kit/SlideToLog";
 import {
+  bigNumber,
   foodCounts,
   foodTotal,
   goalsSummary,
@@ -57,9 +58,6 @@ export const MAIN_PART: Record<WriteCardKind, { id: string; title: string }> = {
   family: { id: "severity", title: "How severe is it?" },
   reminders: { id: "reminders", title: "Which ones" },
 };
-
-/** "1,200" on every phone: the row reads the number back out of its words. */
-const bigNumber = (n: number) => n.toLocaleString("en-US");
 
 const NOTHING = "Nothing selected";
 

@@ -22,7 +22,7 @@ import { FontFamily, MAX_FONT_SCALE_CONSTRAINED } from "@/constants/theme";
 import { useTheme } from "@/hooks/useTheme";
 import { LineDrawing } from "./LineDrawing";
 import { kitAnimate, useKitMotion } from "./motion";
-import { slideFinishes } from "./slide-to-log-utils";
+import { slideFinishes, slideSideRoom } from "./slide-to-log-utils";
 import { useKitHaptics } from "./useKitHaptics";
 
 const HANDLE = 56;
@@ -232,7 +232,10 @@ export function SlideToLog({
         accessibilityState={{ disabled: !live, busy: state === "saving" }}
         style={[
           styles.rail,
-          { backgroundColor: theme.backgroundTertiary },
+          {
+            backgroundColor: theme.backgroundTertiary,
+            marginHorizontal: slideSideRoom(Platform.OS),
+          },
           disabled && styles.off,
         ]}
       >

@@ -180,9 +180,7 @@ const GOAL_SHORT: Record<GoalKey, string> = {
 export function goalsSummary(p: GoalsCardPayload, e: GoalsCardEdits): string {
   const values = goalsValues(p, e);
   return p.rows
-    .map(
-      (row, i) => `${values[i].toLocaleString("en-US")} ${GOAL_SHORT[row.key]}`,
-    )
+    .map((row, i) => `${bigNumber(values[i])} ${GOAL_SHORT[row.key]}`)
     .join(" · ");
 }
 
@@ -205,6 +203,9 @@ export function remindersSummary(
     .join(" · ");
 }
 
+/** "1,200" in every region, on every phone and on the server. */
+export const bigNumber = (n: number): string => n.toLocaleString("en-US");
+
 export function writeCardButtonLabel(
   kind: WriteCardKind,
   p: WriteCardPayload,
@@ -212,7 +213,7 @@ export function writeCardButtonLabel(
 ): string {
   switch (kind) {
     case "food":
-      return `Log ${foodTotal(p as FoodCardPayload, e as FoodCardEdits)} cal`;
+      return `Log ${bigNumber(foodTotal(p as FoodCardPayload, e as FoodCardEdits))} cal`;
     case "grocery": {
       const n = groceryKept(
         p as GroceryCardPayload,
@@ -255,7 +256,7 @@ export function writeCardReceipt(
     case "food": {
       const fp = p as FoodCardPayload;
       const fe = e as FoodCardEdits;
-      return `✓ Logged to ${mealLabel(fe.mealType ?? fp.mealType)} · ${foodTotal(fp, fe)} cal`;
+      return `✓ Logged to ${mealLabel(fe.mealType ?? fp.mealType)} · ${bigNumber(foodTotal(fp, fe))} cal`;
     }
     case "grocery": {
       const n = groceryKept(

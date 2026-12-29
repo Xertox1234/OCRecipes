@@ -24,8 +24,9 @@ interface Props {
   onEdit: (e: FoodCardEdits) => void;
 }
 
-/** The most a single food's slider goes to, whatever it came with. */
+/** A single food's slider goes up to at least this, for room to add. */
 const SLIDER_LEAST = 6;
+/** The most of one food, whatever it came with. */
 const COUNT_MAX = 20;
 
 /** A counter for each food; one food by itself can have a slider. */

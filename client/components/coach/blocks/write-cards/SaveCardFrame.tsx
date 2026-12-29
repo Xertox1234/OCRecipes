@@ -83,7 +83,10 @@ interface Props {
   error: string | null;
   /** The last save had no answer: it may have been saved. */
   unsure: boolean;
-  /** The last save failed and may work now: Save reads "Try again". */
+  /**
+   * The last save failed and may work now: Save reads "Try again". A slide
+   * keeps its words, and says it to a screen reader.
+   */
   retry: boolean;
   onSave: () => void;
 }

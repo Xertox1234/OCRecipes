@@ -147,7 +147,7 @@ describe("WriteCard as a meal estimate", () => {
     fireEvent.click(screen.getByText("Just curious"));
     expect(screen.queryByText("Burger, Fries")).toBeNull();
     expect(
-      screen.getByText("Estimated, not logged · 680–930 kcal"),
+      screen.getByText("Estimated, not logged · 680 to 930 cal"),
     ).toBeTruthy();
     fireEvent.click(screen.getByText("Log it after all"));
     expect(screen.getByText("Burger, Fries")).toBeTruthy();
@@ -155,7 +155,7 @@ describe("WriteCard as a meal estimate", () => {
 
   it("stays today's food card where the estimate is off", () => {
     renderComponent(<Harness block={photoCard("a5")} home={false} />);
-    expect(screen.queryByText(/About .* kcal/)).toBeNull();
+    expect(screen.queryByText(/About .* cal/)).toBeNull();
     expect(screen.queryByText("Just curious")).toBeNull();
   });
 });

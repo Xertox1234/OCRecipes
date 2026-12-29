@@ -209,6 +209,17 @@ describe("writeCardReceipt", () => {
     expect(writeCardReceipt("food", food, {})).toBe(
       "✓ Logged to Breakfast · 226 cal",
     );
+    const big = {
+      ...food,
+      items: food.items.map((i) => ({
+        ...i,
+        perUnit: { ...i.perUnit, calories: i.perUnit.calories * 10 },
+      })),
+    };
+    expect(writeCardReceipt("food", big, {})).toBe(
+      "✓ Logged to Breakfast · 2,260 cal",
+    );
+    expect(writeCardButtonLabel("food", big, {})).toBe("Log 2,260 cal");
   });
 
   it("grocery names the list", () => {

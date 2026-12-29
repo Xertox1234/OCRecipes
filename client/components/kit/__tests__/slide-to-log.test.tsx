@@ -11,6 +11,7 @@ import {
 import { renderComponent } from "../../../../test/utils/render-component";
 import { reactProps } from "../../../../test/utils/react-props";
 import { SlideToLog } from "../SlideToLog";
+import { slideSideRoom } from "../slide-to-log-utils";
 import { WaitingLine } from "../WaitingLine";
 
 interface Pan {
@@ -123,6 +124,11 @@ describe("SlideToLog", () => {
       expect(onLog).toHaveBeenCalledTimes(1);
     },
   );
+
+  it("starts clear of Android's back swipe, inside a card 20 in", () => {
+    expect(20 + slideSideRoom("android")).toBeGreaterThan(30);
+    expect(slideSideRoom("ios")).toBe(0);
+  });
 
   it("logs on one press of a keyboard, also after a tap or a slide", () => {
     const { onLog } = draw();

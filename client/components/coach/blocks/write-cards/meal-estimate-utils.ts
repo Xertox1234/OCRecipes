@@ -4,7 +4,7 @@
  * Spec: docs/superpowers/specs/2026-12-16-coach-v2-phase3-showoff-design.md
  */
 import type { ReceiptParts } from "@/components/kit/receipt-utils";
-import { foodCounts } from "@shared/lib/coach-write-card-math";
+import { bigNumber, foodCounts } from "@shared/lib/coach-write-card-math";
 import type {
   FoodCardEdits,
   FoodCardPayload,
@@ -19,15 +19,13 @@ export function isMealEstimateCard(block: WriteCardBlock): boolean {
   );
 }
 
-/** "680–930 kcal" on screen, "680 to 930 calories" aloud. */
+/** "680 to 930 cal" on screen, "680 to 930 calories" aloud. */
 export function rangeText(r: { low: number; high: number }): {
   text: string;
   spoken: string;
 } {
-  return {
-    text: `${r.low}–${r.high} kcal`,
-    spoken: `${r.low} to ${r.high} calories`,
-  };
+  const range = `${bigNumber(r.low)} to ${bigNumber(r.high)}`;
+  return { text: `${range} cal`, spoken: `${range} calories` };
 }
 
 /** Tapping a food's chip: out of the meal, or back in at its own count. */
