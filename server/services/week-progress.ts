@@ -22,18 +22,21 @@ function total(value: unknown): number {
 }
 
 /**
- * The calories of `endDate` and the six days before it, oldest first, in the
- * user's zone: each day is the same read as /api/daily-summary, so the card
- * and Home add a day up the same way. One day at a time, so a card holds one
- * database connection, not seven of the pool's ten.
+ * The calories and protein of `endDate` and the days before it, `count` in
+ * all, oldest first, in the user's zone: each day is the same read as
+ * /api/daily-summary, so the card and Home add a day up the same way. One day
+ * at a time, so a card holds one database connection, not most of the pool's
+ * ten.
  */
-export async function readWeekCalories(
+export async function readDays(
   userId: string,
   endDate: string,
   tz: string,
-): Promise<number[]> {
+  count: number,
+): Promise<{ calories: number[]; protein: number[] }> {
   const calories: number[] = [];
-  for (const back of [6, 5, 4, 3, 2, 1, 0]) {
+  const protein: number[] = [];
+  for (let back = count - 1; back >= 0; back--) {
     const date = addCivilDays(endDate, -back);
     const summary = await storage.getDailySummary(
       userId,
@@ -41,8 +44,18 @@ export async function readWeekCalories(
       tz,
     );
     calories.push(total(summary.totalCalories));
+    protein.push(total(summary.totalProtein));
   }
-  return calories;
+  return { calories, protein };
+}
+
+/** The calories of `endDate` and the six days before it, oldest first. */
+export async function readWeekCalories(
+  userId: string,
+  endDate: string,
+  tz: string,
+): Promise<number[]> {
+  return (await readDays(userId, endDate, tz, 7)).calories;
 }
 
 export async function buildWeekProgressBlock(ctx: {
