@@ -137,7 +137,10 @@ export default function GroceryListCard({
   const left = head.total - head.bought;
   const toBuy = items && cardItems(items, held);
   const saved = toBuy ? [] : cardItems(snapshot?.items ?? []);
-  const more = moreToBuy(head, toBuy ?? saved);
+  const more = moreToBuy(
+    head,
+    toBuy ? toBuy.filter((item) => !item.isChecked).length : saved.length,
+  );
   const inCart = items?.filter(
     (item) => item.isChecked || putBack.includes(item.id),
   );
