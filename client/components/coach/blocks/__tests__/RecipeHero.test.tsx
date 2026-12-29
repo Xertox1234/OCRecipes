@@ -342,6 +342,15 @@ describe("reading the recipe", () => {
     });
   });
 
+  it("keeps its failure to itself only for a recipe nothing else reads", () => {
+    // The recipe chat reads the community one with this same key, and has no
+    // words of its own when that fails.
+    setup();
+    expect(seen.at(-1)?.meta).toBeUndefined();
+    setup({ block: own });
+    expect(seen.at(-1)?.meta).toEqual({ silentError: true });
+  });
+
   it("reads the user's own recipe, not the community one with its number", async () => {
     setup({ block: own });
     for (const q of seen) {
@@ -519,6 +528,16 @@ describe("under the card", () => {
         "Couldn't save that. Please try again.",
       );
       expect(release).toHaveBeenCalledOnce();
+    });
+
+    it("says it couldn't be removed when that was refused", async () => {
+      favourites.current = { ids: [dal] };
+      setup();
+      toggle.mockRejectedValueOnce(busy);
+      await act(async () => press(SAVED));
+      expect(toastError).toHaveBeenCalledExactlyOnceWith(
+        "Couldn't remove that. Please try again.",
+      );
     });
 
     it("says so once the row has left the list, too", async () => {
