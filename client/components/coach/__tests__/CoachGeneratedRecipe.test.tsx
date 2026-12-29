@@ -90,6 +90,11 @@ describe("CoachGeneratedRecipe", () => {
     expect(screen.queryByRole("button", { name: /Open recipe/ })).toBeNull();
   });
 
+  it("reads its warning by itself, or Android folds it into the whole reply", () => {
+    renderComponent(<CoachGeneratedRecipe {...props} />);
+    expect(screen.getByLabelText("Contains celery")).toBeTruthy();
+  });
+
   it("opens to its ingredients, its steps and what it is", () => {
     renderComponent(<CoachGeneratedRecipe {...props} />);
     press(ROW);
