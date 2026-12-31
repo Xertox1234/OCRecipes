@@ -41,7 +41,7 @@ Gaps 1 and 2 were found by the reviewers of #2437, gap 3 after it. All were ther
 ## Implementation Notes
 
 - For 1, the order of turns is already kept in `user-turn-state.ts`. Simplest candidate: skip A's reply when a newer turn is waiting, and let that turn's own reply cover both.
-- For 2, `scripts/realtime-sideband-test.mjs` sees `output_audio_buffer.stopped` on the phone's data channel (`dc1`), not on the sideband. Running that script is a paid realtime call: ask the owner first. The script always cancels its reply, so as written it can show `cleared` but not `stopped`: add a short reply that plays to its end, then read `sidebandEventTypes` in its output.
+- For 2, `scripts/realtime-sideband-test.mjs` sees `output_audio_buffer.stopped` on the phone's data channel (`dc1`), not on the sideband. Running that script is a paid realtime call: ask the owner first. Its Test B (2026-12-23) plays a short reply to its end: read `sidebandSawStoppedAudio` and `stoppedMsAfterResponseDone` in its output. It also prints `transcriptMsAfterCommit` (for the 4 s wait) and `userTurnDelete` (for the delete of a withheld turn).
 - If the sideband gets the events: arm at `stopped` for the read-back's response id instead of at `response.done`, and do not arm on `cleared`.
 - The reverse of gap 1 (a newer turn checked before an older one) and the missing transcript are closed together: the reply waits for every older check, and the wait for a transcript ends at `TRANSCRIPT_WAIT_MS`, so a lost transcript cannot hold a reply for good. The 4 s is an estimate: check it on the live call.
 
